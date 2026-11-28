@@ -63,7 +63,7 @@ class PetugasKesehatanRobolectricTest {
 
         db.waliAccountDao().deleteBySchoolId(schoolId)
         db.childStudentDao().deleteBySchoolId(schoolId)
-        db.medicalRecordDao().deleteBySchoolId(schoolId)
+        db.medicalRecordDao().deleteAll()
 
         val vm = HealthViewModel(app)
         vm.updateSchoolProfile(
@@ -105,7 +105,7 @@ class PetugasKesehatanRobolectricTest {
 
         // Tidak boleh disematkan sebagai Anak Admin Jadwal
         var toggleOk = true
-        vm.setWaliAnakAdminStatus(createdAccount!!, enable = true) { ok, _ ->
+        vm.setWaliAnakAdminStatus(createdAccount!!, enableAnakAdmin = true) { ok, _ ->
             toggleOk = ok
         }
         ShadowLooper.idleMainLooper()
@@ -113,13 +113,12 @@ class PetugasKesehatanRobolectricTest {
 
         // Tidak boleh muncul sebagai anggota matriks shift jadwal wali
         vm.syncScheduleMembersFromWaliAccounts(
-            schoolId = schoolId,
-            accounts = listOf(createdAccount!!)
+            monthKey = com.example.data.model.WaliScheduleHelper.currentMonthKey()
         )
         ShadowLooper.idleMainLooper()
         delay(80)
         ShadowLooper.idleMainLooper()
-        val scheduleMembers = db.schoolShiftMemberDao().getMembersBySchoolList(schoolId)
+        val scheduleMembers = db.waliScheduleEntryDao().getEntriesBySchoolList(schoolId)
         assertTrue(scheduleMembers.none { it.waliName.equals("Ns. Budi Santoso", ignoreCase = true) })
 
         // Session restore mempertahankan UserRole.PETUGAS_KESEHATAN
@@ -137,7 +136,7 @@ class PetugasKesehatanRobolectricTest {
 
         db.waliAccountDao().deleteBySchoolId(schoolId)
         db.childStudentDao().deleteBySchoolId(schoolId)
-        db.medicalRecordDao().deleteBySchoolId(schoolId)
+        db.medicalRecordDao().deleteAll()
 
         val account = WaliAccount(
             id = 881001L,
@@ -174,8 +173,7 @@ class PetugasKesehatanRobolectricTest {
                 planDate = System.currentTimeMillis(),
                 treatmentDate = System.currentTimeMillis(),
                 status = "SELESAI",
-                escortName = "Ns. Ratna",
-                schoolId = schoolId
+                escortName = "Ns. Ratna"
             )
         )
 

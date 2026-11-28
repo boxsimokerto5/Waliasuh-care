@@ -33,7 +33,7 @@ class ProfileLogoFallbackRobolectricTest {
     @Test
     fun `StudentAvatar and StudentLargeProfilePhoto render temporary logo and label when photoUrl is empty`() {
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalAppStrings provides AppLanguageManager.getStrings(AppLanguage.ID)) {
+            CompositionLocalProvider(LocalAppStrings provides AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)) {
                 Column {
                     StudentAvatar(
                         name = "Ahmad Fauzi",
@@ -62,12 +62,13 @@ class ProfileLogoFallbackRobolectricTest {
     @Test
     fun `WaliTopBar renders Wali avatar button even when wali photo is empty`() {
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalAppStrings provides AppLanguageManager.getStrings(AppLanguage.ID)) {
+            CompositionLocalProvider(LocalAppStrings provides AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)) {
                 WaliTopBar(
                     waliName = "Ustadz Budi",
                     waliPhotoUrl = "",
                     waliPhotoFallbackUrl = "",
                     waliDormitory = "Asrama Putra",
+                    onNotificationClick = {},
                     onProfileClick = {}
                 )
             }
@@ -80,7 +81,7 @@ class ProfileLogoFallbackRobolectricTest {
     @Test
     fun `StudentPhotoPreviewDialog shows temporary app logo notice when photo is empty`() {
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalAppStrings provides AppLanguageManager.getStrings(AppLanguage.ID)) {
+            CompositionLocalProvider(LocalAppStrings provides AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)) {
                 StudentPhotoPreviewDialog(
                     studentName = "Ustadzah Rina",
                     gender = "P",

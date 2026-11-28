@@ -1,11 +1,13 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import android.view.autofill.AutofillManager
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,9 +30,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
@@ -54,15 +59,21 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.AutofillNode
+import androidx.compose.ui.autofill.AutofillType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -70,15 +81,22 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalAutofill
+import androidx.compose.ui.platform.LocalAutofillTree
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -88,10 +106,11 @@ import com.example.ui.HealthViewModel
 import com.example.ui.LoginResult
 import com.example.ui.dialogs.SchoolRegistrationDialog
 import com.example.ui.theme.WaliPrimary
+import com.example.util.SavedLoginAccount
 import com.example.util.i18n.AppLanguage
 import com.example.util.i18n.LocalAppStrings
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun LoginScreen(
     viewModel: HealthViewModel,
@@ -105,6 +124,7 @@ fun LoginScreen(
     val isEn = LocalAppStrings.current.isEnglish
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val waliAccounts by viewModel.waliAccounts.collectAsStateWithLifecycle()
+    val savedAccounts by viewModel.savedLoginAccounts.collectAsStateWithLifecycle()
 
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
 
@@ -129,6 +149,46 @@ fun LoginScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var showRegistrationDialog by remember { mutableStateOf(false) }
+    var didInitialPrefill by remember { mutableStateOf(false) }
+    var showAllSavedAccounts by remember { mutableStateOf(false) }
+
+    LaunchedEffect(savedAccounts) {
+        if (!didInitialPrefill && savedAccounts.isNotEmpty()) {
+            if (username.isBlank() && password.isBlank()) {
+                val latest = savedAccounts.first()
+                username = latest.username
+                password = latest.password
+                rememberMe = true
+            }
+            didInitialPrefill = true
+        }
+    }
+
+    val autofill = LocalAutofill.current
+    val autofillTree = LocalAutofillTree.current
+    val usernameAutofillNode = remember {
+        AutofillNode(
+            autofillTypes = listOf(AutofillType.Username),
+            onFill = { filled ->
+                username = filled
+                errorMessage = null
+            }
+        )
+    }
+    val passwordAutofillNode = remember {
+        AutofillNode(
+            autofillTypes = listOf(AutofillType.Password),
+            onFill = { filled ->
+                password = filled
+                errorMessage = null
+            }
+        )
+    }
+    DisposableEffect(usernameAutofillNode, passwordAutofillNode) {
+        autofillTree += usernameAutofillNode
+        autofillTree += passwordAutofillNode
+        onDispose { }
+    }
 
     val pageBg = if (isLight) Color(0xFFF3FAF8) else MaterialTheme.colorScheme.background
     val heroBrush = if (isLight) {
@@ -398,6 +458,37 @@ fun LoginScreen(
                             lineHeight = 16.sp
                         )
 
+                        // Pilihan Akun Tersimpan di Perangkat
+                        if (savedAccounts.isNotEmpty()) {
+                            SavedAccountsQuickPicker(
+                                savedAccounts = savedAccounts,
+                                currentUsername = username,
+                                currentPassword = password,
+                                showAll = showAllSavedAccounts,
+                                onToggleShowAll = { showAllSavedAccounts = !showAllSavedAccounts },
+                                onSelectAccount = { selected ->
+                                    username = selected.username
+                                    password = selected.password
+                                    rememberMe = true
+                                    errorMessage = null
+                                },
+                                onRemoveAccount = { removed ->
+                                    val wasSelected = username.trim().equals(removed.username, ignoreCase = true)
+                                    viewModel.removeSavedLoginAccount(removed.username)
+                                    if (wasSelected) {
+                                        val nextAccount = savedAccounts.firstOrNull {
+                                            !it.username.equals(removed.username, ignoreCase = true)
+                                        }
+                                        username = nextAccount?.username.orEmpty()
+                                        password = nextAccount?.password.orEmpty()
+                                    }
+                                },
+                                isLight = isLight,
+                                isEn = isEn,
+                                accentPrimary = accentPrimary
+                            )
+                        }
+
                         // Error Banner
                         if (errorMessage != null) {
                             Box(
@@ -438,9 +529,23 @@ fun LoginScreen(
                             },
                             colors = fieldColors,
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Text,
+                                imeAction = ImeAction.Next
+                            ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .onGloballyPositioned {
+                                    usernameAutofillNode.boundingBox = it.boundsInWindow()
+                                }
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) {
+                                        autofill?.requestAutofillForNode(usernameAutofillNode)
+                                    } else {
+                                        autofill?.cancelAutofillForNode(usernameAutofillNode)
+                                    }
+                                }
                                 .testTag("login_input_username")
                         )
 
@@ -471,15 +576,33 @@ fun LoginScreen(
                             colors = fieldColors,
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done
+                            ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .onGloballyPositioned {
+                                    passwordAutofillNode.boundingBox = it.boundsInWindow()
+                                }
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) {
+                                        autofill?.requestAutofillForNode(passwordAutofillNode)
+                                    } else {
+                                        autofill?.cancelAutofillForNode(passwordAutofillNode)
+                                    }
+                                }
                                 .testTag("login_input_password")
                         )
 
                         // Ingat Saya Checkbox
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { rememberMe = !rememberMe },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
@@ -503,6 +626,11 @@ fun LoginScreen(
                                 isLoading = true
                                 viewModel.login(username, password, rememberMe) { result ->
                                     isLoading = false
+                                    if (result !is LoginResult.Error) {
+                                        runCatching {
+                                            context.getSystemService(AutofillManager::class.java)?.commit()
+                                        }
+                                    }
                                     when (result) {
                                         is LoginResult.SuccessSuperAdmin -> {
                                             Toast.makeText(
@@ -862,6 +990,253 @@ private fun LoginFooterScenicIllustration(
                         colors = listOf(pageBg, pageBg.copy(alpha = 0f))
                     )
                 )
+        )
+    }
+}
+
+@Composable
+private fun SavedAccountsQuickPicker(
+    savedAccounts: List<SavedLoginAccount>,
+    currentUsername: String,
+    currentPassword: String,
+    showAll: Boolean,
+    onToggleShowAll: () -> Unit,
+    onSelectAccount: (SavedLoginAccount) -> Unit,
+    onRemoveAccount: (SavedLoginAccount) -> Unit,
+    isLight: Boolean,
+    isEn: Boolean,
+    accentPrimary: Color
+) {
+    val visibleAccounts = if (showAll || savedAccounts.size <= 3) {
+        savedAccounts
+    } else {
+        savedAccounts.take(3)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isLight) Color(0xFFF0FDFA) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        border = BorderStroke(
+            1.dp,
+            if (isLight) Color(0xFF99F6E4) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("card_saved_accounts_section")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Key,
+                        contentDescription = null,
+                        tint = accentPrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Column {
+                        Text(
+                            text = if (isEn) {
+                                "Saved Accounts on Device (${savedAccounts.size})"
+                            } else {
+                                "Akun Tersimpan di Perangkat (${savedAccounts.size})"
+                            },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isEn) {
+                                "Tap to fill username & password automatically"
+                            } else {
+                                "Ketuk untuk mengisi username & password otomatis"
+                            },
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            visibleAccounts.forEach { account ->
+                val isSelected = currentUsername.trim().equals(account.username, ignoreCase = true) &&
+                    currentPassword == account.password
+                val roleSpec = remember(account.roleLabel, isEn, isLight) {
+                    savedAccountRoleBadgeSpec(account.roleLabel, isEn, isLight)
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(11.dp),
+                    color = if (isSelected) {
+                        if (isLight) Color.White else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    } else {
+                        if (isLight) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                    },
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) {
+                            accentPrimary
+                        } else if (isLight) {
+                            Color(0xFFCCFBF1)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("card_saved_account_${account.username}")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clickable { onSelectAccount(account) }
+                                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                                .testTag("btn_select_saved_account_${account.username}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = roleSpec.bgColor
+                            ) {
+                                Text(
+                                    text = roleSpec.label,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = roleSpec.textColor,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = account.displayName,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val sub = buildString {
+                                    append("@")
+                                    append(account.username)
+                                    if (account.schoolName.isNotBlank()) {
+                                        append(" • ")
+                                        append(account.schoolName)
+                                    }
+                                }
+                                Text(
+                                    text = sub,
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { onRemoveAccount(account) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("btn_remove_saved_account_${account.username}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = if (isEn) {
+                                    "Remove saved account ${account.username}"
+                                } else {
+                                    "Hapus akun tersimpan ${account.username}"
+                                },
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (savedAccounts.size > 3) {
+                TextButton(
+                    onClick = onToggleShowAll,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_toggle_all_saved_accounts")
+                ) {
+                    Text(
+                        text = if (showAll) {
+                            if (isEn) "Show fewer" else "Tampilkan lebih sedikit"
+                        } else {
+                            if (isEn) "Show all (${savedAccounts.size})" else "Lihat semua (${savedAccounts.size})"
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class SavedRoleBadgeSpec(
+    val label: String,
+    val bgColor: Color,
+    val textColor: Color
+)
+
+private fun savedAccountRoleBadgeSpec(
+    roleLabel: String,
+    isEn: Boolean,
+    isLight: Boolean
+): SavedRoleBadgeSpec {
+    return when (roleLabel.uppercase()) {
+        "ADMIN" -> SavedRoleBadgeSpec(
+            label = "Admin",
+            bgColor = if (isLight) Color(0xFFE0F2FE) else Color(0xFF0C4A6E),
+            textColor = if (isLight) Color(0xFF0369A1) else Color(0xFFBAE6FD)
+        )
+        "SUPERADMIN" -> SavedRoleBadgeSpec(
+            label = "Superadmin",
+            bgColor = if (isLight) Color(0xFFEDE9FE) else Color(0xFF4C1D95),
+            textColor = if (isLight) Color(0xFF6D28D9) else Color(0xFFDDD6FE)
+        )
+        "GURU_NGAJI" -> SavedRoleBadgeSpec(
+            label = if (isEn) "Mengaji" else "Guru Ngaji",
+            bgColor = if (isLight) Color(0xFFFEF3C7) else Color(0xFF78350F),
+            textColor = if (isLight) Color(0xFFB45309) else Color(0xFFFDE68A)
+        )
+        "PETUGAS_KESEHATAN" -> SavedRoleBadgeSpec(
+            label = if (isEn) "Health" else "Kesehatan",
+            bgColor = if (isLight) Color(0xFFFFE4E6) else Color(0xFF881337),
+            textColor = if (isLight) Color(0xFFBE123C) else Color(0xFFFECDD3)
+        )
+        "PARENT" -> SavedRoleBadgeSpec(
+            label = if (isEn) "Parent" else "Orang Tua",
+            bgColor = if (isLight) Color(0xFFDCFCE7) else Color(0xFF14532D),
+            textColor = if (isLight) Color(0xFF15803D) else Color(0xFFBBF7D0)
+        )
+        else -> SavedRoleBadgeSpec(
+            label = "Wali Asuh",
+            bgColor = if (isLight) Color(0xFFCCFBF1) else Color(0xFF134E4A),
+            textColor = if (isLight) Color(0xFF0F766E) else Color(0xFF99F6E4)
         )
     }
 }

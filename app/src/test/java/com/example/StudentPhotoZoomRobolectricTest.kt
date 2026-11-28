@@ -41,7 +41,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w411dp-h915dp")
 class StudentPhotoZoomRobolectricTest {
 
     @get:Rule
@@ -103,7 +103,7 @@ class StudentPhotoZoomRobolectricTest {
                 .assertHeightIsAtLeast(48.dp)
                 .assertIsNotEnabled()
                 .assertTextContains("100%", substring = true)
-            composeTestRule.onNodeWithTag("text_student_photo_zoom_hint").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("text_student_photo_zoom_hint").performScrollTo().assertIsDisplayed()
             composeTestRule.onNodeWithTag("badge_student_photo_zoom").assertDoesNotExist()
 
             // 1. 2-finger pinch outward zooms in above 100%
@@ -235,7 +235,7 @@ class StudentPhotoZoomRobolectricTest {
 
         try {
             assertTrue(vm.executeLogin("ortu_kirana_6801", "Pass#6801") is LoginResult.SuccessParent)
-            waitUntil { vm.activeParentAccessLink.value != null && vm.childStudents.value.any { it.id == 6801L } }
+            waitUntil { vm.activeParentAccessLink.value != null && vm.students.value.any { it.id == 6801L } }
 
             val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
             composeTestRule.setContent {
@@ -246,7 +246,7 @@ class StudentPhotoZoomRobolectricTest {
             composeTestRule.waitForIdle()
 
             // Navigate to Profile tab and open child's profile photo preview
-            composeTestRule.onNodeWithTag("tab_parent_PROFILE").performClick()
+            composeTestRule.onNodeWithTag("parent_tab_profile").performClick()
             composeTestRule.waitForIdle()
             composeTestRule.onNodeWithTag("btn_parent_preview_student_photo")
                 .performScrollTo()

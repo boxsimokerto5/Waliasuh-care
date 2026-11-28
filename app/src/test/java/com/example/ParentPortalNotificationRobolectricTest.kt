@@ -185,7 +185,7 @@ class ParentPortalNotificationRobolectricTest {
         )
 
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalAppStrings provides AppLanguageManager.getStrings(AppLanguage.ID)) {
+            CompositionLocalProvider(LocalAppStrings provides AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)) {
                 ParentNotificationSheet(
                     notifications = items,
                     unreadCount = 1,

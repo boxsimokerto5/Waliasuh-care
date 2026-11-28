@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -85,9 +86,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -441,21 +446,31 @@ internal fun SerahTerimaShiftEditor(
         showUnsavedDialog = true
     }
 
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val pageBg = if (isLight) Color(0xFFF3FAF9) else MaterialTheme.colorScheme.background
+    val topBarBrush = if (isLight) {
+        Brush.horizontalGradient(listOf(Color(0xFF0F766E), Color(0xFF0284C7), Color(0xFF4338CA)))
+    } else {
+        Brush.horizontalGradient(listOf(Color(0xFF115E59), Color(0xFF075985), Color(0xFF312E81)))
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = pageBg,
         topBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                shadowElevation = 2.dp
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(topBarBrush),
+                contentAlignment = Alignment.Center
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .widthIn(max = 640.dp)
                         .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -464,46 +479,49 @@ internal fun SerahTerimaShiftEditor(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = if (isEn) "Back" else "Kembali"
+                            contentDescription = if (isEn) "Back" else "Kembali",
+                            tint = Color.White
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (isEn) "Handover Editor" else "Editor Serah Terima",
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         val isFinal = status == ShiftHandoverHelper.STATUS_FINAL
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (isFinal) Color(0xFFDCFCE7) else Color(0xFFFEF3C7)
+                            color = if (isFinal) Color(0xFFD1FAE5) else Color(0xFFFEF3C7)
                         ) {
                             Text(
                                 text = if (isFinal) {
                                     if (isEn) "FINAL" else "SELESAI"
                                 } else "DRAFT",
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = if (isFinal) Color(0xFF166534) else Color(0xFFB45309),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                color = if (isFinal) Color(0xFF065F46) else Color(0xFFB45309),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                             )
                         }
                     }
                     TextButton(
                         onClick = { triggerSave(ShiftHandoverHelper.STATUS_DRAFT, closeAfter = false) },
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
                         modifier = Modifier.heightIn(min = 48.dp).testTag("btn_handover_top_draft")
                     ) {
-                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Draft", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Draft", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                     IconButton(
                         onClick = { shareHandoverToWhatsApp(context, currentWaText, isEn) },
                         modifier = Modifier.size(48.dp).testTag("btn_handover_top_share")
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = "Share WhatsApp", tint = Color(0xFF0F766E))
+                        Icon(Icons.Default.Share, contentDescription = "Share WhatsApp", tint = Color.White)
                     }
                 }
             }
@@ -511,7 +529,8 @@ internal fun SerahTerimaShiftEditor(
         bottomBar = {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 4.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                tonalElevation = 2.dp,
                 shadowElevation = 6.dp
             ) {
                 Row(
@@ -521,13 +540,15 @@ internal fun SerahTerimaShiftEditor(
                             safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                                 .union(WindowInsets.ime.only(WindowInsetsSides.Bottom))
                         )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedButton(
                         onClick = { triggerSave(ShiftHandoverHelper.STATUS_DRAFT, closeAfter = true) },
                         shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Color(0xFFD97706).copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFB45309)),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_handover_save_draft")
                     ) {
                         Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -560,56 +581,75 @@ internal fun SerahTerimaShiftEditor(
                     .widthIn(max = 640.dp)
                     .verticalScroll(rememberScrollState())
                     .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // 1. Header & Pergantian Shift
-                EditorSectionCard(title = "📋 Header & Pergantian Shift") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                // 1. Header & Pergantian Shift (Nuansa Teal)
+                EditorSectionCard(
+                    title = "📋 Header & Pergantian Shift",
+                    accentColor = Color(0xFF0F766E),
+                    tintColor = Color(0xFFF0FDFA),
+                    borderColor = Color(0xFF99F6E4)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        border = BorderStroke(1.dp, Color(0xFF0F766E).copy(alpha = 0.22f))
                     ) {
-                        IconButton(
-                            onClick = {
-                                val newM: String
-                                val newD: Int
-                                if (day > 1) {
-                                    newM = monthKey
-                                    newD = day - 1
-                                } else {
-                                    newM = WaliScheduleHelper.shiftMonth(monthKey, -1)
-                                    newD = WaliScheduleHelper.daysInMonth(newM)
-                                }
-                                reloadAutoData(newM, newD, handoverType)
-                            },
-                            modifier = Modifier.size(48.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Hari Sebelumnya")
-                        }
-                        Text(
-                            text = dateLabel,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F766E)
-                        )
-                        IconButton(
-                            onClick = {
-                                val maxD = WaliScheduleHelper.daysInMonth(monthKey)
-                                val newM: String
-                                val newD: Int
-                                if (day < maxD) {
-                                    newM = monthKey
-                                    newD = day + 1
-                                } else {
-                                    newM = WaliScheduleHelper.shiftMonth(monthKey, 1)
-                                    newD = 1
-                                }
-                                reloadAutoData(newM, newD, handoverType)
-                            },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Hari Berikutnya")
+                            IconButton(
+                                onClick = {
+                                    val newM: String
+                                    val newD: Int
+                                    if (day > 1) {
+                                        newM = monthKey
+                                        newD = day - 1
+                                    } else {
+                                        newM = WaliScheduleHelper.shiftMonth(monthKey, -1)
+                                        newD = WaliScheduleHelper.daysInMonth(newM)
+                                    }
+                                    reloadAutoData(newM, newD, handoverType)
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = "Hari Sebelumnya",
+                                    tint = Color(0xFF0F766E)
+                                )
+                            }
+                            Text(
+                                text = dateLabel,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F766E)
+                            )
+                            IconButton(
+                                onClick = {
+                                    val maxD = WaliScheduleHelper.daysInMonth(monthKey)
+                                    val newM: String
+                                    val newD: Int
+                                    if (day < maxD) {
+                                        newM = monthKey
+                                        newD = day + 1
+                                    } else {
+                                        newM = WaliScheduleHelper.shiftMonth(monthKey, 1)
+                                        newD = 1
+                                    }
+                                    reloadAutoData(newM, newD, handoverType)
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = "Hari Berikutnya",
+                                    tint = Color(0xFF0F766E)
+                                )
+                            }
                         }
                     }
 
@@ -618,18 +658,19 @@ internal fun SerahTerimaShiftEditor(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         val presets = listOf(
-                            ShiftHandoverHelper.TYPE_MALAM_KE_PAGI to "Malam → Pagi",
-                            ShiftHandoverHelper.TYPE_PAGI_KE_SORE to "Pagi → Sore",
-                            ShiftHandoverHelper.TYPE_SORE_KE_MALAM to "Sore → Malam",
-                            ShiftHandoverHelper.TYPE_CUSTOM to "Custom"
+                            Triple(ShiftHandoverHelper.TYPE_MALAM_KE_PAGI, "Malam → Pagi", Color(0xFF4338CA)),
+                            Triple(ShiftHandoverHelper.TYPE_PAGI_KE_SORE, "Pagi → Sore", Color(0xFF0F766E)),
+                            Triple(ShiftHandoverHelper.TYPE_SORE_KE_MALAM, "Sore → Malam", Color(0xFF0284C7)),
+                            Triple(ShiftHandoverHelper.TYPE_CUSTOM, "Custom", Color(0xFF6D28D9))
                         )
-                        presets.forEach { (typeKey, label) ->
+                        presets.forEach { (typeKey, label, chipColor) ->
                             val selected = handoverType == typeKey
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (selected) Color(0xFF0F766E) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (selected) chipColor else if (isLight) Color.White else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                border = BorderStroke(1.dp, if (selected) chipColor else chipColor.copy(alpha = 0.35f)),
                                 modifier = Modifier
-                                    .heightIn(min = 38.dp)
+                                    .heightIn(min = 36.dp)
                                     .clickable {
                                         if (typeKey == ShiftHandoverHelper.TYPE_CUSTOM) {
                                             handoverType = ShiftHandoverHelper.TYPE_CUSTOM
@@ -639,14 +680,14 @@ internal fun SerahTerimaShiftEditor(
                                     }
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = label,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                        color = if (selected) Color.White else chipColor
                                     )
                                 }
                             }
@@ -662,129 +703,139 @@ internal fun SerahTerimaShiftEditor(
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("btn_handover_reload_auto")
+                        shape = RoundedCornerShape(9.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (isLight) Color.White else Color.Transparent,
+                            contentColor = Color(0xFF0F766E)
+                        ),
+                        border = BorderStroke(1.dp, Color(0xFF0F766E).copy(alpha = 0.45f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp).testTag("btn_handover_reload_auto")
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (isEn) "Refresh Auto-Fill from Schedule & Records" else "Muat Ulang Otomatis dari Jadwal & Data Siswa",
-                            fontSize = 11.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
-                    OutlinedTextField(
+                    CompactEditorField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Judul Laporan Pergantian") },
-                        singleLine = true,
+                        label = "Judul Laporan Pergantian",
+                        accentColor = Color(0xFF0F766E),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CompactEditorField(
                             value = dateLabel,
                             onValueChange = { dateLabel = it },
-                            label = { Text("Hari / Tanggal") },
-                            singleLine = true,
+                            label = "Hari / Tanggal",
+                            accentColor = Color(0xFF0F766E),
                             modifier = Modifier.weight(1.4f)
                         )
-                        OutlinedTextField(
+                        CompactEditorField(
                             value = handoverTime,
                             onValueChange = { handoverTime = it },
-                            label = { Text("Waktu") },
-                            singleLine = true,
+                            label = "Waktu",
+                            accentColor = Color(0xFF0F766E),
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CompactEditorField(
                             value = fromShiftLabel,
                             onValueChange = { fromShiftLabel = it },
-                            label = { Text("Shift Menyerahkan") },
-                            singleLine = true,
+                            label = "Shift Menyerahkan",
+                            accentColor = Color(0xFF0F766E),
                             modifier = Modifier.weight(1f)
                         )
-                        OutlinedTextField(
+                        CompactEditorField(
                             value = toShiftLabel,
                             onValueChange = { toShiftLabel = it },
-                            label = { Text("Shift Menerima") },
-                            singleLine = true,
+                            label = "Shift Menerima",
+                            accentColor = Color(0xFF0F766E),
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CompactEditorField(
                             value = schoolName,
                             onValueChange = { schoolName = it },
-                            label = { Text("Nama Sekolah") },
-                            singleLine = true,
+                            label = "Nama Sekolah",
+                            accentColor = Color(0xFF0F766E),
                             modifier = Modifier.weight(1.3f)
                         )
-                        OutlinedTextField(
+                        CompactEditorField(
                             value = serviceUnit,
                             onValueChange = { serviceUnit = it },
-                            label = { Text("Unit Layanan") },
-                            singleLine = true,
+                            label = "Unit Layanan",
+                            accentColor = Color(0xFF0F766E),
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
-                // 2. Kondisi Siswa & Asrama
-                EditorSectionCard(title = "📊 Kondisi Siswa & Asrama") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                // 2. Kondisi Siswa & Asrama (Nuansa Biru Langit)
+                EditorSectionCard(
+                    title = "📊 Kondisi Siswa & Asrama",
+                    accentColor = Color(0xFF0284C7),
+                    tintColor = Color(0xFFF0F9FF),
+                    borderColor = Color(0xFFBAE6FD)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CompactEditorField(
                             value = totalStudentsText,
                             onValueChange = { totalStudentsText = it.filter(Char::isDigit) },
-                            label = { Text("Total Siswa") },
+                            label = "Total Siswa",
+                            accentColor = Color(0xFF0284C7),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
-                        OutlinedTextField(
+                        CompactEditorField(
                             value = presentStudentsText,
                             onValueChange = { presentStudentsText = it.filter(Char::isDigit) },
-                            label = { Text("Hadir di Asrama") },
+                            label = "Hadir di Asrama",
+                            accentColor = Color(0xFF0284C7),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CompactEditorField(
                             value = sickCountText,
                             onValueChange = { sickCountText = it.filter(Char::isDigit) },
-                            label = { Text("Sakit / di UKS") },
+                            label = "Sakit / di UKS",
+                            accentColor = Color(0xFF0284C7),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
-                        OutlinedTextField(
+                        CompactEditorField(
                             value = fastingCountText,
                             onValueChange = { fastingCountText = it.filter(Char::isDigit) },
-                            label = { Text("Siswa Berpuasa") },
+                            label = "Siswa Berpuasa",
+                            accentColor = Color(0xFF0284C7),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
                     }
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedTextField(
+                        CompactEditorField(
                             value = haidCountText,
                             onValueChange = {
                                 haidCountText = it.filter(Char::isDigit)
                                 haidCountEditedManually = true
                             },
-                            label = { Text("Siswi Sedang Haid") },
+                            label = "Siswi Sedang Haid",
+                            accentColor = Color(0xFFBE185D),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("input_handover_haid_count")
+                            fieldModifier = Modifier.testTag("input_handover_haid_count"),
+                            modifier = Modifier.weight(1f)
                         )
                         OutlinedButton(
                             onClick = {
@@ -795,18 +846,23 @@ internal fun SerahTerimaShiftEditor(
                                 ).toString()
                                 haidCountEditedManually = false
                             },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (isLight) Color.White else Color.Transparent,
+                                contentColor = Color(0xFF0284C7)
+                            ),
+                            border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.45f)),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 52.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("btn_handover_sync_haid")
                         ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = if (isEn) "Pull Haid Data" else "Ambil Data Haid",
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -815,57 +871,62 @@ internal fun SerahTerimaShiftEditor(
                     }
                 }
 
-                // 3. Data Siswa Sakit / UKS
-                EditorSectionCard(title = "🏥 Data Siswa Sakit / UKS (${sickStudents.size})") {
+                // 3. Data Siswa Sakit / UKS (Nuansa Rose)
+                EditorSectionCard(
+                    title = "🏥 Data Siswa Sakit / UKS (${sickStudents.size})",
+                    accentColor = Color(0xFFBE123C),
+                    tintColor = Color(0xFFFFF1F2),
+                    borderColor = Color(0xFFFECDD3)
+                ) {
                     sickStudents.forEachIndexed { idx, item ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            color = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            border = BorderStroke(1.dp, Color(0xFFBE123C).copy(alpha = 0.22f))
                         ) {
                             Column(
-                                modifier = Modifier.padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier.padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Siswa #${idx + 1}", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F766E))
+                                    Text("Siswa #${idx + 1}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFBE123C))
                                     IconButton(
                                         onClick = {
                                             val updated = sickStudents.filterIndexed { i, _ -> i != idx }
                                             sickStudents = updated
                                             sickCountText = updated.size.toString()
                                         },
-                                        modifier = Modifier.size(36.dp)
+                                        modifier = Modifier.size(34.dp)
                                     ) {
-                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = Color(0xFFDC2626))
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 var isNameFocused by remember(item.id) { mutableStateOf(false) }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedTextField(
+                                    CompactEditorField(
                                         value = item.studentName,
                                         onValueChange = { newVal ->
                                             sickStudents = sickStudents.mapIndexed { i, s -> if (i == idx) s.copy(studentName = newVal) else s }
                                         },
-                                        label = { Text("Nama Siswa") },
-                                        placeholder = { Text(if (isEn) "Type name for auto-suggest..." else "Ketik nama untuk saran...") },
-                                        singleLine = true,
-                                        modifier = Modifier
-                                            .weight(1.6f)
+                                        label = "Nama Siswa",
+                                        placeholder = if (isEn) "Type name..." else "Ketik nama...",
+                                        accentColor = Color(0xFFBE123C),
+                                        fieldModifier = Modifier
                                             .onFocusChanged { isNameFocused = it.isFocused }
-                                            .testTag("input_sick_student_name_$idx")
+                                            .testTag("input_sick_student_name_$idx"),
+                                        modifier = Modifier.weight(1.6f)
                                     )
-                                    OutlinedTextField(
+                                    CompactEditorField(
                                         value = item.classGrade,
                                         onValueChange = { newVal ->
                                             sickStudents = sickStudents.mapIndexed { i, s -> if (i == idx) s.copy(classGrade = newVal) else s }
                                         },
-                                        label = { Text("Kelas") },
-                                        singleLine = true,
+                                        label = "Kelas",
+                                        accentColor = Color(0xFFBE123C),
                                         modifier = Modifier.weight(0.9f)
                                     )
                                 }
@@ -895,7 +956,7 @@ internal fun SerahTerimaShiftEditor(
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.surface,
-                                        border = BorderStroke(1.dp, Color(0xFF0F766E).copy(alpha = 0.45f)),
+                                        border = BorderStroke(1.dp, Color(0xFFBE123C).copy(alpha = 0.4f)),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("card_sick_student_suggestions_$idx")
@@ -907,10 +968,10 @@ internal fun SerahTerimaShiftEditor(
                                                 } else {
                                                     "Saran Database Siswa (ketuk untuk isi nama & kelas):"
                                                 },
-                                                fontSize = 10.5.sp,
+                                                fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF0F766E),
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                color = Color(0xFFBE123C),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                             )
                                             matchingStudents.forEach { candidate ->
                                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -928,7 +989,7 @@ internal fun SerahTerimaShiftEditor(
                                                                 } else s
                                                             }
                                                         }
-                                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                                        .padding(horizontal = 8.dp, vertical = 6.dp)
                                                         .testTag("btn_suggest_sick_student_${idx}_${candidate.id}"),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.SpaceBetween
@@ -956,34 +1017,39 @@ internal fun SerahTerimaShiftEditor(
                                                         text = if (isEn) "Select" else "Pilih",
                                                         fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = Color(0xFF0F766E)
+                                                        color = Color(0xFFBE123C)
                                                     )
                                                 }
                                             }
                                         }
                                     }
                                 }
-                                OutlinedTextField(
+                                CompactEditorField(
                                     value = item.statusText,
                                     onValueChange = { newVal ->
                                         sickStudents = sickStudents.mapIndexed { i, s -> if (i == idx) s.copy(statusText = newVal) else s }
                                     },
-                                    label = { Text("Keterangan / Lokasi (misal: Pemulihan di asrama / Ranap di RS)") },
-                                    singleLine = true,
+                                    label = "Keterangan / Lokasi (misal: Pemulihan di asrama / Ranap di RS)",
+                                    accentColor = Color(0xFFBE123C),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             onClick = { showStudentPicker = true },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (isLight) Color.White else Color.Transparent,
+                                contentColor = Color(0xFFBE123C)
+                            ),
+                            border = BorderStroke(1.dp, Color(0xFFBE123C).copy(alpha = 0.45f)),
+                            modifier = Modifier.weight(1f).heightIn(min = 42.dp)
                         ) {
-                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Pilih Siswa", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Text("Pilih Siswa", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Button(
                             onClick = {
@@ -991,67 +1057,72 @@ internal fun SerahTerimaShiftEditor(
                                 sickStudents = updated
                                 sickCountText = updated.size.toString()
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBE123C)),
+                            shape = RoundedCornerShape(9.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 42.dp)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Tambah Manual", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Text("Tambah Manual", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
 
-                // 4. Data Izin Wali Asuh
-                EditorSectionCard(title = "📄 Data Izin Wali Asuh (${leaveEntries.size})") {
+                // 4. Data Izin Wali Asuh (Nuansa Amber Hangat)
+                EditorSectionCard(
+                    title = "📄 Data Izin Wali Asuh (${leaveEntries.size})",
+                    accentColor = Color(0xFFB45309),
+                    tintColor = Color(0xFFFFFBEB),
+                    borderColor = Color(0xFFFDE68A)
+                ) {
                     leaveEntries.forEachIndexed { idx, item ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            color = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            border = BorderStroke(1.dp, Color(0xFFB45309).copy(alpha = 0.25f))
                         ) {
                             Column(
-                                modifier = Modifier.padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier.padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Izin #${idx + 1}", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB91C1C))
+                                    Text("Izin #${idx + 1}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
                                     IconButton(
                                         onClick = { leaveEntries = leaveEntries.filterIndexed { i, _ -> i != idx } },
-                                        modifier = Modifier.size(36.dp)
+                                        modifier = Modifier.size(34.dp)
                                     ) {
-                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = Color(0xFFDC2626))
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
                                     }
                                 }
-                                OutlinedTextField(
+                                CompactEditorField(
                                     value = item.waliName,
                                     onValueChange = { newVal ->
                                         leaveEntries = leaveEntries.mapIndexed { i, l -> if (i == idx) l.copy(waliName = newVal) else l }
                                     },
-                                    label = { Text("Nama Wali Asuh") },
-                                    singleLine = true,
+                                    label = "Nama Wali Asuh",
+                                    accentColor = Color(0xFFB45309),
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                OutlinedTextField(
+                                CompactEditorField(
                                     value = item.leaveDetail,
                                     onValueChange = { newVal ->
                                         leaveEntries = leaveEntries.mapIndexed { i, l -> if (i == idx) l.copy(leaveDetail = newVal) else l }
                                     },
-                                    label = { Text("Keterangan (misal: Dinas Luar / Izin Sakit)") },
-                                    singleLine = true,
+                                    label = "Keterangan (misal: Dinas Luar / Izin Sakit)",
+                                    accentColor = Color(0xFFB45309),
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                OutlinedTextField(
+                                CompactEditorField(
                                     value = item.driveUrl,
                                     onValueChange = { newVal ->
                                         leaveEntries = leaveEntries.mapIndexed { i, l -> if (i == idx) l.copy(driveUrl = newVal) else l }
                                     },
-                                    label = { Text("🔗 Link Bukti (Google Drive / URL)") },
-                                    singleLine = true,
+                                    label = "🔗 Link Bukti (Google Drive / URL)",
+                                    accentColor = Color(0xFFB45309),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -1059,84 +1130,100 @@ internal fun SerahTerimaShiftEditor(
                     }
                     OutlinedButton(
                         onClick = { leaveEntries = leaveEntries + HandoverLeaveItem(leaveDetail = "Izin") },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        shape = RoundedCornerShape(9.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (isLight) Color.White else Color.Transparent,
+                            contentColor = Color(0xFFB45309)
+                        ),
+                        border = BorderStroke(1.dp, Color(0xFFB45309).copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Tambah Data Izin Wali Asuh", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text("Tambah Data Izin Wali Asuh", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
-                // 5. Petugas yang Menyerahkan
+                // 5. Petugas yang Menyerahkan (Nuansa Indigo)
                 StaffListEditorCard(
                     title = "👤 Petugas yang Menyerahkan (${handingOverStaff.size})",
                     subLabel = fromShiftLabel,
                     staffList = handingOverStaff,
+                    accentColor = Color(0xFF4338CA),
+                    tintColor = Color(0xFFEEF2FF),
+                    borderColor = Color(0xFFC7D2FE),
                     onUpdateList = { handingOverStaff = it },
                     onOpenPicker = { waliPickerTarget = 1 }
                 )
 
-                // 6. Petugas yang Menerima
+                // 6. Petugas yang Menerima (Nuansa Emerald)
                 StaffListEditorCard(
                     title = "👥 Petugas yang Menerima (${receivingStaff.size})",
                     subLabel = toShiftLabel,
                     staffList = receivingStaff,
+                    accentColor = Color(0xFF047857),
+                    tintColor = Color(0xFFECFDF5),
+                    borderColor = Color(0xFFA7F3D0),
                     onUpdateList = { receivingStaff = it },
                     onOpenPicker = { waliPickerTarget = 2 }
                 )
 
-                // 7. Petugas Jaga di Luar Sekolah Rakyat
-                EditorSectionCard(title = "🚑 Petugas Jaga di Luar Sekolah Rakyat (${outsideDutyStaff.size})") {
+                // 7. Petugas Jaga di Luar Sekolah Rakyat (Nuansa Cyan)
+                EditorSectionCard(
+                    title = "🚑 Petugas Jaga di Luar Sekolah Rakyat (${outsideDutyStaff.size})",
+                    accentColor = Color(0xFF0E7490),
+                    tintColor = Color(0xFFECFEFF),
+                    borderColor = Color(0xFFA5F3FC)
+                ) {
                     outsideDutyStaff.forEachIndexed { idx, item ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            color = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            border = BorderStroke(1.dp, Color(0xFF0E7490).copy(alpha = 0.25f))
                         ) {
                             Column(
-                                modifier = Modifier.padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier.padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Jaga Luar #${idx + 1}", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0369A1))
+                                    Text("Jaga Luar #${idx + 1}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0E7490))
                                     IconButton(
                                         onClick = { outsideDutyStaff = outsideDutyStaff.filterIndexed { i, _ -> i != idx } },
-                                        modifier = Modifier.size(36.dp)
+                                        modifier = Modifier.size(34.dp)
                                     ) {
-                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = Color(0xFFDC2626))
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
                                     }
                                 }
-                                OutlinedTextField(
+                                CompactEditorField(
                                     value = item.waliName,
                                     onValueChange = { newVal ->
                                         outsideDutyStaff = outsideDutyStaff.mapIndexed { i, o -> if (i == idx) o.copy(waliName = newVal) else o }
                                     },
-                                    label = { Text("Nama Petugas") },
-                                    singleLine = true,
+                                    label = "Nama Petugas",
+                                    accentColor = Color(0xFF0E7490),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedTextField(
+                                    CompactEditorField(
                                         value = item.locationLabel,
                                         onValueChange = { newVal ->
                                             outsideDutyStaff = outsideDutyStaff.mapIndexed { i, o -> if (i == idx) o.copy(locationLabel = newVal) else o }
                                         },
-                                        label = { Text("Lokasi (misal: Jaga RSUD Gambiran)") },
-                                        singleLine = true,
+                                        label = "Lokasi (misal: Jaga RSUD Gambiran)",
+                                        accentColor = Color(0xFF0E7490),
                                         modifier = Modifier.weight(1.3f)
                                     )
-                                    OutlinedTextField(
+                                    CompactEditorField(
                                         value = item.shiftInfo,
                                         onValueChange = { newVal ->
                                             outsideDutyStaff = outsideDutyStaff.mapIndexed { i, o -> if (i == idx) o.copy(shiftInfo = newVal) else o }
                                         },
-                                        label = { Text("Shift (misal: Shif Pagi - P1)") },
-                                        singleLine = true,
+                                        label = "Shift (misal: Shift Pagi - P1)",
+                                        accentColor = Color(0xFF0E7490),
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -1145,18 +1232,28 @@ internal fun SerahTerimaShiftEditor(
                     }
                     OutlinedButton(
                         onClick = { outsideDutyStaff = outsideDutyStaff + HandoverOutsideDutyItem() },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        shape = RoundedCornerShape(9.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (isLight) Color.White else Color.Transparent,
+                            contentColor = Color(0xFF0E7490)
+                        ),
+                        border = BorderStroke(1.dp, Color(0xFF0E7490).copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Tambah Petugas Jaga Luar", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text("Tambah Petugas Jaga Luar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
-                // 8. Catatan Tindak Lanjut
-                EditorSectionCard(title = "📝 Catatan Tindak Lanjut") {
-                    OutlinedTextField(
+                // 8. Catatan Tindak Lanjut (Nuansa Oranye Hangat)
+                EditorSectionCard(
+                    title = "📝 Catatan Tindak Lanjut",
+                    accentColor = Color(0xFFC2410C),
+                    tintColor = Color(0xFFFFF7ED),
+                    borderColor = Color(0xFFFED7AA)
+                ) {
+                    CompactEditorField(
                         value = followUpNotes,
                         onValueChange = { newVal ->
                             followUpNotes = newVal
@@ -1164,18 +1261,17 @@ internal fun SerahTerimaShiftEditor(
                                 autoSyncShiftMessage = true
                             }
                         },
-                        label = { Text("Catatan Tindak Lanjut Shift Berikutnya") },
-                        placeholder = {
-                            Text(
-                                text = if (isEn) {
-                                    "Type or tap mic to dictate follow-up notes..."
-                                } else {
-                                    "Ketik manual atau ketuk mikrofon untuk dikte suara..."
-                                },
-                                fontSize = 12.sp
-                            )
+                        label = "Catatan Tindak Lanjut Shift Berikutnya",
+                        placeholder = if (isEn) {
+                            "Type or tap mic to dictate follow-up notes..."
+                        } else {
+                            "Ketik manual atau ketuk mikrofon untuk dikte suara..."
                         },
-                        trailingIcon = {
+                        accentColor = Color(0xFFC2410C),
+                        singleLine = false,
+                        minLines = 3,
+                        maxLines = 8,
+                        trailingContent = {
                             IconButton(
                                 onClick = { startFollowUpVoiceInput() },
                                 modifier = Modifier
@@ -1185,15 +1281,12 @@ internal fun SerahTerimaShiftEditor(
                                 Icon(
                                     imageVector = Icons.Default.Mic,
                                     contentDescription = if (isEn) "Voice to text" else "Dikte suara ke teks",
-                                    tint = Color(0xFF0F766E)
+                                    tint = Color(0xFFC2410C)
                                 )
                             }
                         },
-                        minLines = 3,
-                        maxLines = 8,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_handover_followup_notes")
+                        fieldModifier = Modifier.testTag("input_handover_followup_notes"),
+                        modifier = Modifier.fillMaxWidth()
                     )
 
                     val matchedShiftMsgs = remember(
@@ -1220,13 +1313,13 @@ internal fun SerahTerimaShiftEditor(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Button(
                             onClick = { startFollowUpVoiceInput() },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1)),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC2410C)),
+                            shape = RoundedCornerShape(9.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -1263,8 +1356,13 @@ internal fun SerahTerimaShiftEditor(
                                         autoSyncShiftMessage = false
                                     }
                                 },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                shape = RoundedCornerShape(9.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (isLight) Color.White else Color.Transparent,
+                                    contentColor = Color(0xFFC2410C)
+                                ),
+                                border = BorderStroke(1.dp, Color(0xFFC2410C).copy(alpha = 0.45f)),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
                                     .weight(1.2f)
                                     .heightIn(min = 48.dp)
@@ -1291,18 +1389,18 @@ internal fun SerahTerimaShiftEditor(
                             } else {
                                 "Belum ada pesan shift aktif untuk $dateLabel • $targetShiftLabel (dibiarkan kosong jika belum diisi)."
                             },
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.testTag("text_handover_no_matching_shift_msgs")
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (autoSyncShiftMessage) Color(0xFFECFDF5) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(9.dp),
+                        color = if (autoSyncShiftMessage) Color(0xFFECFDF5) else if (isLight) Color.White else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                         border = BorderStroke(
                             1.dp,
-                            if (autoSyncShiftMessage) Color(0xFF10B981).copy(alpha = 0.45f)
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            if (autoSyncShiftMessage) Color(0xFF10B981).copy(alpha = 0.5f)
+                            else Color(0xFFC2410C).copy(alpha = 0.22f)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1311,7 +1409,7 @@ internal fun SerahTerimaShiftEditor(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -1322,20 +1420,20 @@ internal fun SerahTerimaShiftEditor(
                                     } else {
                                         "Otomatis simpan ke Pesan Shift Berikutnya"
                                     },
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (autoSyncShiftMessage) Color(0xFF065F46) else MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = buildString {
-                                        append(if (isEn) "Target: " else "Target: ")
+                                        append("Target: ")
                                         append(targetShiftLabel)
                                         append(" • Sync PocketBase")
                                         if (syncedShiftMessageId > 0L) {
                                             append(if (isEn) " • Linked" else " • Sudah tertaut")
                                         }
                                     },
-                                    fontSize = 10.5.sp,
+                                    fontSize = 10.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -1348,28 +1446,33 @@ internal fun SerahTerimaShiftEditor(
                     }
                 }
 
-                // 9. Kegiatan yang Telah Dilaksanakan
-                EditorSectionCard(title = "📌 Kegiatan yang Telah Dilaksanakan (${completedActivities.size})") {
+                // 9. Kegiatan yang Telah Dilaksanakan (Nuansa Ungu / Violet)
+                EditorSectionCard(
+                    title = "📌 Kegiatan yang Telah Dilaksanakan (${completedActivities.size})",
+                    accentColor = Color(0xFF6D28D9),
+                    tintColor = Color(0xFFF5F3FF),
+                    borderColor = Color(0xFFDDD6FE)
+                ) {
                     completedActivities.forEachIndexed { idx, act ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("${idx + 1}.", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F766E))
-                            OutlinedTextField(
+                            Text("${idx + 1}.", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6D28D9))
+                            CompactEditorField(
                                 value = act,
                                 onValueChange = { newVal ->
                                     completedActivities = completedActivities.mapIndexed { i, a -> if (i == idx) newVal else a }
                                 },
-                                singleLine = true,
+                                accentColor = Color(0xFF6D28D9),
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(
                                 onClick = { completedActivities = completedActivities.filterIndexed { i, _ -> i != idx } },
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(36.dp)
                             ) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = Color(0xFFDC2626))
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -1378,11 +1481,11 @@ internal fun SerahTerimaShiftEditor(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedTextField(
+                        CompactEditorField(
                             value = newActivityText,
                             onValueChange = { newActivityText = it },
-                            placeholder = { Text("Tulis kegiatan baru...") },
-                            singleLine = true,
+                            placeholder = "Tulis kegiatan baru...",
+                            accentColor = Color(0xFF6D28D9),
                             modifier = Modifier.weight(1f)
                         )
                         Button(
@@ -1393,22 +1496,22 @@ internal fun SerahTerimaShiftEditor(
                                     newActivityText = ""
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.heightIn(min = 48.dp)
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6D28D9)),
+                            shape = RoundedCornerShape(9.dp),
+                            modifier = Modifier.heightIn(min = 42.dp)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = "Tambah Kegiatan")
+                            Icon(Icons.Default.Add, contentDescription = "Tambah Kegiatan", modifier = Modifier.size(18.dp))
                         }
                     }
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         ShiftHandoverHelper.DEFAULT_ACTIVITY_PRESETS.forEach { preset ->
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFF0FDFA),
-                                border = BorderStroke(1.dp, Color(0xFF99F6E4)),
+                                color = if (isLight) Color.White else Color(0xFF6D28D9).copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
                                 modifier = Modifier.clickable {
                                     if (completedActivities.none { it.equals(preset, ignoreCase = true) }) {
                                         completedActivities = completedActivities + preset
@@ -1417,76 +1520,88 @@ internal fun SerahTerimaShiftEditor(
                             ) {
                                 Text(
                                     text = "+ $preset",
-                                    fontSize = 10.5.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF0F766E),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                    color = if (isLight) Color(0xFF6D28D9) else Color(0xFFDDD6FE),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
                         }
                     }
                 }
 
-                // 10. Footer & Pratinjau WhatsApp
-                EditorSectionCard(title = "✨ Footer & Pratinjau Pesan WhatsApp") {
-                    OutlinedTextField(
+                // 10. Footer & Pratinjau WhatsApp (Nuansa Hijau Emerald)
+                EditorSectionCard(
+                    title = "✨ Footer & Pratinjau Pesan WhatsApp",
+                    accentColor = Color(0xFF15803D),
+                    tintColor = Color(0xFFF0FDF4),
+                    borderColor = Color(0xFFBBF7D0)
+                ) {
+                    CompactEditorField(
                         value = footerText,
                         onValueChange = { footerText = it },
-                        label = { Text("Footer Laporan") },
-                        singleLine = true,
+                        label = "Footer Laporan",
+                        accentColor = Color(0xFF15803D),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         OutlinedButton(
                             onClick = { copyHandoverText(context, currentWaText, isEn) },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 46.dp).testTag("btn_handover_copy_wa")
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (isLight) Color.White else Color.Transparent,
+                                contentColor = Color(0xFF15803D)
+                            ),
+                            border = BorderStroke(1.dp, Color(0xFF15803D).copy(alpha = 0.45f)),
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("btn_handover_copy_wa")
                         ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Salin Teks WA", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("Salin Teks WA", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Button(
                             onClick = { shareHandoverToWhatsApp(context, currentWaText, isEn) },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D)),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 46.dp).testTag("btn_handover_share_wa")
+                            shape = RoundedCornerShape(9.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("btn_handover_share_wa")
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Share WhatsApp", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("Share WhatsApp", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        shape = RoundedCornerShape(9.dp),
+                        color = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        border = BorderStroke(1.dp, Color(0xFF15803D).copy(alpha = 0.25f)),
                         modifier = Modifier.fillMaxWidth().clickable { showPreview = !showPreview }
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = if (showPreview) "Sembunyikan Pratinjau WhatsApp" else "Lihat Pratinjau Teks WhatsApp",
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F766E)
+                                color = Color(0xFF15803D)
                             )
                             Icon(
                                 imageVector = if (showPreview) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                 contentDescription = null,
-                                tint = Color(0xFF0F766E)
+                                tint = Color(0xFF15803D),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                     AnimatedVisibility(visible = showPreview) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(9.dp),
                             color = Color(0xFFECFDF5),
                             border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
                             modifier = Modifier.fillMaxWidth()
@@ -1496,14 +1611,14 @@ internal fun SerahTerimaShiftEditor(
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 color = Color(0xFF064E3B),
-                                lineHeight = 16.sp,
-                                modifier = Modifier.padding(12.dp)
+                                lineHeight = 15.5.sp,
+                                modifier = Modifier.padding(10.dp)
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
     }
@@ -1582,27 +1697,113 @@ internal fun SerahTerimaShiftEditor(
 }
 
 @Composable
+private fun CompactEditorField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier,
+    label: String = "",
+    placeholder: String = "",
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else 6,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = if (isLight) Color.White else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 9.dp, end = if (trailingContent != null) 2.dp else 9.dp, top = 5.dp, bottom = 6.dp),
+            verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (label.isNotBlank()) {
+                    Text(
+                        text = label,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isLight) accentColor else accentColor.copy(alpha = 0.9f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    if (value.isEmpty() && placeholder.isNotBlank()) {
+                        Text(
+                            text = placeholder,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            maxLines = if (singleLine) 1 else 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        singleLine = singleLine,
+                        minLines = minLines,
+                        maxLines = maxLines,
+                        keyboardOptions = keyboardOptions,
+                        textStyle = TextStyle(
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        cursorBrush = SolidColor(accentColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(fieldModifier)
+                    )
+                }
+            }
+            if (trailingContent != null) {
+                trailingContent()
+            }
+        }
+    }
+}
+
+@Composable
 private fun EditorSectionCard(
     title: String,
+    accentColor: Color = Color(0xFF0F766E),
+    tintColor: Color = Color(0xFFF0FDFA),
+    borderColor: Color = Color(0xFF99F6E4),
     content: @Composable () -> Unit
 ) {
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        shape = RoundedCornerShape(13.dp),
+        color = if (isLight) tintColor else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isLight) borderColor else accentColor.copy(alpha = 0.45f)
+        ),
+        shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = title,
-                fontSize = 13.5.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = if (isLight) accentColor else Color.White
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            HorizontalDivider(color = accentColor.copy(alpha = 0.22f))
             content()
         }
     }
@@ -1613,13 +1814,22 @@ private fun StaffListEditorCard(
     title: String,
     subLabel: String,
     staffList: List<String>,
+    accentColor: Color = Color(0xFF0F766E),
+    tintColor: Color = Color(0xFFF0FDFA),
+    borderColor: Color = Color(0xFF99F6E4),
     onUpdateList: (List<String>) -> Unit,
     onOpenPicker: () -> Unit
 ) {
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     var manualName by remember { mutableStateOf("") }
-    EditorSectionCard(title = title) {
+    EditorSectionCard(
+        title = title,
+        accentColor = accentColor,
+        tintColor = tintColor,
+        borderColor = borderColor
+    ) {
         if (subLabel.isNotBlank()) {
-            Text(subLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F766E))
+            Text(subLabel, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
         }
         staffList.forEachIndexed { idx, name ->
             Row(
@@ -1627,20 +1837,20 @@ private fun StaffListEditorCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text("${idx + 1}.", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F766E))
-                OutlinedTextField(
+                Text("${idx + 1}.", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                CompactEditorField(
                     value = name,
                     onValueChange = { newVal ->
                         onUpdateList(staffList.mapIndexed { i, n -> if (i == idx) newVal else n })
                     },
-                    singleLine = true,
+                    accentColor = accentColor,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(
                     onClick = { onUpdateList(staffList.filterIndexed { i, _ -> i != idx }) },
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = Color(0xFFDC2626))
+                    Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -1649,11 +1859,11 @@ private fun StaffListEditorCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedTextField(
+            CompactEditorField(
                 value = manualName,
                 onValueChange = { manualName = it },
-                placeholder = { Text("Tambah nama petugas...") },
-                singleLine = true,
+                placeholder = "Tambah nama petugas...",
+                accentColor = accentColor,
                 modifier = Modifier.weight(1f)
             )
             OutlinedButton(
@@ -1664,15 +1874,20 @@ private fun StaffListEditorCard(
                         manualName = ""
                     }
                 },
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(9.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (isLight) Color.White else Color.Transparent,
+                    contentColor = accentColor
+                ),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Tambah")
             }
             Button(
                 onClick = onOpenPicker,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1)),
-                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                shape = RoundedCornerShape(9.dp),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Icon(Icons.Default.PersonAdd, contentDescription = "Pilih Wali")

@@ -65,7 +65,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.Calendar
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], shadows = [ShadowPdfDocument::class])
+@Config(sdk = [34], qualifiers = "w411dp-h915dp", shadows = [ShadowPdfDocument::class])
 class VisitMultiSessionConfirmationRobolectricTest {
 
     @get:Rule
@@ -466,8 +466,9 @@ class VisitMultiSessionConfirmationRobolectricTest {
         assertTrue(rosterTexts.contains("Wates", ignoreCase = true))
         assertTrue(rosterTexts.contains("08.00 - 11.00 WIB"))
         assertTrue(rosterTexts.contains("Wali Anak Asuh"))
+        assertTrue(rosterTexts.contains("Konfirmasi Hadir: 1"))
         assertFalse(rosterTexts.contains("____ : ____"))
-        assertFalse(rosterTexts.contains("Konfirm"))
+        assertFalse(rosterTexts.contains("Konfirm:"))
 
         vm.logout()
         db.visitConfirmationDao().deleteBySessionId(8801L)

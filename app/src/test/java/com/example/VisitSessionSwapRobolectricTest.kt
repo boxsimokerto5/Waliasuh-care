@@ -51,7 +51,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.Calendar
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w411dp-h915dp")
 class VisitSessionSwapRobolectricTest {
 
     @get:Rule

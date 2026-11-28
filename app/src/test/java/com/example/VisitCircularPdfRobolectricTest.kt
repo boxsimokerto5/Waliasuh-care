@@ -23,6 +23,7 @@ import com.example.data.model.VisitSession
 import com.example.data.model.VisitSessionSwap
 import com.example.ui.HealthViewModel
 import com.example.ui.LoginResult
+import com.example.ui.components.kunjunganCategoryItems
 import com.example.ui.screens.AdminScreen
 import com.example.util.VisitCircularPdfConfig
 import com.example.util.VisitCircularPdfHelper
@@ -653,7 +654,7 @@ class VisitCircularPdfRobolectricTest {
         composeTestRule.setContent {
             CompositionLocalProvider(LocalAppStrings provides strings) {
                 androidx.compose.foundation.lazy.LazyColumn {
-                    com.example.ui.components.kunjunganCategoryItems(
+                    kunjunganCategoryItems(
                         isEn = false,
                         lang = AppLanguage.INDONESIAN,
                         students = emptyList(),

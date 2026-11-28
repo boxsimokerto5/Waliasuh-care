@@ -84,6 +84,8 @@ import com.example.util.ParentNotificationCenter
 import com.example.util.ParentNotificationItem
 import com.example.util.ParentSyncNotificationScheduler
 import com.example.util.PasswordGenerator
+import com.example.util.SavedLoginAccount
+import com.example.util.SavedLoginAccountsStore
 import com.example.util.WaliGalleryMediaHelper
 import com.example.util.i18n.AppLanguage
 import com.example.util.i18n.AppLanguageManager
@@ -256,6 +258,47 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     val currentUsername: StateFlow<String?> = _currentUsername.asStateFlow()
 
     private val _sessionLoginCredentialHint = MutableStateFlow<Pair<String, String>?>(null)
+
+    private val _savedLoginAccounts = MutableStateFlow(SavedLoginAccountsStore.loadAccounts(application))
+    val savedLoginAccounts: StateFlow<List<SavedLoginAccount>> = _savedLoginAccounts.asStateFlow()
+
+    private fun persistOrClearSavedLoginAccount(
+        rememberMe: Boolean,
+        username: String,
+        password: String,
+        displayName: String,
+        roleLabel: String,
+        schoolNameOverride: String = ""
+    ) {
+        val cleanUser = username.trim()
+        if (cleanUser.isEmpty()) return
+        if (rememberMe && password.isNotEmpty()) {
+            val resolvedSchool = schoolNameOverride.trim().ifBlank {
+                _schoolProfile.value.shortName.trim().ifBlank {
+                    _schoolProfile.value.schoolName.trim().ifBlank {
+                        _schoolProfile.value.tenantCode.trim()
+                    }
+                }
+            }
+            _savedLoginAccounts.value = SavedLoginAccountsStore.upsertAccount(
+                getApplication(),
+                SavedLoginAccount(
+                    username = cleanUser,
+                    password = password,
+                    displayName = displayName.trim().ifBlank { cleanUser },
+                    roleLabel = roleLabel,
+                    schoolName = resolvedSchool,
+                    lastUsedAt = System.currentTimeMillis()
+                )
+            )
+        } else if (!rememberMe) {
+            _savedLoginAccounts.value = SavedLoginAccountsStore.removeAccount(getApplication(), cleanUser)
+        }
+    }
+
+    fun removeSavedLoginAccount(username: String) {
+        _savedLoginAccounts.value = SavedLoginAccountsStore.removeAccount(getApplication(), username)
+    }
 
     val isAnakSuperAdmin: StateFlow<Boolean> = combine(
         _currentUserRole,
@@ -2981,6 +3024,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             _currentUsername.value = updated.username
             _currentParentStudentId.value = updated.studentId
             _sessionLoginCredentialHint.value = null
+            _savedLoginAccounts.value = SavedLoginAccountsStore.updatePasswordIfSaved(
+                getApplication(),
+                updated.username,
+                cleanPass
+            )
             if (!isUnitTestEnvironment()) {
                 PocketBaseSyncManager.uploadSingleParentAccessLink(getApplication(), updated)
             }
@@ -6868,6 +6916,14 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     .putString("saved_username", "superadmin")
                     .apply()
             }
+            persistOrClearSavedLoginAccount(
+                rememberMe = rememberMe,
+                username = "superadmin",
+                password = cleanPass,
+                displayName = "Superadmin",
+                roleLabel = "SUPERADMIN",
+                schoolNameOverride = "Sistem Pusat"
+            )
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 viewModelScope.launch {
                     PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
@@ -6921,6 +6977,13 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                         .putString("saved_wali_name", pilotDisplayName)
                         .apply()
                 }
+                persistOrClearSavedLoginAccount(
+                    rememberMe = rememberMe,
+                    username = "ekowahyudiadmin",
+                    password = cleanPass,
+                    displayName = pilotDisplayName,
+                    roleLabel = "ADMIN"
+                )
                 if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                     val activeCode = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
                     viewModelScope.launch {
@@ -6962,6 +7025,13 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     .putString("saved_wali_name", displayName)
                     .apply()
             }
+            persistOrClearSavedLoginAccount(
+                rememberMe = rememberMe,
+                username = "anaksuperadmin",
+                password = cleanPass,
+                displayName = displayName,
+                roleLabel = "WALI"
+            )
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 viewModelScope.launch {
                     PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
@@ -7074,6 +7144,14 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     .putString("saved_wali_name", adminDisplayName)
                     .apply()
             }
+            persistOrClearSavedLoginAccount(
+                rememberMe = rememberMe,
+                username = matchedSchool.generatedAdminUsername,
+                password = cleanPass,
+                displayName = adminDisplayName,
+                roleLabel = "ADMIN",
+                schoolNameOverride = matchedSchool.schoolName
+            )
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 viewModelScope.launch {
                     runUnifiedSchoolCloudSync(matchedSchool.generatedSchoolCode)
@@ -7146,18 +7224,25 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 else -> _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
             }
 
+            val savedRoleStr = when (resolvedRole) {
+                UserRole.GURU_NGAJI -> "GURU_NGAJI"
+                UserRole.PETUGAS_KESEHATAN -> "PETUGAS_KESEHATAN"
+                else -> "WALI"
+            }
             if (rememberMe) {
-                val savedRoleStr = when (resolvedRole) {
-                    UserRole.GURU_NGAJI -> "GURU_NGAJI"
-                    UserRole.PETUGAS_KESEHATAN -> "PETUGAS_KESEHATAN"
-                    else -> "WALI"
-                }
                 authPrefs.edit()
                     .putString("saved_role", savedRoleStr)
                     .putString("saved_wali_name", account.name)
                     .putString("saved_username", account.username)
                     .apply()
             }
+            persistOrClearSavedLoginAccount(
+                rememberMe = rememberMe,
+                username = account.username,
+                password = cleanPass,
+                displayName = account.name,
+                roleLabel = savedRoleStr
+            )
 
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 viewModelScope.launch {
@@ -7238,6 +7323,13 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     .putLong("saved_parent_student_id", parentLink.studentId)
                     .apply()
             }
+            persistOrClearSavedLoginAccount(
+                rememberMe = rememberMe,
+                username = parentLink.username,
+                password = cleanPass,
+                displayName = displayParentName,
+                roleLabel = "PARENT"
+            )
 
             _parentNotifications.value = ParentNotificationCenter.loadHistory(
                 getApplication(),
@@ -7473,6 +7565,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 repository.updateSchoolRegistration(updated)
                 _currentUsername.value = lockedUsername
                 _sessionLoginCredentialHint.value = null
+                _savedLoginAccounts.value = SavedLoginAccountsStore.updatePasswordIfSaved(
+                    getApplication(),
+                    lockedUsername,
+                    cleanPass
+                )
                 if (!isUnitTestEnvironment()) {
                     PocketBaseSyncManager.uploadSingleSchoolRegistration(getApplication(), updated)
                 }
@@ -7512,6 +7609,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 val saved = pilotReg.copy(id = insertedId)
                 _currentUsername.value = lockedUsername
                 _sessionLoginCredentialHint.value = null
+                _savedLoginAccounts.value = SavedLoginAccountsStore.updatePasswordIfSaved(
+                    getApplication(),
+                    lockedUsername,
+                    cleanPass
+                )
                 if (!isUnitTestEnvironment()) {
                     PocketBaseSyncManager.uploadSingleSchoolRegistration(getApplication(), saved)
                 }
@@ -7921,6 +8023,12 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 _currentUsername.value = updated.username
                 if (!cleanPass.isNullOrEmpty()) {
                     _sessionLoginCredentialHint.value = null
+                    _savedLoginAccounts.value = SavedLoginAccountsStore.updatePasswordIfSaved(
+                        getApplication(),
+                        updated.username,
+                        cleanPass,
+                        cleanName
+                    )
                 }
                 val savedRole = authPrefs.getString("saved_role", "")
                 if (savedRole == "WALI" || savedRole == "GURU_NGAJI" || savedRole == "PETUGAS_KESEHATAN") {
@@ -7962,6 +8070,12 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 val insertedId = repository.insertWaliAccount(newAcc)
                 _waliName.value = cleanName
                 _currentUsername.value = newAcc.username
+                _savedLoginAccounts.value = SavedLoginAccountsStore.updatePasswordIfSaved(
+                    getApplication(),
+                    newAcc.username,
+                    resolvedPass,
+                    cleanName
+                )
                 if (authPrefs.getString("saved_role", "") == "WALI") {
                     authPrefs.edit()
                         .putString("saved_wali_name", cleanName)

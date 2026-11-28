@@ -70,7 +70,7 @@ class InAppUpdateFlexibleRobolectricTest {
 
         composeTestRule.setContent {
             val state by coordinator.uiState.collectAsState()
-            CompositionLocalProvider(LocalAppStrings provides AppLanguageManager.getStrings(AppLanguage.ID)) {
+            CompositionLocalProvider(LocalAppStrings provides AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)) {
                 FlexibleUpdatePromptBanner(
                     state = state,
                     onRestartClick = { restartTriggered = true },

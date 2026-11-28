@@ -2,14 +2,15 @@ package com.example
 
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.database.AppDatabase
@@ -36,7 +37,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w411dp-h915dp")
 class SerahTerimaHistoryAndRetentionRobolectricTest {
 
     @get:Rule
@@ -84,7 +85,7 @@ class SerahTerimaHistoryAndRetentionRobolectricTest {
 
         composeTestRule.setContent {
             CompositionLocalProvider(
-                LocalAppStrings provides AppLanguageManager.getStrings(AppLanguage.INDONESIAN)
+                LocalAppStrings provides AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
             ) {
                 SerahTerimaShiftSheet(
                     isEn = false,
@@ -132,6 +133,8 @@ class SerahTerimaHistoryAndRetentionRobolectricTest {
         assertTrue(soreMalamBounds.left < customBounds.left)
 
         // 2. Verifikasi kartu history awalnya ringkas (detail & tombol aksi belum ditampilkan)
+        composeTestRule.onNodeWithTag("list_serah_terima_shift")
+            .performScrollToNode(hasTestTag("card_handover_report_501"))
         composeTestRule.onNodeWithTag("card_handover_report_501").assertIsDisplayed()
         composeTestRule.onNodeWithTag("card_handover_detail_501").assertDoesNotExist()
         composeTestRule.onNodeWithTag("btn_edit_handover_501").assertDoesNotExist()
@@ -140,6 +143,8 @@ class SerahTerimaHistoryAndRetentionRobolectricTest {
         composeTestRule.onNodeWithTag("header_handover_report_501").performClick()
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("list_serah_terima_shift")
+            .performScrollToNode(hasTestTag("btn_edit_handover_501"))
         composeTestRule.onNodeWithTag("card_handover_detail_501").assertIsDisplayed()
         composeTestRule.onNodeWithText("Total 343").assertIsDisplayed()
         composeTestRule.onNodeWithText("Hadir 340").assertIsDisplayed()
@@ -220,12 +225,12 @@ class SerahTerimaHistoryAndRetentionRobolectricTest {
         HealthViewModel(app)
         for (attempt in 1..40) {
             ShadowLooper.idleMainLooper()
-            val remaining = dao.getAllIncludingDeletedList()
+            val remaining = dao.getAllReportsIncludingDeletedList()
             if (remaining.none { it.id == 9201L }) break
             delay(50)
         }
 
-        val finalList = dao.getAllIncludingDeletedList()
+        val finalList = dao.getAllReportsIncludingDeletedList()
         assertNull(finalList.firstOrNull { it.id == 9201L })
         assertNotNull(finalList.firstOrNull { it.id == 9202L })
     }

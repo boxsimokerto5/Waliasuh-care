@@ -167,14 +167,12 @@ internal fun ParentVisitDetailBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .testTag("sheet_parent_visit_detail_${session.id}"),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
@@ -244,6 +242,18 @@ internal fun ParentVisitDetailBottomSheet(
                     )
                 }
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .testTag("sheet_parent_visit_detail_${session.id}"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -835,6 +845,7 @@ internal fun ParentVisitDetailBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
+            }
         }
     }
 }

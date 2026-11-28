@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +32,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -52,12 +55,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,9 +74,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -175,7 +182,12 @@ fun SerahTerimaShiftSheet(
             decorFitsSystemWindows = false
         )
     ) {
-        ConfigureEdgeToEdgeDialogWindow(lightStatusBars = true)
+        val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        ConfigureEdgeToEdgeDialogWindow(
+            lightStatusBars = false,
+            lightNavigationBars = isLight,
+            adjustSoftInput = true
+        )
 
         val editorReport = liveEditingReport ?: newDraftCandidate
         if (editorReport != null) {
@@ -282,41 +294,56 @@ fun SerahTerimaShiftSheet(
             newDraftCandidate = draftReport
         }
 
+        val pageBg = if (isLight) Color(0xFFF3FAF9) else MaterialTheme.colorScheme.background
+        val headerBrush = if (isLight) {
+            Brush.horizontalGradient(listOf(Color(0xFF0F766E), Color(0xFF0284C7), Color(0xFF4338CA)))
+        } else {
+            Brush.horizontalGradient(listOf(Color(0xFF115E59), Color(0xFF075985), Color(0xFF312E81)))
+        }
+        val searchBg = if (isLight) Color(0xFFE6FFFA) else MaterialTheme.colorScheme.surfaceVariant
+        val searchBorder = if (isLight) Color(0xFF99F6E4) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = pageBg,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 2.dp
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(headerBrush),
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .widthIn(max = 680.dp)
                             .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF0F766E).copy(alpha = 0.12f)
+                            shape = CircleShape,
+                            color = Color.White,
+                            border = BorderStroke(1.5.dp, Color(0xFF99F6E4)),
+                            modifier = Modifier.size(40.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.SwapHoriz,
-                                contentDescription = null,
-                                tint = Color(0xFF0F766E),
-                                modifier = Modifier
-                                    .padding(10.dp)
-                                    .size(22.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = Color(0xFF0F766E),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (isEn) "Shift Handover Report" else "Serah Terima Shift",
-                                style = MaterialTheme.typography.titleMedium,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -329,8 +356,8 @@ fun SerahTerimaShiftSheet(
                                         append(" • ${draftReports.size} draft")
                                     }
                                 },
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                color = Color(0xFFCCFBF1),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -354,12 +381,16 @@ fun SerahTerimaShiftSheet(
                                 .testTag("btn_handover_sync_pocketbase")
                         ) {
                             if (isSyncingNow) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp
+                                )
                             } else {
                                 Icon(
                                     imageVector = Icons.Default.CloudSync,
                                     contentDescription = if (isEn) "Sync PocketBase" else "Sinkronkan PocketBase",
-                                    tint = Color(0xFF0369A1)
+                                    tint = Color.White
                                 )
                             }
                         }
@@ -371,7 +402,8 @@ fun SerahTerimaShiftSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = if (isEn) "Close" else "Tutup"
+                                contentDescription = if (isEn) "Close" else "Tutup",
+                                tint = Color.White
                             )
                         }
                     }
@@ -391,21 +423,21 @@ fun SerahTerimaShiftSheet(
                         .widthIn(max = 680.dp)
                         .testTag("list_serah_terima_shift"),
                     contentPadding = PaddingValues(
-                        start = 14.dp,
-                        end = 14.dp,
-                        top = 12.dp,
-                        bottom = 24.dp
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 8.dp,
+                        bottom = 20.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Quick Resume Draft Banner (jika ada draft yg belum diselesaikan)
                     if (draftReports.isNotEmpty()) {
                         val latestDraft = draftReports.maxByOrNull { it.updatedAt } ?: draftReports.first()
                         item(key = "resume_draft_banner") {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFFFFFBEB),
-                                border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isLight) Color(0xFFFFFBEB) else MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, Color(0xFFFCD34D)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("card_resume_latest_handover_draft")
@@ -413,38 +445,38 @@ fun SerahTerimaShiftSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(12.dp),
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = Color(0xFFF59E0B).copy(alpha = 0.16f)
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = Color(0xFFF59E0B).copy(alpha = 0.18f)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.EditNote,
                                             contentDescription = null,
                                             tint = Color(0xFFB45309),
                                             modifier = Modifier
-                                                .padding(8.dp)
-                                                .size(22.dp)
+                                                .padding(7.dp)
+                                                .size(20.dp)
                                         )
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = if (isEn) {
-                                                "${draftReports.size} Draft Waiting to Continue"
+                                                "${draftReports.size} Draft Waiting"
                                             } else {
-                                                "${draftReports.size} Draft Belum Diselesaikan"
+                                                "${draftReports.size} Draft Belum Selesai"
                                             },
-                                            fontSize = 12.5.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF92400E)
+                                            color = if (isLight) Color(0xFF92400E) else Color(0xFFFCD34D)
                                         )
                                         Text(
                                             text = "${latestDraft.title} • ${latestDraft.dateLabel}",
                                             fontSize = 11.sp,
-                                            color = Color(0xFF78350F),
+                                            color = if (isLight) Color(0xFF78350F) else MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -456,15 +488,15 @@ fun SerahTerimaShiftSheet(
                                             editingExistingId = latestDraft.id
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        shape = RoundedCornerShape(9.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .testTag("btn_resume_latest_draft")
                                     ) {
                                         Text(
                                             text = if (isEn) "Resume" else "Lanjutkan",
-                                            fontSize = 12.sp,
+                                            fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -473,60 +505,77 @@ fun SerahTerimaShiftSheet(
                         }
                     }
 
-                    // Quick Create Card
+                    // Quick Create Card (ringkas & bernuansa pastel teal)
                     item(key = "quick_create_card") {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, Color(0xFF0F766E).copy(alpha = 0.25f)),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isLight) Color(0xFFF0FDFA) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isLight) Color(0xFF99F6E4) else Color(0xFF0F766E).copy(alpha = 0.4f)
+                            ),
                             shadowElevation = 1.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = null,
-                                        tint = Color(0xFF0F766E),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = if (isEn) {
-                                            "Create New Handover Report (Auto-Fill)"
-                                        } else {
-                                            "Buat Laporan Baru (Tarik Data Otomatis)"
-                                        },
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0F766E)
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(7.dp),
+                                        color = Color(0xFF0F766E).copy(alpha = 0.14f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = null,
+                                            tint = Color(0xFF0F766E),
+                                            modifier = Modifier
+                                                .padding(4.dp)
+                                                .size(16.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isEn) {
+                                                "Create Handover (Auto-Fill)"
+                                            } else {
+                                                "Buat Serah Terima (Otomatis)"
+                                            },
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (isLight) Color(0xFF0F766E) else Color(0xFF5EEAD4)
+                                        )
+                                        Text(
+                                            text = if (isEn) {
+                                                "Pulls shift roster, sick/UKS, leave, RS duty & follow-ups."
+                                            } else {
+                                                "Tarik petugas, siswa sakit/UKS, izin, jaga RS & pesan shift."
+                                            },
+                                            fontSize = 10.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
-                                Text(
-                                    text = if (isEn) {
-                                        "Automatically pulls roster staff, sick/UKS students, leave links, outside RS duty, fasting count, and can be saved as Draft or Final."
-                                    } else {
-                                        "Otomatis menarik petugas menyerahkan/menerima, siswa sakit/UKS, data izin & link bukti, jaga RS/luar asrama, dan dapat disimpan sebagai Draft atau Selesai."
-                                    },
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 16.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
 
                                 // Target Date Switcher
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    color = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isLight) Color(0xFFCCFBF1) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                    )
                                 ) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                                            .padding(horizontal = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
@@ -546,18 +595,19 @@ fun SerahTerimaShiftSheet(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                                contentDescription = if (isEn) "Previous Date" else "Tanggal Sebelumnya"
+                                                contentDescription = if (isEn) "Previous Date" else "Tanggal Sebelumnya",
+                                                tint = Color(0xFF0F766E)
                                             )
                                         }
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text(
                                                 text = if (isEn) "Report Date" else "Tanggal Laporan",
-                                                fontSize = 10.sp,
+                                                fontSize = 9.5.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             Text(
                                                 text = ShiftHandoverHelper.formatFullIndonesianDate(createMonthKey, safeCreateDay),
-                                                fontSize = 12.5.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -577,17 +627,18 @@ fun SerahTerimaShiftSheet(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                contentDescription = if (isEn) "Next Date" else "Tanggal Berikutnya"
+                                                contentDescription = if (isEn) "Next Date" else "Tanggal Berikutnya",
+                                                tint = Color(0xFF0F766E)
                                             )
                                         }
                                     }
                                 }
 
                                 // 4 Quick Transition Buttons (urutan siklus harian: Malam -> Pagi, Pagi -> Sore, Sore -> Malam, Custom)
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         HandoverPresetButton(
                                             label = if (isEn) "Night → Morning" else "Malam → Pagi",
@@ -610,22 +661,22 @@ fun SerahTerimaShiftSheet(
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         HandoverPresetButton(
                                             label = if (isEn) "Afternoon → Night" else "Sore → Malam",
                                             subLabel = "23:00 WIB",
                                             highlighted = suggestedType == ShiftHandoverHelper.TYPE_SORE_KE_MALAM,
-                                            accent = Color(0xFF0369A1),
+                                            accent = Color(0xFF0284C7),
                                             testTag = "btn_create_handover_sore_malam",
                                             onClick = { launchNewDraft(ShiftHandoverHelper.TYPE_SORE_KE_MALAM) },
                                             modifier = Modifier.weight(1f)
                                         )
                                         HandoverPresetButton(
-                                            label = if (isEn) "Custom Shift" else "Custom Shift",
+                                            label = "Custom Shift",
                                             subLabel = if (isEn) "Manual edit" else "Judul & jam bebas",
                                             highlighted = false,
-                                            accent = Color(0xFF64748B),
+                                            accent = Color(0xFF6D28D9),
                                             testTag = "btn_create_handover_custom",
                                             onClick = { launchNewDraft(ShiftHandoverHelper.TYPE_CUSTOM) },
                                             modifier = Modifier.weight(1f)
@@ -636,50 +687,89 @@ fun SerahTerimaShiftSheet(
                         }
                     }
 
-                    // Search & Filter Controls
+                    // Pill Search Bar & Filter Chips (ala Catatan Jurnal & Aturan)
                     item(key = "handover_search_filter") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                placeholder = {
-                                    Text(
-                                        text = if (isEn) {
-                                            "Search report, date, caregiver, notes..."
-                                        } else {
-                                            "Cari judul, tanggal, petugas, atau catatan..."
-                                        },
-                                        fontSize = 12.5.sp
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                                },
-                                trailingIcon = {
-                                    if (searchQuery.isNotBlank()) {
-                                        IconButton(onClick = { searchQuery = "" }) {
-                                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = searchBg,
+                                border = BorderStroke(1.dp, searchBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("input_search_handover_reports")
-                            )
+                                    .heightIn(min = 44.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = null,
+                                        tint = if (isLight) Color(0xFF0F766E) else Color(0xFF5EEAD4),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        if (searchQuery.isEmpty()) {
+                                            Text(
+                                                text = if (isEn) {
+                                                    "Search title, date, staff, notes..."
+                                                } else {
+                                                    "Cari judul, tanggal, petugas, atau catatan..."
+                                                },
+                                                fontSize = 12.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = searchQuery,
+                                            onValueChange = { searchQuery = it },
+                                            singleLine = true,
+                                            textStyle = TextStyle(
+                                                fontSize = 12.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            ),
+                                            cursorBrush = SolidColor(Color(0xFF0F766E)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("input_search_handover_reports")
+                                        )
+                                    }
+                                    if (searchQuery.isNotBlank()) {
+                                        IconButton(
+                                            onClick = { searchQuery = "" },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = if (isEn) "Clear search" else "Hapus pencarian",
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
 
                             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 FilterChip(
                                     selected = statusFilter == "ALL",
                                     onClick = { statusFilter = "ALL" },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Color(0xFFCCFBF1),
+                                        selectedLabelColor = Color(0xFF0F766E)
+                                    ),
                                     label = {
                                         Text(
                                             text = if (isEn) "All (${reports.size})" else "Semua (${reports.size})",
-                                            fontSize = 12.sp
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     },
                                     modifier = Modifier.testTag("chip_handover_filter_all")
@@ -687,10 +777,15 @@ fun SerahTerimaShiftSheet(
                                 FilterChip(
                                     selected = statusFilter == ShiftHandoverHelper.STATUS_DRAFT,
                                     onClick = { statusFilter = ShiftHandoverHelper.STATUS_DRAFT },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Color(0xFFFEF3C7),
+                                        selectedLabelColor = Color(0xFFB45309)
+                                    ),
                                     label = {
                                         Text(
                                             text = "Draft (${draftReports.size})",
-                                            fontSize = 12.sp
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     },
                                     modifier = Modifier.testTag("chip_handover_filter_draft")
@@ -698,10 +793,15 @@ fun SerahTerimaShiftSheet(
                                 FilterChip(
                                     selected = statusFilter == ShiftHandoverHelper.STATUS_FINAL,
                                     onClick = { statusFilter = ShiftHandoverHelper.STATUS_FINAL },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Color(0xFFD1FAE5),
+                                        selectedLabelColor = Color(0xFF065F46)
+                                    ),
                                     label = {
                                         Text(
                                             text = if (isEn) "Final (${finalReports.size})" else "Selesai (${finalReports.size})",
-                                            fontSize = 12.sp
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     },
                                     modifier = Modifier.testTag("chip_handover_filter_final")
@@ -850,22 +950,23 @@ private fun HandoverPresetButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = if (highlighted) accent else accent.copy(alpha = 0.08f),
-        border = BorderStroke(1.dp, if (highlighted) accent else accent.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(11.dp),
+        color = if (highlighted) accent else if (isLight) Color.White else accent.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, if (highlighted) accent else accent.copy(alpha = 0.38f)),
         modifier = modifier
-            .heightIn(min = 52.dp)
+            .heightIn(min = 48.dp)
             .testTag(testTag)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             Text(
                 text = label,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (highlighted) Color.White else accent,
                 maxLines = 1,
@@ -873,8 +974,8 @@ private fun HandoverPresetButton(
             )
             Text(
                 text = subLabel,
-                fontSize = 10.5.sp,
-                color = if (highlighted) Color.White.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 10.sp,
+                color = if (highlighted) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -893,6 +994,7 @@ private fun ShiftHandoverCard(
     onCopy: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val isDraft = report.status.equals(ShiftHandoverHelper.STATUS_DRAFT, ignoreCase = true)
     var isExpanded by remember(report.id) { mutableStateOf(false) }
     val payload = remember(report.id, report.payloadJson) {
@@ -910,22 +1012,40 @@ private fun ShiftHandoverCard(
             SimpleDateFormat("dd MMM • HH:mm", Locale("id", "ID")).format(Date(report.updatedAt))
         }.getOrDefault("")
     }
-    val compactTitle = remember(report.handoverType, report.title, isEn) {
-        when (ShiftHandoverHelper.normalizeType(report.handoverType)) {
+    val normalizedType = remember(report.handoverType) {
+        ShiftHandoverHelper.normalizeType(report.handoverType)
+    }
+    val compactTitle = remember(normalizedType, report.title, isEn) {
+        when (normalizedType) {
             ShiftHandoverHelper.TYPE_MALAM_KE_PAGI -> if (isEn) "Night → Morning" else "Malam → Pagi"
             ShiftHandoverHelper.TYPE_PAGI_KE_SORE -> if (isEn) "Morning → Afternoon" else "Pagi → Sore"
             ShiftHandoverHelper.TYPE_SORE_KE_MALAM -> if (isEn) "Afternoon → Night" else "Sore → Malam"
             else -> report.title
         }
     }
+    val typeAccent = when (normalizedType) {
+        ShiftHandoverHelper.TYPE_MALAM_KE_PAGI -> Color(0xFF4338CA)
+        ShiftHandoverHelper.TYPE_PAGI_KE_SORE -> Color(0xFF0F766E)
+        ShiftHandoverHelper.TYPE_SORE_KE_MALAM -> Color(0xFF0284C7)
+        else -> Color(0xFF6D28D9)
+    }
+    val cardContainerColor = when {
+        !isLight -> MaterialTheme.colorScheme.surface
+        isDraft -> Color(0xFFFFFBEB)
+        normalizedType == ShiftHandoverHelper.TYPE_MALAM_KE_PAGI -> Color(0xFFF5F7FF)
+        normalizedType == ShiftHandoverHelper.TYPE_SORE_KE_MALAM -> Color(0xFFF0F9FF)
+        else -> Color(0xFFF2FBF8)
+    }
+    val cardBorderColor = when {
+        isDraft -> Color(0xFFFCD34D)
+        isLight -> typeAccent.copy(alpha = 0.28f)
+        else -> typeAccent.copy(alpha = 0.45f)
+    }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isDraft) Color(0xFFF59E0B).copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-        ),
+        shape = RoundedCornerShape(13.dp),
+        color = cardContainerColor,
+        border = BorderStroke(1.dp, cardBorderColor),
         shadowElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
@@ -936,15 +1056,15 @@ private fun ShiftHandoverCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = 52.dp)
                     .clickable { isExpanded = !isExpanded }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
                     .testTag("header_handover_report_${report.id}"),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
@@ -956,22 +1076,23 @@ private fun ShiftHandoverCard(
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = if (isDraft) Color(0xFFB45309) else Color(0xFF065F46),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                     Text(
                         text = compactTitle,
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
+                        color = if (isLight) typeAccent else Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = report.handoverTime,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF0F766E)
+                        color = typeAccent
                     )
                     Icon(
                         imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -980,14 +1101,14 @@ private fun ShiftHandoverCard(
                         } else {
                             if (isEn) "Expand handover detail" else "Buka detail serah terima"
                         },
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        tint = typeAccent,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
                 Text(
                     text = "${report.dateLabel} • ${report.authorName.ifBlank { "Wali Asuh" }}",
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

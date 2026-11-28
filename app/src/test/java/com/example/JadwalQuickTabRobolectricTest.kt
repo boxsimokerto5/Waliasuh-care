@@ -5,10 +5,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.database.AppDatabase
@@ -36,7 +38,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w411dp-h915dp")
 class JadwalQuickTabRobolectricTest {
 
     @get:Rule
@@ -139,6 +141,8 @@ class JadwalQuickTabRobolectricTest {
         composeTestRule.onNodeWithTag("text_jadwal_selected_date").assertIsDisplayed()
         composeTestRule.onNodeWithTag("btn_jadwal_next_day").assertIsDisplayed()
         composeTestRule.onNodeWithTag("input_jadwal_hub_search").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("jadwal_quick_screen_list")
+            .performScrollToNode(hasTestTag("card_jadwal_group_PAGI"))
         composeTestRule.onNodeWithTag("card_jadwal_group_PAGI").assertIsDisplayed()
         composeTestRule.onNodeWithText("Ustadz Budi").assertIsDisplayed()
 
@@ -238,20 +242,34 @@ class JadwalQuickTabRobolectricTest {
         val day20Label = WaliScheduleHelper.formatDateChipLabel(monthKey, 20, false)
         val day21Label = WaliScheduleHelper.formatDateChipLabel(monthKey, 21, false)
         composeTestRule.onNodeWithTag("text_jadwal_selected_date").assertTextEquals(day20Label)
+        composeTestRule.onNodeWithTag("jadwal_quick_screen_list")
+            .performScrollToNode(hasTestTag("card_jadwal_group_PAGI"))
         composeTestRule.onNodeWithTag("card_jadwal_group_PAGI").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("jadwal_quick_screen_list")
+            .performScrollToNode(hasTestTag("card_jadwal_group_SORE"))
         composeTestRule.onNodeWithTag("card_jadwal_group_SORE").assertIsDisplayed()
 
         // Filter chip SORE hides PAGI group
+        composeTestRule.onNodeWithTag("jadwal_quick_screen_list")
+            .performScrollToNode(hasTestTag("chip_jadwal_group_SORE"))
         composeTestRule.onNodeWithTag("chip_jadwal_group_SORE").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("card_jadwal_group_PAGI").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("jadwal_quick_screen_list")
+            .performScrollToNode(hasTestTag("card_jadwal_group_SORE"))
         composeTestRule.onNodeWithTag("card_jadwal_group_SORE").assertIsDisplayed()
 
         // Reset to ALL and switch to next day (day 21 -> Abisarwan moves to MALAM)
+        composeTestRule.onNodeWithTag("jadwal_quick_screen_list")
+            .performScrollToNode(hasTestTag("chip_jadwal_group_ALL"))
         composeTestRule.onNodeWithTag("chip_jadwal_group_ALL").performClick()
+        composeTestRule.onNodeWithTag("jadwal_quick_screen_list")
+            .performScrollToNode(hasTestTag("btn_jadwal_next_day"))
         composeTestRule.onNodeWithTag("btn_jadwal_next_day").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("text_jadwal_selected_date").assertTextEquals(day21Label)
+        composeTestRule.onNodeWithTag("jadwal_quick_screen_list")
+            .performScrollToNode(hasTestTag("card_jadwal_group_MALAM"))
         composeTestRule.onNodeWithTag("card_jadwal_group_MALAM").assertIsDisplayed()
 
         // Switch back to day 20 and filter via search
@@ -452,7 +470,6 @@ class JadwalQuickTabRobolectricTest {
                     com.example.ui.dialogs.KelolaAnakAdminDialog(
                         waliAccounts = accounts,
                         schoolProfile = profile,
-                        activeSchoolId = "SCH-PIN-3",
                         onToggleAnakAdmin = { _, _ -> },
                         onSelectAnakAdminRole = { acc, role -> selectedRoleCall = acc.id to role },
                         onDismiss = {}
@@ -466,7 +483,10 @@ class JadwalQuickTabRobolectricTest {
         composeTestRule.onNodeWithTag("tab_picker_anak_admin_pin").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("list_picker_anak_admin")
+            .performScrollToNode(hasTestTag("row_picker_anak_admin_2"))
         composeTestRule.onNodeWithTag("switch_picker_anak_admin_2").performClick()
+        composeTestRule.waitForIdle()
         assertEquals(2L to WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN, selectedRoleCall)
     }
 
@@ -524,16 +544,24 @@ class JadwalQuickTabRobolectricTest {
         composeTestRule.waitForIdle()
 
         // Day 20 has Deni on Cuti ("C"): Izin & Cuti block MUST appear strictly ABOVE Jaga Pagi
+        composeTestRule.onNodeWithTag("jadwal_quick_screen_list")
+            .performScrollToNode(hasTestTag("card_jadwal_group_IZIN"))
         composeTestRule.onNodeWithTag("card_jadwal_group_IZIN").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("jadwal_quick_screen_list")
+            .performScrollToNode(hasTestTag("card_jadwal_group_PAGI"))
         composeTestRule.onNodeWithTag("card_jadwal_group_PAGI").assertIsDisplayed()
         val izinTop = composeTestRule.onNodeWithTag("card_jadwal_group_IZIN").getBoundsInRoot().top
         val pagiTop = composeTestRule.onNodeWithTag("card_jadwal_group_PAGI").getBoundsInRoot().top
         org.junit.Assert.assertTrue("Expected Izin & Cuti ($izinTop) above Jaga Pagi ($pagiTop)", izinTop < pagiTop)
 
         // Day 21 has NO leave/cuti entries: Izin & Cuti block MUST be completely hidden
+        composeTestRule.onNodeWithTag("jadwal_quick_screen_list")
+            .performScrollToNode(hasTestTag("btn_jadwal_next_day"))
         composeTestRule.onNodeWithTag("btn_jadwal_next_day").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("card_jadwal_group_IZIN").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("jadwal_quick_screen_list")
+            .performScrollToNode(hasTestTag("card_jadwal_group_PAGI"))
         composeTestRule.onNodeWithTag("card_jadwal_group_PAGI").assertIsDisplayed()
     }
 }
