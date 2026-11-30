@@ -32,6 +32,7 @@ import com.example.ui.HealthViewModel
 import com.example.ui.LoginResult
 import com.example.ui.components.CategoryHubOverlay
 import com.example.ui.components.DashboardCategoryHub
+import com.example.ui.dialogs.BibleReaderSheet
 import com.example.ui.dialogs.ClaimChristianStudentsSheet
 import com.example.ui.dialogs.PilihanAksesOrangTuaSheet
 import com.example.ui.dialogs.SholatAttendanceSheet
@@ -1039,5 +1040,46 @@ class ChristianWorshipAndSuperAdminRobolectricTest {
         db.childStudentDao().delete(student1)
         db.childStudentDao().delete(student2)
         Unit
+    }
+
+    @Test
+    fun `BibleReaderSheet dialog mode fits edge-to-edge with accessible bottom tabs and book picker`() {
+        composeTestRule.setContent {
+            BibleReaderSheet(
+                bookmarks = emptyList(),
+                notes = emptyList(),
+                initialEnglish = false,
+                useDialogWindow = true,
+                onSyncRequested = {},
+                onToggleBookmark = { _, _, _, _, _, _, cb -> cb(true, "ok") },
+                onDeleteBookmark = { _, cb -> cb("ok") },
+                onSaveNote = { _, _, _, _, _, _, _, cb -> cb(true, "ok") },
+                onDeleteNote = { _, cb -> cb("ok") },
+                onDismiss = {}
+            )
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("bible_reader_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("bible_subheader_book_title").assertIsDisplayed()
+
+        listOf(
+            "bible_nav_alkitab",
+            "bible_nav_renungan",
+            "bible_nav_kisah",
+            "bible_nav_catatan",
+            "bible_nav_bookmark",
+            "bible_nav_cari"
+        ).forEach { tag ->
+            composeTestRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        composeTestRule.onNodeWithTag("bible_book_dropdown_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("bible_picker_footer_close").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("bible_reader_root").assertIsDisplayed()
     }
 }

@@ -359,19 +359,78 @@ object SholatHelper {
         monthKey: String? = null
     ): List<SholatStudentAnalytics> {
         val scopedRecords = if (monthKey.isNullOrBlank()) records else records.filter { it.dateKey.startsWith(monthKey) }
+        val byId = HashMap<Long, MutableList<SholatRecord>>()
+        val byNik = HashMap<String, MutableList<SholatRecord>>()
+        val byNis = HashMap<String, MutableList<SholatRecord>>()
+        val byName = HashMap<String, MutableList<SholatRecord>>()
+
+        scopedRecords.forEach { rec ->
+            if (rec.studentId > 0L) {
+                byId.getOrPut(rec.studentId) { ArrayList() }.add(rec)
+            }
+            val nik = StudentCsvParser.cleanDigitsOnly(rec.studentNik)
+            if (nik.isNotBlank()) {
+                byNik.getOrPut(nik) { ArrayList() }.add(rec)
+            }
+            val nis = rec.studentNis.trim().lowercase()
+            if (nis.isNotBlank()) {
+                byNis.getOrPut(nis) { ArrayList() }.add(rec)
+            }
+            val name = rec.studentName.trim().lowercase()
+            if (name.isNotBlank()) {
+                byName.getOrPut(name) { ArrayList() }.add(rec)
+            }
+        }
+
         return students.map { student ->
-            val stRecords = recordsForStudent(scopedRecords, student)
-            val jamaah = stRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.JAMAAH }
-            val munfarid = stRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.MUNFARID }
-            val udzur = stRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.UDZUR_HAID }
-            val sakit = stRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.SAKIT }
-            val izin = stRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.IZIN }
-            val alfa = stRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.ALFA }
-            val masbuk = stRecords.count { SholatDisciplineTag.fromCode(it.disciplineTag) == SholatDisciplineTag.MASBUK }
-            val safDepan = stRecords.count { SholatDisciplineTag.fromCode(it.disciplineTag) == SholatDisciplineTag.SAF_DEPAN }
-            val subuhJamaah = stRecords.count {
-                SholatWaktu.fromCode(it.waktu) == SholatWaktu.SUBUH &&
-                    SholatStatus.fromCode(it.status) == SholatStatus.JAMAAH
+            val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<SholatRecord, Boolean>())
+            val stRecords = ArrayList<SholatRecord>()
+            fun collect(candidates: List<SholatRecord>?) {
+                candidates?.forEach { rec ->
+                    val sameSchool = rec.schoolId.isBlank() || student.schoolId.isBlank() ||
+                        rec.schoolId.equals(student.schoolId, ignoreCase = true)
+                    if (sameSchool && seen.add(rec)) {
+                        stRecords.add(rec)
+                    }
+                }
+            }
+            if (student.id > 0L) collect(byId[student.id])
+            val stNik = StudentCsvParser.cleanDigitsOnly(student.nik)
+            if (stNik.isNotBlank()) collect(byNik[stNik])
+            val stNis = student.nis.trim().lowercase()
+            if (stNis.isNotBlank()) collect(byNis[stNis])
+            val stName = student.name.trim().lowercase()
+            if (stName.isNotBlank()) collect(byName[stName])
+
+            var jamaah = 0
+            var munfarid = 0
+            var udzur = 0
+            var sakit = 0
+            var izin = 0
+            var alfa = 0
+            var masbuk = 0
+            var safDepan = 0
+            var subuhJamaah = 0
+            stRecords.forEach { rec ->
+                val status = SholatStatus.fromCode(rec.status)
+                when (status) {
+                    SholatStatus.JAMAAH -> {
+                        jamaah++
+                        if (SholatWaktu.fromCode(rec.waktu) == SholatWaktu.SUBUH) {
+                            subuhJamaah++
+                        }
+                    }
+                    SholatStatus.MUNFARID -> munfarid++
+                    SholatStatus.UDZUR_HAID -> udzur++
+                    SholatStatus.SAKIT -> sakit++
+                    SholatStatus.IZIN -> izin++
+                    SholatStatus.ALFA -> alfa++
+                }
+                when (SholatDisciplineTag.fromCode(rec.disciplineTag)) {
+                    SholatDisciplineTag.MASBUK -> masbuk++
+                    SholatDisciplineTag.SAF_DEPAN -> safDepan++
+                    SholatDisciplineTag.TEPAT_WAKTU, SholatDisciplineTag.NONE -> Unit
+                }
             }
             val wajibDenominator = (stRecords.size - udzur).coerceAtLeast(0)
             val rate = if (wajibDenominator > 0) ((jamaah * 100f) / wajibDenominator).toInt().coerceIn(0, 100) else 0

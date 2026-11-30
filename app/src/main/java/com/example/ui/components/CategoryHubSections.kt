@@ -3910,16 +3910,16 @@ internal fun LazyListScope.sholatCategoryItems(
                     modifier = Modifier.weight(1f)
                 )
                 CartoonMenuCard(
-                    title = if (isEn) "Monitor & Praise" else "Pantauan & Pujian",
-                    subtitle = if (isEn) "Front Row & Follow-up" else "Pejuang Subuh & Pembinaan",
-                    imageRes = R.drawable.img_menu_ranking_puasa,
-                    badgeText = if (isEn) "Analytics" else "Pantauan",
+                    title = if (isEn) "Wirid, Dhikr & Dua" else "Wirid, Dzikir & Doa",
+                    subtitle = if (isEn) "After-Prayer Guide & Duas" else "Bacaan & Doa Setelah Sholat",
+                    imageRes = R.drawable.img_menu_alquran,
+                    badgeText = if (isEn) "Post-Prayer" else "Setelah Sholat",
                     badgeBg = Color(0xFFE0E7FF),
                     badgeColor = Color(0xFF4338CA),
                     bgGradient = listOf(Color(0xFFEEF2FF), Color(0xFFE0E7FF).copy(alpha = 0.6f)),
                     borderColor = Color(0xFFC7D2FE),
                     onClick = { onOpenAbsenSholatSheet(1, false, "ALL", null) },
-                    testTag = "tile_sholat_pantauan",
+                    testTag = "tile_sholat_wirid_doa",
                     modifier = Modifier.weight(1f)
                 )
             }

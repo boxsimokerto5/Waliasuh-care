@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -61,6 +61,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.BibleBookSpec
 import com.example.data.model.BibleCatalog
 import com.example.data.model.BibleTestament
+import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
+import com.example.ui.components.rememberEdgeToEdgeDialogSafeInsets
 
 private sealed class PickerRowItem {
     data class Header(val title: String) : PickerRowItem()
@@ -110,7 +112,7 @@ fun BibleBookPickerSheet(
         (1..previewBook.chaptersCount).toList()
     }
 
-    val sheetContent: @Composable () -> Unit = {
+    val sheetContent: @Composable (WindowInsets) -> Unit = { safeInsets ->
         BackHandler { onDismiss() }
 
         Box(
@@ -118,7 +120,7 @@ fun BibleBookPickerSheet(
                 .fillMaxSize()
                 .background(Color(0x8824140B))
                 .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                 )
                 .padding(top = 14.dp)
                 .clickable(onClick = onDismiss),
@@ -127,6 +129,7 @@ fun BibleBookPickerSheet(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 720.dp)
                     .fillMaxHeight(0.92f)
                     .clickable(enabled = false) {},
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -137,7 +140,7 @@ fun BibleBookPickerSheet(
                     modifier = Modifier
                         .fillMaxSize()
                         .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                            safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                         )
                         .imePadding()
                 ) {
@@ -445,7 +448,7 @@ fun BibleBookPickerSheet(
                             Spacer(Modifier.height(14.dp))
 
                             LazyVerticalGrid(
-                                columns = GridCells.Fixed(4),
+                                columns = GridCells.Adaptive(minSize = 46.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxSize()
@@ -530,10 +533,14 @@ fun BibleBookPickerSheet(
                 decorFitsSystemWindows = false
             )
         ) {
-            sheetContent()
+            ConfigureEdgeToEdgeDialogWindow(
+                lightStatusBars = false,
+                lightNavigationBars = true
+            )
+            sheetContent(rememberEdgeToEdgeDialogSafeInsets())
         }
     } else {
-        sheetContent()
+        sheetContent(rememberEdgeToEdgeDialogSafeInsets())
     }
 }
 

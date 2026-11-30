@@ -395,8 +395,12 @@ class SholatFeatureRobolectricTest {
 
         composeTestRule.onNodeWithTag("tab_sholat_1").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("list_sholat_monitoring").assertExists()
-        composeTestRule.onNodeWithText("Jamaah %").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("list_sholat_wirid_doa").assertExists()
+        composeTestRule.onNodeWithTag("chip_wirid_filter_doa").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("card_doa_pembuka_sholat").assertExists()
+        composeTestRule.onNodeWithTag("chip_wirid_filter_all").performClick()
+        composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("tab_sholat_2").performClick()
         composeTestRule.waitForIdle()
@@ -703,9 +707,9 @@ class SholatFeatureRobolectricTest {
         assertTrue(capturedScanner)
 
         composeTestRule.onNodeWithTag("list_category_hub_content")
-            .performScrollToNode(hasTestTag("tile_sholat_pantauan"))
+            .performScrollToNode(hasTestTag("tile_sholat_wirid_doa"))
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("tile_sholat_pantauan").performClick()
+        composeTestRule.onNodeWithTag("tile_sholat_wirid_doa").performClick()
         composeTestRule.waitForIdle()
         assertEquals(1, capturedTab)
         assertEquals(false, capturedScanner)

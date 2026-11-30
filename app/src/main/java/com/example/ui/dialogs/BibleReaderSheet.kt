@@ -12,6 +12,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -86,6 +89,8 @@ import com.example.data.model.BibleBookmark
 import com.example.data.model.BibleCatalog
 import com.example.data.model.BibleNote
 import com.example.data.model.BibleVerseItem
+import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
+import com.example.ui.components.rememberEdgeToEdgeDialogSafeInsets
 import com.example.util.BibleChapterLoadResult
 import com.example.util.BibleContentRepository
 import java.util.Locale
@@ -245,7 +250,7 @@ fun BibleReaderSheet(
             .toSet()
     }
 
-    val readerBody: @Composable () -> Unit = {
+    val readerBody: @Composable (WindowInsets) -> Unit = { safeInsets ->
         BackHandler {
             if (showBookPicker) {
                 showBookPicker = false
@@ -285,9 +290,15 @@ fun BibleReaderSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                            )
+                                safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 760.dp)
+                        ) {
                         // Dekorasi garis titik warna-warni tipis di atas bar (nuansa perayaan Alkitab)
                         Canvas(
                             modifier = Modifier
@@ -316,14 +327,14 @@ fun BibleReaderSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                     // Left Golden Cross Emblem Button
                     Surface(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clickable {
                                 activeTab = BibleBottomTab.ALKITAB
                                 activeBook = BibleCatalog.findBook("JHN")
@@ -360,16 +371,16 @@ fun BibleReaderSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 6.dp),
+                                .padding(horizontal = 5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                                 contentDescription = if (isEnglish) "Book selector" else "Pilih kitab",
                                 tint = BibleParchmentPalette.MaroonAccent,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(3.dp))
                             Text(
                                 text = "$activeBookLabel $activeChapter",
                                 fontSize = 11.5.sp,
@@ -383,7 +394,7 @@ fun BibleReaderSheet(
                                 imageVector = Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = null,
                                 tint = BibleParchmentPalette.InkSecondary,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
@@ -429,7 +440,7 @@ fun BibleReaderSheet(
                             }
                         },
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .testTag("bible_audio_button")
                     ) {
                         Icon(
@@ -440,14 +451,14 @@ fun BibleReaderSheet(
                                 if (isEnglish) "Read chapter aloud" else "Dengarkan pasal"
                             },
                             tint = if (isSpeaking) BibleParchmentPalette.MaroonAccent else BibleParchmentPalette.InkPrimary,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
                     // Typography "T" Toggle Button
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(32.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 if (showTypographyStrip) BibleParchmentPalette.PillSurface else Color.Transparent
@@ -458,7 +469,7 @@ fun BibleReaderSheet(
                     ) {
                         Text(
                             text = "T",
-                            fontSize = 17.sp,
+                            fontSize = 16.sp,
                             fontFamily = FontFamily.Serif,
                             fontWeight = FontWeight.Bold,
                             color = BibleParchmentPalette.MaroonAccent
@@ -469,7 +480,7 @@ fun BibleReaderSheet(
                     // Right Golden Close / Exit Button
                     Surface(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clickable {
                                 stopAudio()
                                 onDismiss()
@@ -485,11 +496,12 @@ fun BibleReaderSheet(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = if (isEnglish) "Close Bible" else "Tutup Alkitab",
                                 tint = Color.White,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
+                        }
                     }
                 }
 
@@ -543,12 +555,19 @@ fun BibleReaderSheet(
 
                 HorizontalDivider(color = BibleParchmentPalette.Border)
 
-                // MAIN BODY AREA BY ACTIVE TAB
+                // MAIN BODY AREA BY ACTIVE TAB (Centered at reading-friendly max width on tablets/foldables)
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Horizontal)),
+                    contentAlignment = Alignment.TopCenter
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 680.dp)
+                    ) {
                     when (activeTab) {
                         BibleBottomTab.ALKITAB -> {
                             BiblePassageReaderContent(
@@ -678,21 +697,26 @@ fun BibleReaderSheet(
                             )
                         }
                     }
+                    }
                 }
 
-                // BOTTOM 6-TAB BAR (Surface paints behind Android nav bar; Row stays fully above it via navigationBarsPadding)
+                // BOTTOM 6-TAB BAR (Surface paints behind Android nav bar; Row stays cleanly above it via safeInsets)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = BibleParchmentPalette.TopBarSurface,
                     shadowElevation = 6.dp
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         HorizontalDivider(color = BibleParchmentPalette.Border)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .widthIn(max = 760.dp)
                                 .windowInsetsPadding(
-                                    WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                                    safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                                 )
                                 .imePadding()
                                 .padding(horizontal = 4.dp, vertical = 6.dp),
@@ -872,10 +896,14 @@ fun BibleReaderSheet(
                 decorFitsSystemWindows = false
             )
         ) {
-            readerBody()
+            ConfigureEdgeToEdgeDialogWindow(
+                lightStatusBars = true,
+                lightNavigationBars = true
+            )
+            readerBody(rememberEdgeToEdgeDialogSafeInsets())
         }
     } else {
-        readerBody()
+        readerBody(WindowInsets.safeDrawing)
     }
 }
 
@@ -891,7 +919,7 @@ private fun BibleLangSegment(
             .clip(RoundedCornerShape(8.dp))
             .background(if (selected) BibleParchmentPalette.MaroonAccent else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = 5.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -902,6 +930,8 @@ private fun BibleLangSegment(
         )
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
 
 @Composable
 private fun BiblePassageReaderContent(
@@ -1016,16 +1046,18 @@ private fun BiblePassageReaderContent(
                     }
                 }
 
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = BibleParchmentPalette.CardSoft,
                         border = BorderStroke(1.dp, BibleParchmentPalette.Border),
-                        modifier = Modifier.clickable(onClick = onOpenPicker)
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .clickable(onClick = onOpenPicker)
                     ) {
                         Text(
                             text = "$catLabel • ${book.testament.code}",
@@ -1041,10 +1073,11 @@ private fun BiblePassageReaderContent(
                         Text(
                             text = if (isEnglish) res.sourceLabelEn else res.sourceLabelId,
                             fontSize = 11.sp,
+                            lineHeight = 14.sp,
                             color = BibleParchmentPalette.InkMuted,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
                     }
                 }
@@ -1277,10 +1310,12 @@ private fun BibleBottomNavItem(
 
     Column(
         modifier = modifier
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 2.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         // Active maroon top indicator matching Screenshot 2 "ALKITAB"
         Box(

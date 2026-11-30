@@ -418,10 +418,35 @@ internal fun SholatRecapAndReportTabContent(
 
     val orderedStudents = remember(students) { students.sortedBy { it.name.lowercase() } }
     val scopedStudentIds = remember(orderedStudents) { orderedStudents.map { it.id }.toSet() }
-    val filteredRecords = remember(records, isMonthlyMode, selectedDateKey, selectedMonthKey, scopedStudentIds, orderedStudents) {
+    val scopedStudentNiks = remember(orderedStudents) {
+        orderedStudents.mapNotNull {
+            com.example.util.StudentCsvParser.cleanDigitsOnly(it.nik).takeIf { nik -> nik.isNotBlank() }
+        }.toSet()
+    }
+    val scopedStudentNis = remember(orderedStudents) {
+        orderedStudents.mapNotNull { it.nis.trim().lowercase().takeIf { nis -> nis.isNotBlank() } }.toSet()
+    }
+    val scopedStudentNames = remember(orderedStudents) {
+        orderedStudents.mapNotNull { it.name.trim().lowercase().takeIf { name -> name.isNotBlank() } }.toSet()
+    }
+    val filteredRecords = remember(
+        records,
+        isMonthlyMode,
+        selectedDateKey,
+        selectedMonthKey,
+        scopedStudentIds,
+        scopedStudentNiks,
+        scopedStudentNis,
+        scopedStudentNames
+    ) {
         records.filter { rec ->
             val inPeriod = if (isMonthlyMode) rec.dateKey.startsWith(selectedMonthKey) else rec.dateKey == selectedDateKey
-            inPeriod && (rec.studentId in scopedStudentIds || orderedStudents.any { SholatHelper.matchesStudent(rec, it) })
+            if (!inPeriod) return@filter false
+            if (rec.studentId in scopedStudentIds) return@filter true
+            val recNik = com.example.util.StudentCsvParser.cleanDigitsOnly(rec.studentNik)
+            (recNik.isNotBlank() && recNik in scopedStudentNiks) ||
+                (rec.studentNis.isNotBlank() && rec.studentNis.trim().lowercase() in scopedStudentNis) ||
+                rec.studentName.trim().lowercase() in scopedStudentNames
         }
     }
     val dailyMatrix = remember(filteredRecords, selectedDateKey) {

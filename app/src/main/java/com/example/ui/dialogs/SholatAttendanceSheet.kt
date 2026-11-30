@@ -180,9 +180,9 @@ fun SholatAttendanceSheet(
     }
 
     val tabTitles = if (isEn) {
-        listOf("Quick Check", "Monitor & Praise", "Recap & PDF")
+        listOf("Quick Check", "Wirid & Dua", "Recap & PDF")
     } else {
-        listOf("Absen Cepat", "Pantauan", "Rekap & PDF")
+        listOf("Absen Cepat", "Wirid & Doa", "Rekap & PDF")
     }
 
     ModalBottomSheet(
@@ -622,11 +622,7 @@ fun SholatAttendanceSheet(
                 }
 
                 1 -> {
-                    SholatMonitoringTabContent(
-                        students = scopedStudents,
-                        records = sholatRecords,
-                        selectedMonthKey = selectedMonthKey,
-                        onChangeMonthKey = { selectedMonthKey = it },
+                    SholatWiridDzikirDoaTabContent(
                         isEn = isEn,
                         modifier = Modifier.weight(1f, fill = false)
                     )
