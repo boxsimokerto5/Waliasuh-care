@@ -43,7 +43,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -422,5 +425,115 @@ class VisitLaunchWorkflowRobolectricTest {
         vm.logout()
         db.visitSessionDao().deleteById(99202L)
         db.childStudentDao().delete(student)
+    }
+
+    @Test
+    fun `AdminScreen Kunjungan history defaults to current month and filters via month dropdown`(): Unit = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = HealthViewModel(app)
+        val db = AppDatabase.getDatabase(app)
+        val schoolId = "SRT1-KDR"
+
+        val nowCal = Calendar.getInstance()
+        val ymFmt = SimpleDateFormat("yyyy-MM", Locale.US)
+        val currentYm = ymFmt.format(nowCal.time)
+        val currentMonthDate = nowCal.timeInMillis
+
+        val nextCal = (nowCal.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
+        val nextYm = ymFmt.format(nextCal.time)
+        val nextMonthDate = nextCal.timeInMillis
+
+        val currentSession = VisitSession(
+            id = 99203L,
+            title = "Kunjungan Bulan Berjalan",
+            monthYear = currentYm,
+            sessionDatesCsv = currentMonthDate.toString(),
+            selectedDistrictsCsv = "Wates",
+            visitTimeRange = "08.00 - 11.00 WIB",
+            isActive = true,
+            publishedToWali = true,
+            publishedToParent = true,
+            schoolId = schoolId
+        )
+        val nextSession = VisitSession(
+            id = 99204L,
+            title = "Kunjungan Bulan Depan",
+            monthYear = nextYm,
+            sessionDatesCsv = nextMonthDate.toString(),
+            selectedDistrictsCsv = "Pare",
+            visitTimeRange = "09.00 - 12.00 WIB",
+            isActive = true,
+            publishedToWali = false,
+            publishedToParent = false,
+            schoolId = schoolId
+        )
+        db.visitSessionDao().insert(currentSession)
+        db.visitSessionDao().insert(nextSession)
+
+        assertTrue(vm.executeLogin("superadmin", "Woyowoyo12@") is LoginResult.SuccessSuperAdmin)
+
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                AdminScreen(
+                    viewModel = vm,
+                    onLogout = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("list_admin_content")
+            .performScrollToNode(hasTestTag("tile_admin_hub_visit"))
+        composeTestRule.onNodeWithTag("tile_admin_hub_visit").performClick()
+        composeTestRule.waitForIdle()
+
+        // Single creation FAB is shown; duplicate top-card button is removed
+        composeTestRule.onNodeWithTag("fab_admin_action").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_admin_create_visit_session").assertDoesNotExist()
+
+        // History filter dropdown defaults to current running month ("bulan berjalan")
+        composeTestRule.onNodeWithTag("list_admin_content")
+            .performScrollToNode(hasTestTag("dropdown_admin_visit_history_month"))
+        composeTestRule.onNodeWithTag("dropdown_admin_visit_history_month")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        composeTestRule.onNodeWithTag("list_admin_content")
+            .performScrollToNode(hasTestTag("badge_visit_stage_99203"))
+        composeTestRule.onNodeWithTag("badge_visit_stage_99203").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("badge_visit_stage_99204").assertDoesNotExist()
+
+        // Switch dropdown to next month -> only next month session is visible
+        composeTestRule.onNodeWithTag("list_admin_content")
+            .performScrollToNode(hasTestTag("dropdown_admin_visit_history_month"))
+        composeTestRule.onNodeWithTag("dropdown_admin_visit_history_month").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("option_visit_history_month_$nextYm").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("list_admin_content")
+            .performScrollToNode(hasTestTag("badge_visit_stage_99204"))
+        composeTestRule.onNodeWithTag("badge_visit_stage_99204").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("badge_visit_stage_99203").assertDoesNotExist()
+
+        // Switch dropdown to Semua Bulan -> both sessions are visible
+        composeTestRule.onNodeWithTag("list_admin_content")
+            .performScrollToNode(hasTestTag("dropdown_admin_visit_history_month"))
+        composeTestRule.onNodeWithTag("dropdown_admin_visit_history_month").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("option_visit_history_month_ALL").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("list_admin_content")
+            .performScrollToNode(hasTestTag("badge_visit_stage_99203"))
+        composeTestRule.onNodeWithTag("badge_visit_stage_99203").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("list_admin_content")
+            .performScrollToNode(hasTestTag("badge_visit_stage_99204"))
+        composeTestRule.onNodeWithTag("badge_visit_stage_99204").assertIsDisplayed()
+
+        vm.logout()
+        db.visitSessionDao().deleteById(99203L)
+        db.visitSessionDao().deleteById(99204L)
     }
 }

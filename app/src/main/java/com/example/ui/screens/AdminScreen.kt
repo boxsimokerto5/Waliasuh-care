@@ -41,6 +41,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteForever
@@ -66,6 +67,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -293,6 +296,9 @@ fun AdminScreen(
     var visitParentLaunchConfirm by remember { mutableStateOf<Pair<VisitSession, Boolean>?>(null) }
     var visitBulkParentConfirmMonth by remember { mutableStateOf<String?>(null) }
     var visitBulkSelectedMonth by remember { mutableStateOf("ALL") }
+    var visitBulkMonthMenuExpanded by remember { mutableStateOf(false) }
+    var visitHistorySelectedMonth by remember { mutableStateOf<String?>(null) }
+    var visitHistoryMonthMenuExpanded by remember { mutableStateOf(false) }
     var showVisitCircularPdfDialog by remember { mutableStateOf(false) }
     var readyVisitCircularPdf by remember { mutableStateOf<File?>(null) }
 
@@ -1681,11 +1687,12 @@ fun AdminScreen(
                 }
                 } else if (currentPage == 3) {
                     // ==========================================
-                    // SUB-HALAMAN 3: KELOLA SESI KUNJUNGAN & PELUNCURAN 2 TAHAP
+                    // SUB-HALAMAN 3: KELOLA SESI KUNJUNGAN & HISTORI PER BULAN
                     // ==========================================
                     val draftCount = schoolVisitSessions.count { it.launchStage() == VisitLaunchStage.DRAFT }
                     val waliPreviewCount = schoolVisitSessions.count { it.launchStage() == VisitLaunchStage.WALI_PREVIEW }
                     val parentLiveCount = schoolVisitSessions.count { it.launchStage() == VisitLaunchStage.PARENT_LIVE }
+                    val currentMonthKey = SimpleDateFormat("yyyy-MM", Locale.US).format(Date())
                     val activeMonths = schoolVisitSessions
                         .filter { it.isActive && it.monthYear.isNotBlank() }
                         .map { it.monthYear }
@@ -1702,40 +1709,65 @@ fun AdminScreen(
                     val pendingBulkWaliCount = activeInScope.count { !it.publishedToWali }
                     val pendingBulkParentCount = activeInScope.count { !it.publishedToParent }
 
-                    item {
-                        ElevatedCard(
+                    val historyMonthsWithData = schoolVisitSessions
+                        .mapNotNull { it.monthYear.takeIf { ym -> ym.isNotBlank() } }
+                        .distinct()
+                        .sortedDescending()
+                    val dropdownMonthOptions = (listOf(currentMonthKey) + historyMonthsWithData)
+                        .distinct()
+                        .sortedDescending()
+                    val defaultHistoryMonth = when {
+                        currentMonthKey in historyMonthsWithData -> currentMonthKey
+                        historyMonthsWithData.isNotEmpty() -> historyMonthsWithData.first()
+                        else -> currentMonthKey
+                    }
+                    val resolvedHistoryMonth = visitHistorySelectedMonth?.takeIf {
+                        it == "ALL" || it in dropdownMonthOptions
+                    } ?: defaultHistoryMonth
+                    val visibleVisitSessions = if (resolvedHistoryMonth == "ALL") {
+                        schoolVisitSessions
+                    } else {
+                        schoolVisitSessions.filter { it.monthYear.equals(resolvedHistoryMonth, ignoreCase = true) }
+                    }
+
+                    // 1. Kartu Ringkasan Atas (Rapat & Bernuansa Biru Pastel Lembut)
+                    item(key = "admin_visit_summary_card") {
+                        Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F8FF)),
+                            border = BorderStroke(1.dp, Color(0xFFD6E6FF))
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Default.CalendarMonth,
                                             contentDescription = null,
-                                            tint = Color(0xFF1D4ED8),
-                                            modifier = Modifier.size(20.dp)
+                                            tint = Color(0xFF2563EB),
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = if (isEn) "Parent Visit Sessions" else "Sesi Kunjungan Bulanan",
-                                            fontSize = 14.5.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF1E293B)
                                         )
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0xFFDBEAFE))
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = Color(0xFFDBEAFE)
                                     ) {
                                         Text(
                                             text = if (isEn) {
@@ -1743,22 +1775,23 @@ fun AdminScreen(
                                             } else {
                                                 "${schoolVisitSessions.count { it.isActive }} Sesi Aktif"
                                             },
-                                            fontSize = 11.sp,
+                                            fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF1D4ED8)
+                                            color = Color(0xFF1D4ED8),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
                                 }
 
                                 Text(
                                     text = if (isEn) {
-                                        "Safe 2-stage release workflow: new sessions save as Draft first, launch to Wali Asuh for internal preview, then launch live to Students' Parents when fixed."
+                                        "Release flow: Draft → Wali Preview → Live to Parents."
                                     } else {
-                                        "Alur rilis aman 2 tahap: jadwal baru tersimpan sebagai Draf agar bebas direvisi, luncurkan ke Wali Asuh untuk pengecekan internal, lalu luncurkan ke Wali Siswa / Orang Tua saat jadwal sudah pasti."
+                                        "Alur rilis aman: Draf → Preview Wali Asuh → Live Wali Siswa."
                                     },
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    lineHeight = 16.sp
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF475569),
+                                    lineHeight = 15.sp
                                 )
 
                                 FlowRow(
@@ -1766,7 +1799,7 @@ fun AdminScreen(
                                         .fillMaxWidth()
                                         .testTag("badge_admin_visit_summary_counts"),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
@@ -1778,7 +1811,7 @@ fun AdminScreen(
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF92400E),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
                                     Surface(
@@ -1791,7 +1824,7 @@ fun AdminScreen(
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF1D4ED8),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
                                     Surface(
@@ -1804,30 +1837,9 @@ fun AdminScreen(
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF15803D),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
-                                }
-
-                                Button(
-                                    onClick = {
-                                        visitSessionToEdit = null
-                                        showCreateVisitSessionDialog = true
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .testTag("btn_admin_create_visit_session")
-                                ) {
-                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = if (isEn) "Create Monthly Visit Session" else "Buat Sesi Kunjungan Baru",
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
                                 }
 
                                 OutlinedButton(
@@ -1836,11 +1848,13 @@ fun AdminScreen(
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (schoolVisitSessions.isNotEmpty()) Color(0xFF0F766E) else MaterialTheme.colorScheme.outlineVariant
+                                        if (schoolVisitSessions.isNotEmpty()) Color(0xFF99F6E4) else MaterialTheme.colorScheme.outlineVariant
                                     ),
                                     colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (schoolVisitSessions.isNotEmpty()) Color(0xFFECFDF5) else Color.Transparent,
                                         contentColor = Color(0xFF0F766E)
                                     ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -1854,7 +1868,7 @@ fun AdminScreen(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = if (isEn) {
-                                            "Generate Monthly Circular PDF (Grouped by Session)"
+                                            "Generate Monthly Circular PDF (Per Session)"
                                         } else {
                                             "Generate PDF Edaran Bulanan (Per Sesi)"
                                         },
@@ -1866,45 +1880,104 @@ fun AdminScreen(
                         }
                     }
 
+                    // 2. Kartu Peluncuran Massal (Rapat, Mint Pastel Lembut, Dropdown Bulan anti-terpotong)
                     if (activeInScope.isNotEmpty() || activeMonths.isNotEmpty()) {
                         item(key = "admin_visit_bulk_launch_card") {
-                            ElevatedCard(
+                            Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("card_admin_visit_bulk_launch"),
                                 shape = RoundedCornerShape(14.dp),
-                                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF3FAF7)),
+                                border = BorderStroke(1.dp, Color(0xFFCDEEE1))
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(14.dp),
+                                    modifier = Modifier.padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(
-                                        text = if (isEn) "Quick Batch Launch" else "Luncurkan Jadwal Sekaligus",
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    if (activeMonths.size > 1) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            FilterChip(
-                                                selected = resolvedBulkMonth == "ALL",
-                                                onClick = { visitBulkSelectedMonth = "ALL" },
-                                                label = { Text(if (isEn) "All Active Months" else "Semua Bulan Aktif", fontSize = 11.sp) }
-                                            )
-                                            activeMonths.forEach { ym ->
-                                                FilterChip(
-                                                    selected = resolvedBulkMonth == ym,
-                                                    onClick = { visitBulkSelectedMonth = ym },
-                                                    label = { Text(VisitHelper.formatMonthYearLabel(ym, appLanguage.locale), fontSize = 11.sp) }
-                                                )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (isEn) "Quick Batch Launch" else "Luncurkan Sekaligus",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF134E4A),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (activeMonths.size > 1) {
+                                            Box {
+                                                Surface(
+                                                    shape = RoundedCornerShape(9.dp),
+                                                    color = Color.White.copy(alpha = 0.9f),
+                                                    border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(9.dp))
+                                                        .clickable { visitBulkMonthMenuExpanded = true }
+                                                        .testTag("dropdown_admin_visit_bulk_month")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = if (resolvedBulkMonth == "ALL") {
+                                                                if (isEn) "All Active" else "Semua Aktif"
+                                                            } else {
+                                                                VisitHelper.formatMonthYearLabel(resolvedBulkMonth, appLanguage.locale)
+                                                            },
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = Color(0xFF0F766E)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(2.dp))
+                                                        Icon(
+                                                            imageVector = Icons.Default.ArrowDropDown,
+                                                            contentDescription = null,
+                                                            tint = Color(0xFF0F766E),
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                                DropdownMenu(
+                                                    expanded = visitBulkMonthMenuExpanded,
+                                                    onDismissRequest = { visitBulkMonthMenuExpanded = false }
+                                                ) {
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                text = if (isEn) "All Active Months" else "Semua Bulan Aktif",
+                                                                fontSize = 12.5.sp,
+                                                                fontWeight = if (resolvedBulkMonth == "ALL") FontWeight.Bold else FontWeight.Normal
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            visitBulkSelectedMonth = "ALL"
+                                                            visitBulkMonthMenuExpanded = false
+                                                        }
+                                                    )
+                                                    activeMonths.forEach { ym ->
+                                                        DropdownMenuItem(
+                                                            text = {
+                                                                Text(
+                                                                    text = VisitHelper.formatMonthYearLabel(ym, appLanguage.locale),
+                                                                    fontSize = 12.5.sp,
+                                                                    fontWeight = if (resolvedBulkMonth == ym) FontWeight.Bold else FontWeight.Normal
+                                                                )
+                                                            },
+                                                            onClick = {
+                                                                visitBulkSelectedMonth = ym
+                                                                visitBulkMonthMenuExpanded = false
+                                                            }
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
+
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1919,20 +1992,25 @@ fun AdminScreen(
                                             shape = RoundedCornerShape(10.dp),
                                             border = BorderStroke(
                                                 1.dp,
-                                                if (pendingBulkWaliCount > 0) Color(0xFF1D4ED8) else MaterialTheme.colorScheme.outlineVariant
+                                                if (pendingBulkWaliCount > 0) Color(0xFF93C5FD) else MaterialTheme.colorScheme.outlineVariant
                                             ),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = if (pendingBulkWaliCount > 0) Color(0xFFEFF6FF) else Color.Transparent,
+                                                contentColor = Color(0xFF1D4ED8)
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 48.dp)
                                                 .testTag("btn_admin_bulk_launch_wali")
                                         ) {
-                                            Icon(Icons.Default.SupervisorAccount, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Icon(Icons.Default.SupervisorAccount, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = if (isEn) {
-                                                    "Launch to Wali ($pendingBulkWaliCount)"
+                                                    "To Wali ($pendingBulkWaliCount)"
                                                 } else {
-                                                    "Luncurkan ke Wali Asuh ($pendingBulkWaliCount)"
+                                                    "Ke Wali Asuh ($pendingBulkWaliCount)"
                                                 },
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -1943,19 +2021,23 @@ fun AdminScreen(
                                             onClick = { visitBulkParentConfirmMonth = resolvedBulkMonth },
                                             enabled = pendingBulkParentCount > 0,
                                             shape = RoundedCornerShape(10.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFF0F766E),
+                                                disabledContainerColor = Color(0xFFE2E8F0)
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 48.dp)
                                                 .testTag("btn_admin_bulk_launch_parent")
                                         ) {
-                                            Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = if (isEn) {
-                                                    "Launch to Parents ($pendingBulkParentCount)"
+                                                    "To Parents ($pendingBulkParentCount)"
                                                 } else {
-                                                    "Luncurkan ke Wali Siswa ($pendingBulkParentCount)"
+                                                    "Ke Wali Siswa ($pendingBulkParentCount)"
                                                 },
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -1968,36 +2050,199 @@ fun AdminScreen(
                         }
                     }
 
-                    if (schoolVisitSessions.isEmpty()) {
-                        item {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    // 3. Header Histori + Dropdown Filter Per Bulan (Default Bulan Berjalan)
+                    item(key = "admin_visit_history_filter_bar") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(28.dp),
-                                    contentAlignment = Alignment.Center
+                                Text(
+                                    text = if (isEn) "Visit History" else "Histori Kunjungan",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1E293B)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color(0xFFE0E7FF)
                                 ) {
                                     Text(
-                                        text = if (isEn) {
-                                            "No visit sessions configured yet. Tap '+ Create Monthly Visit Session' to assign dates and participating districts."
+                                        text = if (isEn) "${visibleVisitSessions.size} Items" else "${visibleVisitSessions.size} Sesi",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF4338CA),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+
+                            Box {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xFFEEF2FF),
+                                    border = BorderStroke(1.dp, Color(0xFFC7D2FE)),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { visitHistoryMonthMenuExpanded = true }
+                                        .testTag("dropdown_admin_visit_history_month")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CalendarToday,
+                                            contentDescription = null,
+                                            tint = Color(0xFF4338CA),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = if (resolvedHistoryMonth == "ALL") {
+                                                if (isEn) "All Months" else "Semua Bulan"
+                                            } else {
+                                                VisitHelper.formatMonthYearLabel(resolvedHistoryMonth, appLanguage.locale)
+                                            },
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF3730A3)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Default.ArrowDropDown,
+                                            contentDescription = if (isEn) "Choose month" else "Pilih bulan",
+                                            tint = Color(0xFF4338CA),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+
+                                DropdownMenu(
+                                    expanded = visitHistoryMonthMenuExpanded,
+                                    onDismissRequest = { visitHistoryMonthMenuExpanded = false }
+                                ) {
+                                    dropdownMonthOptions.forEach { ym ->
+                                        val monthLabel = VisitHelper.formatMonthYearLabel(ym, appLanguage.locale)
+                                        val isCurrentRunning = ym == currentMonthKey
+                                        val suffix = if (isCurrentRunning) {
+                                            if (isEn) " (Current)" else " (Bulan Ini)"
                                         } else {
-                                            "Belum ada sesi kunjungan bulanan. Tekan '+ Buat Sesi Kunjungan Baru' untuk memilih multi-tanggal & kecamatan pesertanya."
+                                            ""
+                                        }
+                                        val countForMonth = schoolVisitSessions.count {
+                                            it.monthYear.equals(ym, ignoreCase = true)
+                                        }
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = "$monthLabel$suffix • $countForMonth",
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = if (resolvedHistoryMonth == ym) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (resolvedHistoryMonth == ym) Color(0xFF4338CA) else Color(0xFF1E293B)
+                                                )
+                                            },
+                                            onClick = {
+                                                visitHistorySelectedMonth = ym
+                                                visitHistoryMonthMenuExpanded = false
+                                            },
+                                            modifier = Modifier.testTag("option_visit_history_month_$ym")
+                                        )
+                                    }
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (isEn) {
+                                                    "All Months (${schoolVisitSessions.size})"
+                                                } else {
+                                                    "Semua Bulan (${schoolVisitSessions.size})"
+                                                },
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (resolvedHistoryMonth == "ALL") FontWeight.Bold else FontWeight.Normal,
+                                                color = if (resolvedHistoryMonth == "ALL") Color(0xFF4338CA) else Color(0xFF475569)
+                                            )
                                         },
-                                        fontSize = 12.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        onClick = {
+                                            visitHistorySelectedMonth = "ALL"
+                                            visitHistoryMonthMenuExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("option_visit_history_month_ALL")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (visibleVisitSessions.isEmpty()) {
+                        item(key = "admin_visit_empty_filtered") {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("card_admin_visit_empty"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+                                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(22.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (schoolVisitSessions.isEmpty()) {
+                                            if (isEn) {
+                                                "No visit sessions yet. Tap '+ Create Visit Session' at the bottom right."
+                                            } else {
+                                                "Belum ada sesi kunjungan. Ketuk '+ Buat Kunjungan' di pojok kanan bawah."
+                                            }
+                                        } else {
+                                            val monthText = VisitHelper.formatMonthYearLabel(resolvedHistoryMonth, appLanguage.locale)
+                                            if (isEn) {
+                                                "No visit sessions found for $monthText."
+                                            } else {
+                                                "Belum ada sesi kunjungan pada bulan $monthText."
+                                            }
+                                        },
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF64748B),
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                     )
+                                    if (schoolVisitSessions.isNotEmpty() && historyMonthsWithData.isNotEmpty()) {
+                                        OutlinedButton(
+                                            onClick = { visitHistorySelectedMonth = historyMonthsWithData.first() },
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, Color(0xFFC7D2FE)),
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isEn) {
+                                                    "View ${VisitHelper.formatMonthYearLabel(historyMonthsWithData.first(), appLanguage.locale)}"
+                                                } else {
+                                                    "Lihat ${VisitHelper.formatMonthYearLabel(historyMonthsWithData.first(), appLanguage.locale)}"
+                                                },
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF4338CA)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     } else {
                         val visitDateFmt = SimpleDateFormat("EEE, d MMM", appLanguage.locale)
                         val launchStampFmt = SimpleDateFormat("d MMM HH:mm", appLanguage.locale)
-                        items(schoolVisitSessions, key = { "admin_visit_${it.id}" }) { session ->
+                        items(visibleVisitSessions, key = { "admin_visit_${it.id}" }) { session ->
                             val scheduledList = VisitHelper.effectiveScheduledStudentsForSession(
                                 session,
                                 schoolStudents,
@@ -2017,6 +2262,18 @@ fun AdminScreen(
                             val datesList = session.getVisitDatesList()
                             val districtsList = session.getDistrictsList()
                             val stage = session.launchStage()
+                            val cardBg = when (stage) {
+                                VisitLaunchStage.PARENT_LIVE -> Color(0xFFF2FBF6)
+                                VisitLaunchStage.WALI_PREVIEW -> Color(0xFFF1F7FF)
+                                VisitLaunchStage.DRAFT -> Color(0xFFFFFBEB)
+                                VisitLaunchStage.CLOSED -> Color(0xFFF6F7FB)
+                            }
+                            val cardBorder = when (stage) {
+                                VisitLaunchStage.PARENT_LIVE -> Color(0xFFBBEAD0)
+                                VisitLaunchStage.WALI_PREVIEW -> Color(0xFFC6DEFF)
+                                VisitLaunchStage.DRAFT -> Color(0xFFFDE68A)
+                                VisitLaunchStage.CLOSED -> Color(0xFFDEE3EE)
+                            }
                             val stageBg = when (stage) {
                                 VisitLaunchStage.PARENT_LIVE -> Color(0xFFDCFCE7)
                                 VisitLaunchStage.WALI_PREVIEW -> Color(0xFFDBEAFE)
@@ -2026,7 +2283,7 @@ fun AdminScreen(
                             val stageBorder = when (stage) {
                                 VisitLaunchStage.PARENT_LIVE -> Color(0xFF86EFAC)
                                 VisitLaunchStage.WALI_PREVIEW -> Color(0xFF93C5FD)
-                                VisitLaunchStage.DRAFT -> Color(0xFFFDE68A)
+                                VisitLaunchStage.DRAFT -> Color(0xFFFCD34D)
                                 VisitLaunchStage.CLOSED -> Color(0xFFCBD5E1)
                             }
                             val stageColor = when (stage) {
@@ -2039,19 +2296,20 @@ fun AdminScreen(
                                 VisitLaunchStage.PARENT_LIVE -> if (isEn) "Live to Parents & Students' Guardians" else "Live ke Wali Siswa / Orang Tua"
                                 VisitLaunchStage.WALI_PREVIEW -> if (isEn) "Wali Asuh Preview (Not Live to Parents)" else "Preview Wali Asuh (Belum Live Ortu)"
                                 VisitLaunchStage.DRAFT -> if (isEn) "Draft — Not Published Yet" else "Draf — Belum Diluncurkan"
-                                VisitLaunchStage.CLOSED -> if (isEn) "Closed / Completed" else "Selesai / Ditutup"
+                                VisitLaunchStage.CLOSED -> if (isEn) "Closed / Completed" else "Selesai / Histori"
                             }
 
-                            ElevatedCard(
+                            Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("admin_visit_session_${session.id}"),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = cardBg),
+                                border = BorderStroke(1.dp, cardBorder)
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -2061,14 +2319,17 @@ fun AdminScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = session.title,
-                                                fontSize = 14.5.sp,
-                                                fontWeight = FontWeight.Bold
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0F172A),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = VisitHelper.formatMonthYearLabel(session.monthYear, appLanguage.locale),
-                                                fontSize = 11.5.sp,
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFF1D4ED8)
+                                                color = stageColor
                                             )
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2078,7 +2339,7 @@ fun AdminScreen(
                                                 } else {
                                                     if (isEn) "Closed" else "Selesai"
                                                 },
-                                                fontSize = 11.sp,
+                                                fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (session.isActive) Color(0xFF15803D) else Color(0xFF64748B)
                                             )
@@ -2092,8 +2353,8 @@ fun AdminScreen(
 
                                     FlowRow(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
@@ -2105,10 +2366,10 @@ fun AdminScreen(
                                         ) {
                                             Text(
                                                 text = stageLabel,
-                                                fontSize = 10.5.sp,
+                                                fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = stageColor,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                             )
                                         }
                                         if (session.updatedNoticeAfterParentLaunch) {
@@ -2121,18 +2382,18 @@ fun AdminScreen(
                                                     .testTag("badge_visit_updated_${session.id}")
                                             ) {
                                                 Text(
-                                                    text = if (isEn) "Edited After Live" else "Jadwal Diedit Saat Live",
+                                                    text = if (isEn) "Edited After Live" else "Diedit Saat Live",
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = Color(0xFF92400E),
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                             }
                                         }
                                         if (swappedInCount > 0 || swappedOutCount > 0) {
                                             val swapSummaryText = buildList {
                                                 if (swappedInCount > 0) {
-                                                    add(if (isEn) "+$swappedInCount Swapped In" else "+$swappedInCount Pindahan Masuk")
+                                                    add(if (isEn) "+$swappedInCount Swapped In" else "+$swappedInCount Pindah Masuk")
                                                 }
                                                 if (swappedOutCount > 0) {
                                                     add(if (isEn) "-$swappedOutCount Moved Out" else "-$swappedOutCount Pindah Sesi")
@@ -2151,7 +2412,7 @@ fun AdminScreen(
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = Color(0xFF4338CA),
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                             }
                                         }
@@ -2175,73 +2436,64 @@ fun AdminScreen(
                                         if (stampParts.isNotEmpty()) {
                                             Text(
                                                 text = stampParts.joinToString(" • "),
-                                                fontSize = 10.5.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                fontSize = 10.sp,
+                                                color = Color(0xFF64748B)
                                             )
                                         }
                                     }
 
-                                    if (datesList.isNotEmpty()) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    if (datesList.isNotEmpty() || districtsList.isNotEmpty()) {
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            verticalArrangement = Arrangement.spacedBy(5.dp)
                                         ) {
                                             datesList.forEach { d ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .background(Color(0xFFEFF6FF))
-                                                        .border(1.dp, Color(0xFFBFDBFE), RoundedCornerShape(8.dp))
-                                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                                Surface(
+                                                    shape = RoundedCornerShape(7.dp),
+                                                    color = Color.White.copy(alpha = 0.85f),
+                                                    border = BorderStroke(1.dp, Color(0xFFBFDBFE))
                                                 ) {
                                                     Text(
                                                         text = visitDateFmt.format(Date(d)),
-                                                        fontSize = 10.5.sp,
+                                                        fontSize = 10.sp,
                                                         fontWeight = FontWeight.SemiBold,
-                                                        color = Color(0xFF1D4ED8)
+                                                        color = Color(0xFF1D4ED8),
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                                     )
                                                 }
                                             }
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(Color(0xFFFEF3C7))
-                                                    .border(1.dp, Color(0xFFFDE68A), RoundedCornerShape(8.dp))
-                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                            ) {
-                                                Text(
-                                                    text = session.displayTimeRange(),
-                                                    fontSize = 10.5.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = Color(0xFF92400E)
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    if (districtsList.isNotEmpty()) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            districtsList.forEach { dist ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .background(Color(0xFFCCFBF1))
-                                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            if (datesList.isNotEmpty()) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(7.dp),
+                                                    color = Color(0xFFFEF3C7),
+                                                    border = BorderStroke(1.dp, Color(0xFFFDE68A))
                                                 ) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color(0xFF0F766E), modifier = Modifier.size(12.dp))
+                                                    Text(
+                                                        text = session.displayTimeRange(),
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFF92400E),
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+                                            districtsList.forEach { dist ->
+                                                Surface(
+                                                    shape = RoundedCornerShape(7.dp),
+                                                    color = Color(0xFFE0F2FE)
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                    ) {
+                                                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color(0xFF0369A1), modifier = Modifier.size(11.dp))
                                                         Text(
                                                             text = VisitHelper.displayDistrict(dist, isEn),
-                                                            fontSize = 10.5.sp,
+                                                            fontSize = 10.sp,
                                                             fontWeight = FontWeight.SemiBold,
-                                                            color = Color(0xFF0F766E)
+                                                            color = Color(0xFF0369A1)
                                                         )
                                                     }
                                                 }
@@ -2252,116 +2504,126 @@ fun AdminScreen(
                                     if (session.description.isNotBlank()) {
                                         Text(
                                             text = session.description,
-                                            fontSize = 11.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            fontSize = 11.sp,
+                                            color = Color(0xFF475569),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
 
                                     // Tombol Peluncuran Terkontrol (Wali Asuh & Wali Siswa / Orang Tua)
                                     if (session.isActive) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        HorizontalDivider(color = cardBorder.copy(alpha = 0.7f))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val targetWali = !session.publishedToWali
+                                                    viewModel.setVisitSessionWaliLaunch(session, targetWali) { _, msg ->
+                                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                    }
+                                                },
+                                                enabled = !session.publishedToParent,
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    when {
+                                                        session.publishedToParent -> MaterialTheme.colorScheme.outlineVariant
+                                                        session.publishedToWali -> Color(0xFFF59E0B)
+                                                        else -> Color(0xFF93C5FD)
+                                                    }
+                                                ),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = when {
+                                                        session.publishedToParent -> Color.Transparent
+                                                        session.publishedToWali -> Color(0xFFFEF3C7)
+                                                        else -> Color.White.copy(alpha = 0.85f)
+                                                    }
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("btn_launch_visit_wali_${session.id}")
                                             ) {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        val targetWali = !session.publishedToWali
-                                                        viewModel.setVisitSessionWaliLaunch(session, targetWali) { _, msg ->
-                                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                                        }
+                                                Icon(
+                                                    imageVector = if (session.publishedToWali) Icons.Default.CheckCircle else Icons.Default.SupervisorAccount,
+                                                    contentDescription = null,
+                                                    tint = when {
+                                                        session.publishedToParent -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                        session.publishedToWali -> Color(0xFFB45309)
+                                                        else -> Color(0xFF1D4ED8)
                                                     },
-                                                    enabled = !session.publishedToParent,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = when {
+                                                        session.publishedToParent -> if (isEn) "In Wali ✓" else "Sudah di Wali ✓"
+                                                        session.publishedToWali -> if (isEn) "Pull from Wali" else "Tarik dari Wali"
+                                                        else -> if (isEn) "To Wali Asuh" else "Ke Wali Asuh"
+                                                    },
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = when {
+                                                        session.publishedToParent -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                        session.publishedToWali -> Color(0xFFB45309)
+                                                        else -> Color(0xFF1D4ED8)
+                                                    },
+                                                    maxLines = 2
+                                                )
+                                            }
+
+                                            if (!session.publishedToParent) {
+                                                Button(
+                                                    onClick = { visitParentLaunchConfirm = session to true },
                                                     shape = RoundedCornerShape(10.dp),
-                                                    border = BorderStroke(
-                                                        1.dp,
-                                                        when {
-                                                            session.publishedToParent -> MaterialTheme.colorScheme.outlineVariant
-                                                            session.publishedToWali -> Color(0xFFF59E0B)
-                                                            else -> Color(0xFF1D4ED8)
-                                                        }
-                                                    ),
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .heightIn(min = 48.dp)
-                                                        .testTag("btn_launch_visit_wali_${session.id}")
+                                                        .testTag("btn_launch_visit_parent_${session.id}")
                                                 ) {
-                                                    Icon(
-                                                        imageVector = if (session.publishedToWali) Icons.Default.CheckCircle else Icons.Default.SupervisorAccount,
-                                                        contentDescription = null,
-                                                        tint = when {
-                                                            session.publishedToParent -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                            session.publishedToWali -> Color(0xFFB45309)
-                                                            else -> Color(0xFF1D4ED8)
-                                                        },
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(5.dp))
+                                                    Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
                                                     Text(
-                                                        text = when {
-                                                            session.publishedToParent -> if (isEn) "In Wali ✓" else "Sudah di Wali ✓"
-                                                            session.publishedToWali -> if (isEn) "Pull from Wali" else "Tarik dari Wali Asuh"
-                                                            else -> if (isEn) "Launch to Wali Asuh" else "Luncurkan ke Wali Asuh"
-                                                        },
+                                                        text = if (isEn) "To Parents" else "Ke Wali Siswa",
                                                         fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = when {
-                                                            session.publishedToParent -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                            session.publishedToWali -> Color(0xFFB45309)
-                                                            else -> Color(0xFF1D4ED8)
-                                                        },
                                                         maxLines = 2
                                                     )
                                                 }
-
-                                                if (!session.publishedToParent) {
-                                                    Button(
-                                                        onClick = { visitParentLaunchConfirm = session to true },
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
-                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .heightIn(min = 48.dp)
-                                                            .testTag("btn_launch_visit_parent_${session.id}")
-                                                    ) {
-                                                        Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                        Spacer(modifier = Modifier.width(5.dp))
-                                                        Text(
-                                                            text = if (isEn) "Launch to Parents" else "Luncurkan ke Wali Siswa",
-                                                            fontSize = 11.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            maxLines = 2
-                                                        )
-                                                    }
-                                                } else {
-                                                    OutlinedButton(
-                                                        onClick = { visitParentLaunchConfirm = session to false },
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        border = BorderStroke(1.dp, Color(0xFFDC2626)),
-                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .heightIn(min = 48.dp)
-                                                            .testTag("btn_launch_visit_parent_${session.id}")
-                                                    ) {
-                                                        Icon(
-                                                            Icons.Default.VisibilityOff,
-                                                            contentDescription = null,
-                                                            tint = Color(0xFFDC2626),
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(5.dp))
-                                                        Text(
-                                                            text = if (isEn) "Pull from Parents" else "Tarik dari Wali Siswa",
-                                                            fontSize = 11.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFFDC2626),
-                                                            maxLines = 2
-                                                        )
-                                                    }
+                                            } else {
+                                                OutlinedButton(
+                                                    onClick = { visitParentLaunchConfirm = session to false },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                                                    colors = ButtonDefaults.outlinedButtonColors(
+                                                        containerColor = Color(0xFFFEF2F2)
+                                                    ),
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("btn_launch_visit_parent_${session.id}")
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.VisibilityOff,
+                                                        contentDescription = null,
+                                                        tint = Color(0xFFDC2626),
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = if (isEn) "Pull from Parents" else "Tarik dari Wali Siswa",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFFDC2626),
+                                                        maxLines = 2
+                                                    )
                                                 }
                                             }
                                         }
@@ -2378,8 +2640,9 @@ fun AdminScreen(
                                             } else {
                                                 "Terjadwal: ${scheduledList.size} Siswa • Hadir: ${sessionRecs.size}"
                                             },
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF334155)
                                         )
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             IconButton(
