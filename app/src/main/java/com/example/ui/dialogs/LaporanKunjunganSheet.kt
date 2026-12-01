@@ -140,24 +140,12 @@ fun LaporanKunjunganSheet(
     }
     val selectedSession = sessionsInMonth.firstOrNull { it.id == selectedSessionId } ?: sessionsInMonth.firstOrNull()
 
-    // null = Semua Tanggal Sesi, > 0 = Tanggal spesifik ("hari itu")
-    var selectedDateFilter by remember(selectedSession?.id) {
-        val today = VisitHelper.normalizeDayStart(System.currentTimeMillis())
-        val initial = if (selectedSession?.isDateScheduled(today) == true) today else null
-        mutableStateOf<Long?>(initial)
-    }
     var selectedDistrictFilter by remember(selectedSession?.id) { mutableStateOf("Semua") }
     var statusTab by remember { mutableIntStateOf(0) } // 0 = Belum Berkunjung, 1 = Sudah Hadir, 2 = Semua
     var showPdfRewardDialog by remember { mutableStateOf(false) }
 
     val shortDateFmt = remember(lang.locale) { SimpleDateFormat("EEE, d MMM", lang.locale) }
     val timeFmt = remember(lang.locale) { SimpleDateFormat("HH:mm", lang.locale) }
-
-    val dateOptions = remember(selectedSession) {
-        val today = VisitHelper.normalizeDayStart(System.currentTimeMillis())
-        val base = selectedSession?.getVisitDatesList().orEmpty()
-        (base + today).distinct().sorted()
-    }
 
     val allScheduledStudents = remember(selectedSession, students, visitSessionSwaps, sortedSessions, selectedDistrictFilter) {
         if (selectedSession == null) emptyList()
@@ -173,22 +161,20 @@ fun LaporanKunjunganSheet(
         }
     }
 
-    val filteredRecords = remember(visitRecords, selectedSession, selectedDateFilter, selectedDistrictFilter) {
+    val filteredRecords = remember(visitRecords, selectedSession, selectedDistrictFilter) {
         if (selectedSession == null) emptyList()
         else {
-            val targetDay = selectedDateFilter?.let { VisitHelper.normalizeDayStart(it) }
             visitRecords.filter { rec ->
                 rec.sessionId == selectedSession.id &&
-                    (targetDay == null || VisitHelper.normalizeDayStart(rec.visitDate) == targetDay) &&
                     (selectedDistrictFilter == "Semua" ||
                         VisitHelper.normalizeDistrict(rec.studentDistrict).equals(selectedDistrictFilter, ignoreCase = true))
             }.sortedByDescending { it.checkedInAt }
         }
     }
 
-    val attendedList = remember(allScheduledStudents, filteredRecords, selectedDateFilter) {
+    val attendedList = remember(allScheduledStudents, filteredRecords) {
         val scheduledMatched = allScheduledStudents.mapNotNull { st ->
-            VisitHelper.findVisitForStudent(filteredRecords, st, selectedDateFilter)?.let { st to it }
+            VisitHelper.findVisitForStudent(filteredRecords, st, null)?.let { st to it }
         }
         val extraGuestRecords = filteredRecords.filter { rec ->
             allScheduledStudents.none { st -> VisitHelper.matchesRecordToStudent(rec, st) }
@@ -199,9 +185,9 @@ fun LaporanKunjunganSheet(
     val extraRecords = attendedList.second
     val totalPresentCount = presentPairs.size + extraRecords.size
 
-    val notVisitedStudents = remember(allScheduledStudents, filteredRecords, selectedDateFilter) {
+    val notVisitedStudents = remember(allScheduledStudents, filteredRecords) {
         allScheduledStudents.filter { st ->
-            VisitHelper.findVisitForStudent(filteredRecords, st, selectedDateFilter) == null
+            VisitHelper.findVisitForStudent(filteredRecords, st, null) == null
         }
     }
 
@@ -279,40 +265,6 @@ fun LaporanKunjunganSheet(
                         sessionDropdownTag = "dropdown_visit_report_session",
                         sessionOptionTagPrefix = "option_visit_report_session"
                     )
-
-                    // Filter Hari/Tanggal ("Semua Tanggal Sesi" vs Tanggal Tertentu)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FilterChip(
-                            selected = selectedDateFilter == null,
-                            onClick = { selectedDateFilter = null },
-                            label = {
-                                Text(
-                                    if (isEn) "All Session Dates" else "Semua Tanggal Sesi",
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (selectedDateFilter == null) FontWeight.Bold else FontWeight.Medium
-                                )
-                            }
-                        )
-                        dateOptions.forEach { dMillis ->
-                            val isSel = selectedDateFilter != null &&
-                                VisitHelper.normalizeDayStart(selectedDateFilter!!) == VisitHelper.normalizeDayStart(dMillis)
-                            val dText = buildString {
-                                append(shortDateFmt.format(Date(dMillis)))
-                                if (DateUtils.isToday(dMillis)) append(if (isEn) " (Today)" else " (Hari Ini)")
-                            }
-                            FilterChip(
-                                selected = isSel,
-                                onClick = { selectedDateFilter = dMillis },
-                                label = { Text(dText, fontSize = 10.5.sp) },
-                                leadingIcon = { Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(12.dp)) }
-                            )
-                        }
-                    }
 
                     // Filter Kecamatan
                     selectedSession?.let { sess ->
@@ -489,7 +441,7 @@ fun LaporanKunjunganSheet(
                                         session = sess,
                                         scheduledStudents = allScheduledStudents,
                                         sessionRecords = filteredRecords,
-                                        targetDateMillis = selectedDateFilter,
+                                        targetDateMillis = null,
                                         waliName = waliName,
                                         schoolProfile = schoolProfile,
                                         language = lang
@@ -548,7 +500,7 @@ fun LaporanKunjunganSheet(
                             } else {
                                 itemsIndexed(notVisitedStudents, key = { _, st -> "absent_${st.id}" }) { idx, st ->
                                     val dist = VisitHelper.displayDistrict(VisitHelper.resolveStudentDistrictKey(st), isEn)
-                                    val targetMarkDate = selectedDateFilter ?: dateOptions.firstOrNull() ?: System.currentTimeMillis()
+                                    val targetMarkDate = selectedSession?.getVisitDatesList()?.firstOrNull() ?: System.currentTimeMillis()
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(12.dp),
@@ -698,7 +650,7 @@ fun LaporanKunjunganSheet(
                         session = selectedSession,
                         scheduledStudents = allScheduledStudents,
                         sessionRecords = filteredRecords,
-                        targetDateMillis = selectedDateFilter,
+                        targetDateMillis = null,
                         waliName = waliName,
                         schoolProfile = schoolProfile
                     )

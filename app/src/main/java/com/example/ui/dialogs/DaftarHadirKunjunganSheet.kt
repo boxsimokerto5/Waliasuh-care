@@ -188,8 +188,6 @@ fun DaftarHadirKunjunganSheet(
         mutableStateOf(best)
     }
 
-    var selectedVisitorRelation by remember { mutableStateOf("Ibu") }
-    var visitorNameInput by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     var selectedDistrictFilter by remember(selectedSession?.id) { mutableStateOf("Semua") }
 
@@ -276,10 +274,10 @@ fun DaftarHadirKunjunganSheet(
         }
         val matchedConf = VisitHelper.findConfirmationForStudent(visitConfirmations, sess.id, student, selectedVisitDateMillis)
         val effectiveRelation = visitorRelationOverride?.takeIf { it.isNotBlank() }
-            ?: matchedConf?.visitorRelation?.takeIf { visitorNameInput.isBlank() && it.isNotBlank() }
-            ?: selectedVisitorRelation
+            ?: matchedConf?.visitorRelation?.takeIf { it.isNotBlank() }
+            ?: "Orang Tua / Wali"
         val effectiveName = visitorNameOverride?.takeIf { it.isNotBlank() }
-            ?: visitorNameInput.ifBlank { matchedConf?.visitorName.orEmpty() }
+            ?: matchedConf?.visitorName.orEmpty()
         onRecordVisitCheckIn(
             sess,
             student,
@@ -526,67 +524,22 @@ fun DaftarHadirKunjunganSheet(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item(key = "scan_visitor_controls") {
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
+                                Button(
+                                    onClick = { showBarcodeScanner = true },
                                     shape = RoundedCornerShape(12.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDFA)),
-                                    border = BorderStroke(1.dp, Color(0xFF99F6E4))
+                                    colors = ButtonDefaults.buttonColors(containerColor = tealPrimary),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("btn_open_visit_scanner")
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isEn) "Visitor Relation & Quick Barcode Scan:" else "Hubungan Pengunjung & Scan Kartu:",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = tealPrimary
-                                        )
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            listOf("Ibu", "Ayah", "Wali / Keluarga").forEach { rel ->
-                                                val isSel = selectedVisitorRelation == rel
-                                                FilterChip(
-                                                    selected = isSel,
-                                                    onClick = { selectedVisitorRelation = rel },
-                                                    label = { Text(rel, fontSize = 11.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
-                                                    colors = FilterChipDefaults.filterChipColors(
-                                                        selectedContainerColor = tealPrimary,
-                                                        selectedLabelColor = Color.White
-                                                    )
-                                                )
-                                            }
-                                        }
-
-                                        CompactVisitInputField(
-                                            value = visitorNameInput,
-                                            onValueChange = { visitorNameInput = it },
-                                            placeholder = if (isEn) "Visitor Name (Optional)" else "Nama Orang Tua / Wali (Opsional)",
-                                            clearDescription = s.nav.close
-                                        )
-
-                                        Button(
-                                            onClick = { showBarcodeScanner = true },
-                                            shape = RoundedCornerShape(10.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = tealPrimary),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 48.dp)
-                                                .testTag("btn_open_visit_scanner")
-                                        ) {
-                                            Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = if (isEn) "Scan Student Barcode Now" else "Scan Barcode Kartu Siswa",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
+                                    Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isEn) "Scan Student Barcode Now" else "Scan Barcode Kartu Siswa",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
 
@@ -1200,8 +1153,6 @@ fun DaftarHadirKunjunganSheet(
                         } ?: VisitHelper.findConfirmationForStudent(visitConfirmations, selectedSession.id, matchedStudent, selectedVisitDateMillis)
                         val confRel = conf?.visitorRelation?.takeIf { it.isNotBlank() }
                         val confName = conf?.visitorName?.takeIf { it.isNotBlank() }
-                        if (confRel != null) selectedVisitorRelation = confRel
-                        if (confName != null) visitorNameInput = confName
                         triggerCheckIn(
                             student = matchedStudent,
                             method = VisitRecord.METHOD_BARCODE,

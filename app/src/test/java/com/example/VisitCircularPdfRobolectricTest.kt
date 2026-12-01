@@ -7,9 +7,11 @@ import android.graphics.Paint
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -775,5 +777,116 @@ class VisitCircularPdfRobolectricTest {
         )
         assertNotNull("FileProvider URI must resolve without IllegalArgumentException", uri)
         outFile.delete()
+    }
+
+    @Test
+    fun `DaftarHadirKunjunganSheet scan tab shows only Scan Barcode button without visitor relation or name inputs`() {
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val date1 = dayMillis(2026, Calendar.DECEMBER, 10)
+        val session = VisitSession(
+            id = 6951L,
+            title = "Kunjungan Desember Scan",
+            monthYear = "2026-12",
+            sessionDatesCsv = date1.toString(),
+            selectedDistrictsCsv = "Wates",
+            visitTimeRange = "08.00 - 12.00 WIB",
+            isActive = true,
+            schoolId = "SRT1-KDR"
+        )
+        val student = ChildStudent(
+            id = 6961L,
+            name = "Siswa Uji Scan",
+            nis = "6961",
+            gender = "L",
+            age = 13,
+            classGrade = "VII-A",
+            dormitory = "Asrama Putra",
+            district = "Wates",
+            schoolId = "SRT1-KDR"
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                com.example.ui.dialogs.DaftarHadirKunjunganSheet(
+                    sessions = listOf(session),
+                    students = listOf(student),
+                    visitRecords = emptyList(),
+                    schoolProfile = SchoolProfile(schoolName = "SRT 1 Kediri", shortName = "SRT 1"),
+                    waliName = "Ustadz Budi",
+                    initialTab = 0,
+                    onRecordVisitCheckIn = { _, _, _, _, _, _, _ -> },
+                    onDeleteVisitRecord = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("btn_open_visit_scanner")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        composeTestRule.onNodeWithText("Hubungan Pengunjung & Scan Kartu:").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Nama Orang Tua / Wali (Opsional)").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Wali / Keluarga").assertDoesNotExist()
+    }
+
+    @Test
+    fun `LaporanKunjunganSheet omits Semua Tanggal Sesi chip row and summarizes full selected session`() {
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val date1 = dayMillis(2026, Calendar.DECEMBER, 10)
+        val session = VisitSession(
+            id = 6952L,
+            title = "Kunjungan Desember Sesi Penuh",
+            monthYear = "2026-12",
+            sessionDatesCsv = date1.toString(),
+            selectedDistrictsCsv = "Wates",
+            visitTimeRange = "08.00 - 12.00 WIB",
+            isActive = true,
+            schoolId = "SRT1-KDR"
+        )
+        val student = ChildStudent(
+            id = 6962L,
+            name = "Siswa Uji Laporan",
+            nis = "6962",
+            gender = "P",
+            age = 14,
+            classGrade = "VIII-A",
+            dormitory = "Asrama Putri",
+            district = "Wates",
+            schoolId = "SRT1-KDR"
+        )
+        val record = com.example.data.model.VisitRecord(
+            id = 6972L,
+            sessionId = 6952L,
+            studentId = 6962L,
+            studentName = "Siswa Uji Laporan",
+            studentDistrict = "Wates",
+            visitDate = date1,
+            checkedInAt = date1 + 3_600_000L,
+            visitorRelation = "Orang Tua / Wali",
+            checkInMethod = com.example.data.model.VisitRecord.METHOD_BARCODE
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                com.example.ui.dialogs.LaporanKunjunganSheet(
+                    sessions = listOf(session),
+                    students = listOf(student),
+                    visitRecords = listOf(record),
+                    schoolProfile = SchoolProfile(schoolName = "SRT 1 Kediri", shortName = "SRT 1"),
+                    waliName = "Ustadz Budi",
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Semua Tanggal Sesi").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Semua Kecamatan").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dropdown_visit_report_session").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_pdf_laporan_kunjungan")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        composeTestRule.onNodeWithTag("filter_report_visited").assertTextContains("Sudah Hadir (1)", substring = true)
     }
 }
