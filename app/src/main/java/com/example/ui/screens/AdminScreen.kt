@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -72,12 +73,14 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -98,8 +101,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -904,53 +909,77 @@ fun AdminScreen(
                     // ==========================================
                     // SUB-HALAMAN 0: KELOLA MASTER DATA SISWA
                     // ==========================================
-                    item {
-                        ElevatedCard(
+                    item(key = "admin_students_summary_card") {
+                        val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+                        Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isLight) Color(0xFFF3F8FF) else MaterialTheme.colorScheme.surfaceContainerLow
                             ),
-                            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+                            border = BorderStroke(
+                                1.dp,
+                                if (isLight) Color(0xFFD6E6FF) else MaterialTheme.colorScheme.outlineVariant
+                            )
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = if (isEn) "Manage Master Student Data" else "Kelola Master Data Siswa",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0xFF16A34A).copy(alpha = 0.12f))
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.School,
+                                            contentDescription = null,
+                                            tint = Color(0xFF2563EB),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isEn) "Master Student Data" else "Kelola Master Data Siswa",
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isLight) Color(0xFF0F172A) else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isLight) Color(0xFFDCFCE7) else Color(0xFF14532D),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isLight) Color(0xFF86EFAC) else Color(0xFF16A34A).copy(alpha = 0.5f)
+                                        )
                                     ) {
                                         Text(
-                                            text = if (isEn) "${schoolStudents.size} Registered Students" else "${schoolStudents.size} Siswa Terdaftar",
-                                            fontSize = 11.sp,
+                                            text = if (isEn) "${schoolStudents.size} Registered" else "${schoolStudents.size} Terdaftar",
+                                            fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF16A34A)
+                                            color = if (isLight) Color(0xFF15803D) else Color(0xFFBBF7D0),
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
                                 }
 
                                 Text(
                                     text = if (isEn) {
-                                        "Complete list of students in this school. Admin can search students, view medical records, register new students, or delete transferred/graduated students."
+                                        "Search profiles, medical history, guardian teams, or manage student records."
                                     } else {
-                                        "Daftar lengkap anak asuh sekolah ini. Admin dapat mencari anak, melihat riwayat medis, mendaftarkan anak baru, atau menghapus satu anak yang keluar/pindah."
+                                        "Cari biodata, rekam medis, tim wali asuh, atau kelola data siswa sekolah."
                                     },
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontSize = 11.sp,
+                                    color = if (isLight) Color(0xFF475569) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 15.sp
                                 )
 
                                 Row(
@@ -959,22 +988,76 @@ fun AdminScreen(
                                 ) {
                                     Card(
                                         modifier = Modifier.weight(1f),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFE0F2FE)),
-                                        shape = RoundedCornerShape(8.dp)
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = if (isLight) Color(0xFFE0F2FE) else Color(0xFF0C4A6E).copy(alpha = 0.55f)
+                                        ),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isLight) Color(0xFFBAE6FD) else Color(0xFF38BDF8).copy(alpha = 0.4f)
+                                        ),
+                                        shape = RoundedCornerShape(10.dp)
                                     ) {
-                                        Column(modifier = Modifier.padding(8.dp)) {
-                                            Text(if (isEn) "Male Students" else "Siswa Putra", fontSize = 10.5.sp, color = Color(0xFF0369A1))
-                                            Text(if (isEn) "$studentPutraCount Students" else "$studentPutraCount Siswa", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0369A1))
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Person,
+                                                contentDescription = null,
+                                                tint = if (isLight) Color(0xFF0369A1) else Color(0xFFBAE6FD),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = if (isEn) "Male" else "Siswa Putra",
+                                                    fontSize = 10.sp,
+                                                    color = if (isLight) Color(0xFF0369A1) else Color(0xFFBAE6FD)
+                                                )
+                                                Text(
+                                                    text = if (isEn) "$studentPutraCount Students" else "$studentPutraCount Siswa",
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isLight) Color(0xFF0369A1) else Color(0xFFE0F2FE)
+                                                )
+                                            }
                                         }
                                     }
                                     Card(
                                         modifier = Modifier.weight(1f),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFCE7F3)),
-                                        shape = RoundedCornerShape(8.dp)
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = if (isLight) Color(0xFFFCE7F3) else Color(0xFF831843).copy(alpha = 0.55f)
+                                        ),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isLight) Color(0xFFFBCFE8) else Color(0xFFF472B6).copy(alpha = 0.4f)
+                                        ),
+                                        shape = RoundedCornerShape(10.dp)
                                     ) {
-                                        Column(modifier = Modifier.padding(8.dp)) {
-                                            Text(if (isEn) "Female Students" else "Siswa Putri", fontSize = 10.5.sp, color = Color(0xFFBE185D))
-                                            Text(if (isEn) "$studentPutriCount Students" else "$studentPutriCount Siswa", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFBE185D))
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Person,
+                                                contentDescription = null,
+                                                tint = if (isLight) Color(0xFFBE185D) else Color(0xFFFBCFE8),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = if (isEn) "Female" else "Siswa Putri",
+                                                    fontSize = 10.sp,
+                                                    color = if (isLight) Color(0xFFBE185D) else Color(0xFFFBCFE8)
+                                                )
+                                                Text(
+                                                    text = if (isEn) "$studentPutriCount Students" else "$studentPutriCount Siswa",
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isLight) Color(0xFFBE185D) else Color(0xFFFCE7F3)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -986,22 +1069,44 @@ fun AdminScreen(
                                     OutlinedButton(
                                         onClick = { showImportStudentsDialog = true },
                                         shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isLight) Color(0xFF86EFAC) else Color(0xFF16A34A).copy(alpha = 0.5f)
+                                        ),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = if (isLight) Color(0xFFECFDF5) else Color(0xFF14532D).copy(alpha = 0.4f),
+                                            contentColor = if (isLight) Color(0xFF15803D) else Color(0xFFBBF7D0)
+                                        ),
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                        modifier = Modifier.weight(1f).testTag("btn_quick_import_students")
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_quick_import_students")
                                     ) {
-                                        Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFF16A34A))
+                                        Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(5.dp))
-                                        Text(if (isEn) "Import CSV" else "Import CSV", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF166534))
+                                        Text(if (isEn) "Import CSV" else "Import CSV", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                     }
                                     OutlinedButton(
                                         onClick = { triggerExportStudentsCsv() },
                                         shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isLight) Color(0xFF99F6E4) else Color(0xFF0D9488).copy(alpha = 0.5f)
+                                        ),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = if (isLight) Color(0xFFF0FDFA) else Color(0xFF134E4A).copy(alpha = 0.4f),
+                                            contentColor = if (isLight) Color(0xFF0F766E) else Color(0xFF99F6E4)
+                                        ),
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                        modifier = Modifier.weight(1f).testTag("btn_quick_export_students")
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_quick_export_students")
                                     ) {
-                                        Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFF0F766E))
+                                        Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(5.dp))
-                                        Text(if (isEn) "Export CSV" else "Export CSV", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F766E))
+                                        Text(if (isEn) "Export CSV" else "Export CSV", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -1009,7 +1114,8 @@ fun AdminScreen(
                     }
 
                     // Search & Filter Bar Siswa
-                    item {
+                    item(key = "admin_students_search_filter") {
+                        val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedTextField(
                                 value = studentSearchQuery,
@@ -1017,38 +1123,77 @@ fun AdminScreen(
                                 placeholder = {
                                     Text(
                                         text = if (isEn) "Search name, NIK, KK, NISN, class, mother..." else "Cari nama, NIK, KK, NISN, kelas, ibu...",
-                                        fontSize = 12.sp
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Search, contentDescription = null, tint = WaliPrimary, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(18.dp))
                                 },
+                                trailingIcon = if (studentSearchQuery.isNotEmpty()) {
+                                    {
+                                        IconButton(onClick = { studentSearchQuery = "" }) {
+                                            Icon(
+                                                imageVector = Icons.Default.Clear,
+                                                contentDescription = if (isEn) "Clear search" else "Hapus pencarian",
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                } else null,
                                 singleLine = true,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceContainer,
+                                    unfocusedContainerColor = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceContainer,
+                                    focusedBorderColor = Color(0xFF60A5FA),
+                                    unfocusedBorderColor = if (isLight) Color(0xFFCBD5E1) else MaterialTheme.colorScheme.outlineVariant
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp)
+                                    .heightIn(min = 50.dp)
                                     .testTag("admin_search_student")
                             )
 
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 listOf("Semua", "Putra", "Putri").forEach { filterOpt ->
+                                    val isSelected = selectedStudentGenderFilter == filterOpt
+                                    val chipContainer = when (filterOpt) {
+                                        "Putra" -> if (isLight) Color(0xFFE0F2FE) else Color(0xFF0C4A6E)
+                                        "Putri" -> if (isLight) Color(0xFFFCE7F3) else Color(0xFF831843)
+                                        else -> if (isLight) Color(0xFFEEF2FF) else Color(0xFF312E81)
+                                    }
+                                    val chipLabelColor = when (filterOpt) {
+                                        "Putra" -> if (isLight) Color(0xFF0369A1) else Color(0xFFBAE6FD)
+                                        "Putri" -> if (isLight) Color(0xFFBE185D) else Color(0xFFFBCFE8)
+                                        else -> if (isLight) Color(0xFF4338CA) else Color(0xFFC7D2FE)
+                                    }
+                                    val labelText = when (filterOpt) {
+                                        "Putra" -> if (isEn) "Male ($studentPutraCount)" else "Putra ($studentPutraCount)"
+                                        "Putri" -> if (isEn) "Female ($studentPutriCount)" else "Putri ($studentPutriCount)"
+                                        else -> if (isEn) "All (${schoolStudents.size})" else "Semua (${schoolStudents.size})"
+                                    }
                                     FilterChip(
-                                        selected = selectedStudentGenderFilter == filterOpt,
+                                        selected = isSelected,
                                         onClick = { selectedStudentGenderFilter = filterOpt },
                                         label = {
-                                            val labelText = when (filterOpt) {
-                                                "Putra" -> if (isEn) "Male ($studentPutraCount)" else "Putra ($studentPutraCount)"
-                                                "Putri" -> if (isEn) "Female ($studentPutriCount)" else "Putri ($studentPutriCount)"
-                                                else -> if (isEn) "All (${schoolStudents.size})" else "Semua (${schoolStudents.size})"
-                                            }
-                                            Text(labelText, fontSize = 11.sp)
+                                            Text(
+                                                text = labelText,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                            )
                                         },
-                                        modifier = Modifier.height(28.dp)
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = chipContainer,
+                                            selectedLabelColor = chipLabelColor
+                                        )
                                     )
                                 }
                             }
@@ -5251,21 +5396,43 @@ fun AdminStudentCardItem(
     onDelete: () -> Unit
 ) {
     val isEn = LocalAppStrings.current.isEnglish
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val isPutri = StudentClassifier.isFemaleStudent(student)
-    val accentColor = if (isPutri) Color(0xFFBE185D) else Color(0xFF0369A1)
 
-    ElevatedCard(
+    val cardBg = if (isPutri) {
+        if (isLight) Color(0xFFFFF5F9) else MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        if (isLight) Color(0xFFF3F9FF) else MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val cardBorder = if (isPutri) {
+        if (isLight) Color(0xFFFBCFE8) else Color(0xFFF472B6).copy(alpha = 0.45f)
+    } else {
+        if (isLight) Color(0xFFCCE3FD) else Color(0xFF38BDF8).copy(alpha = 0.45f)
+    }
+    val accentColor = if (isPutri) {
+        if (isLight) Color(0xFFBE185D) else Color(0xFFF9A8D4)
+    } else {
+        if (isLight) Color(0xFF0369A1) else Color(0xFF7DD3FC)
+    }
+    val badgeBg = if (isPutri) {
+        if (isLight) Color(0xFFFCE7F3) else Color(0xFF831843)
+    } else {
+        if (isLight) Color(0xFFE0F2FE) else Color(0xFF0C4A6E)
+    }
+
+    Card(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("admin_student_card_${student.id}"),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.5.dp)
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        border = BorderStroke(1.dp, cardBorder)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Header Row: Avatar + Name + Compact Category Badges
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -5273,28 +5440,30 @@ fun AdminStudentCardItem(
                 StudentAvatar(
                     name = student.name,
                     gender = student.gender,
-                    size = 44.dp,
+                    size = 46.dp,
                     photoUrl = student.photoUrl,
                     photoFallbackUrl = student.photoFallbackUrl
                 )
                 Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = student.name,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isLight) Color(0xFF0F172A) else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
-                            text = student.name,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(accentColor.copy(alpha = 0.12f))
-                                .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = badgeBg
                         ) {
                             Text(
                                 text = if (isEn) {
@@ -5302,59 +5471,109 @@ fun AdminStudentCardItem(
                                 } else {
                                     if (isPutri) "Putri" else "Putra"
                                 },
-                                fontSize = 9.5.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = accentColor
+                                color = accentColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                         if (student.jenjang.isNotBlank()) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFFDCFCE7))
-                                    .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isLight) Color(0xFFDCFCE7) else Color(0xFF14532D)
                             ) {
                                 Text(
                                     text = student.jenjang,
-                                    fontSize = 9.5.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF166534)
+                                    color = if (isLight) Color(0xFF166534) else Color(0xFFBBF7D0),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (student.classGrade.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isLight) Color(0xFFEEF2FF) else Color(0xFF312E81)
+                            ) {
+                                Text(
+                                    text = if (isEn) "Class ${student.classGrade}" else "Kelas ${student.classGrade}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isLight) Color(0xFF4338CA) else Color(0xFFC7D2FE),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (student.nis.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isLight) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, cardBorder)
+                            ) {
+                                Text(
+                                    text = "NISN: ${student.nis}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isLight) Color(0xFF334155) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (StudentReligionHelper.isChristian(student)) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isLight) Color(0xFFE0E7FF) else Color(0xFF312E81)
+                            ) {
+                                Text(
+                                    text = if (isEn) "✝ Christian" else "✝ Agama Kristen",
+                                    fontSize = 10.sp,
+                                    color = if (isLight) Color(0xFF3730A3) else Color(0xFFC7D2FE),
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
                         }
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.height(2.dp))
-
+            // Full-Width Body: NIK / KK Box + Biodata & Location Info
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (isLight) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, cardBorder.copy(alpha = 0.8f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (student.nis.isNotBlank()) {
-                            Text(
-                                text = "NISN/NIS: ${student.nis}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(text = "•", fontSize = 10.sp, color = MaterialTheme.colorScheme.outline)
-                        }
-                        if (student.classGrade.isNotBlank()) {
-                            Text(
-                                text = if (isEn) "Class ${student.classGrade}" else "Kelas ${student.classGrade}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = "NIK: ${student.nik.ifBlank { "-" }}",
+                            fontSize = 10.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isLight) Color(0xFF1E293B) else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "KK: ${student.noKk.ifBlank { "-" }}",
+                            fontSize = 10.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = if (isLight) Color(0xFF475569) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-
-                    Text(
-                        text = "NIK: ${student.nik.ifBlank { "-" }} • KK: ${student.noKk.ifBlank { "-" }}",
-                        fontSize = 10.5.sp,
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                        color = if (student.nik.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
 
                     val ttlSummary = listOf(student.birthPlace, student.birthDate)
                         .filter { it.isNotBlank() }
@@ -5371,229 +5590,257 @@ fun AdminStudentCardItem(
                                 }
                             },
                             fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isLight) Color(0xFF475569) else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
                     if (student.address.isNotBlank()) {
                         Text(
                             text = if (isEn) "Address: ${student.address}" else "Alamat: ${student.address}",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                    }
-
-                    if (student.district.isNotBlank()) {
-                        Text(
-                            text = if (isEn) "District: Kec. ${student.district}" else "Kecamatan: ${student.district}",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                    }
-
-                    if (student.dormitory.isNotBlank()) {
-                        Text(
-                            text = "🏠 ${student.dormitory}${if (student.roomNumber.isNotBlank()) {
-                                if (isEn) " • Room ${student.roomNumber}" else " • Kamar ${student.roomNumber}"
-                            } else ""}",
                             fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isLight) Color(0xFF475569) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
-                    if (student.parentPhone.isNotBlank()) {
-                        Text(
-                            text = if (isEn) "📱 Parent Phone: ${student.parentPhone}" else "📱 HP Ortu: ${student.parentPhone}",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF0F766E)
-                        )
-                    }
-                    val assignedWalis = TandemWaliHelper.allAssignedWaliRefs(student)
-                    if (assignedWalis.isNotEmpty() || onManageTandem != null) {
-                        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                        androidx.compose.foundation.layout.FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(top = 2.dp)
-                        ) {
-                            assignedWalis.forEachIndexed { idx, (u, n) ->
-                                val label = n.ifBlank { u }
-                                val isPrimary = idx == 0
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (isPrimary) Color(0xFFEDE9FE) else Color(0xFFCCFBF1))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = if (isPrimary) {
-                                            if (isEn) "Lead: $label" else "Utama: $label"
-                                        } else {
-                                            "Tandem: $label"
-                                        },
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isPrimary) Color(0xFF5B21B6) else Color(0xFF0F766E)
-                                    )
-                                }
-                            }
-                            if (onManageTandem != null) {
-                                OutlinedButton(
-                                    onClick = onManageTandem,
-                                    shape = RoundedCornerShape(6.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    modifier = Modifier
-                                        .height(24.dp)
-                                        .testTag("btn_admin_manage_tandem_${student.id}")
-                                ) {
-                                    Text(
-                                        text = if (isEn) "Manage Team (${assignedWalis.size}/3)" else "Tim Wali (${assignedWalis.size}/3)",
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = WaliPrimary
-                                    )
-                                }
-                            }
-                            if (onReleaseWali != null) {
-                                OutlinedButton(
-                                    onClick = onReleaseWali,
-                                    shape = RoundedCornerShape(6.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    modifier = Modifier
-                                        .height(24.dp)
-                                        .testTag("btn_admin_release_wali_${student.id}")
-                                ) {
-                                    Text(
-                                        text = if (isEn) "Release" else "Lepas",
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFB45309)
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
             }
 
-            // Optional note/allergy/religion badges if available
-            val isChristianStudent = StudentReligionHelper.isChristian(student)
             val hasAllergy = student.allergies.isNotBlank() && !student.allergies.contains("tidak", ignoreCase = true) && student.allergies != "-"
             val hasBlood = student.bloodType.isNotBlank() && student.bloodType != "-"
-            if (isChristianStudent || hasAllergy || hasBlood) {
-                Row(
+            val hasLocationOrHealthPills = student.district.isNotBlank() ||
+                student.dormitory.isNotBlank() ||
+                student.parentPhone.isNotBlank() ||
+                hasAllergy ||
+                hasBlood
+            if (hasLocationOrHealthPills) {
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (isChristianStudent) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFFE0E7FF))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                    if (student.district.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (isLight) Color(0xFFE0F2FE) else Color(0xFF0C4A6E)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    tint = if (isLight) Color(0xFF0369A1) else Color(0xFFBAE6FD),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = if (isEn) student.district else "Kec. ${student.district}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isLight) Color(0xFF0369A1) else Color(0xFFBAE6FD)
+                                )
+                            }
+                        }
+                    }
+                    if (student.dormitory.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (isLight) Color(0xFFFEF3C7) else Color(0xFF78350F)
                         ) {
                             Text(
-                                text = if (isEn) "✝ Christian" else "✝ Agama Kristen",
+                                text = "🏠 ${student.dormitory}${if (student.roomNumber.isNotBlank()) {
+                                    if (isEn) " • Rm ${student.roomNumber}" else " • Kmr ${student.roomNumber}"
+                                } else ""}",
                                 fontSize = 10.sp,
-                                color = Color(0xFF3730A3),
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium,
+                                color = if (isLight) Color(0xFF92400E) else Color(0xFFFDE68A),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    if (student.parentPhone.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (isLight) Color(0xFFCCFBF1) else Color(0xFF134E4A)
+                        ) {
+                            Text(
+                                text = "📱 ${student.parentPhone}",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isLight) Color(0xFF0F766E) else Color(0xFF99F6E4),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
                     }
                     if (hasAllergy) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFFFEF2F2))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (isLight) Color(0xFFFEE2E2) else Color(0xFF7F1D1D)
                         ) {
                             Text(
-                                text = if (isEn) "⚠️ Allergy: ${student.allergies}" else "⚠️ Alergi: ${student.allergies}",
+                                text = if (isEn) "⚠️ ${student.allergies}" else "⚠️ Alergi: ${student.allergies}",
                                 fontSize = 10.sp,
-                                color = Color(0xFFDC2626),
-                                fontWeight = FontWeight.Medium
+                                color = if (isLight) Color(0xFFDC2626) else Color(0xFFFECACA),
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
                     }
                     if (hasBlood) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFFEFF6FF))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (isLight) Color(0xFFEDE9FE) else Color(0xFF4C1D95)
                         ) {
                             Text(
-                                text = if (isEn) "🩸 Blood: ${student.bloodType}" else "🩸 Gol: ${student.bloodType}",
+                                text = if (isEn) "🩸 ${student.bloodType}" else "🩸 Gol. ${student.bloodType}",
                                 fontSize = 10.sp,
-                                color = Color(0xFF2563EB),
-                                fontWeight = FontWeight.Medium
+                                color = if (isLight) Color(0xFF5B21B6) else Color(0xFFDDD6FE),
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
                     }
                 }
             }
 
+            // Assigned Wali Asuh Team Row
+            val assignedWalis = TandemWaliHelper.allAssignedWaliRefs(student)
+            if (assignedWalis.isNotEmpty() || onManageTandem != null) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    assignedWalis.forEachIndexed { idx, (u, n) ->
+                        val label = n.ifBlank { u }
+                        val isPrimary = idx == 0
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (isPrimary) {
+                                if (isLight) Color(0xFFEDE9FE) else Color(0xFF4C1D95)
+                            } else {
+                                if (isLight) Color(0xFFCCFBF1) else Color(0xFF134E4A)
+                            }
+                        ) {
+                            Text(
+                                text = if (isPrimary) {
+                                    if (isEn) "Lead: $label" else "Utama: $label"
+                                } else {
+                                    "Tandem: $label"
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isPrimary) {
+                                    if (isLight) Color(0xFF5B21B6) else Color(0xFFDDD6FE)
+                                } else {
+                                    if (isLight) Color(0xFF0F766E) else Color(0xFF99F6E4)
+                                },
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (onManageTandem != null) {
+                        Surface(
+                            onClick = onManageTandem,
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, WaliPrimary.copy(alpha = 0.45f)),
+                            modifier = Modifier.testTag("btn_admin_manage_tandem_${student.id}")
+                        ) {
+                            Text(
+                                text = if (isEn) "Manage Team (${assignedWalis.size}/3)" else "Tim Wali (${assignedWalis.size}/3)",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = WaliPrimary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (onReleaseWali != null) {
+                        Surface(
+                            onClick = onReleaseWali,
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (isLight) Color(0xFFFEF3C7) else Color(0xFF78350F),
+                            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f)),
+                            modifier = Modifier.testTag("btn_admin_release_wali_${student.id}")
+                        ) {
+                            Text(
+                                text = if (isEn) "Release" else "Lepas",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isLight) Color(0xFFB45309) else Color(0xFFFDE68A),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = cardBorder.copy(alpha = 0.7f))
+
             // Action row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
                     onClick = onViewDetail,
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isLight) Color.White.copy(alpha = 0.85f) else Color.Transparent,
+                        contentColor = accentColor
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier
-                        .height(30.dp)
+                        .weight(1.2f)
+                        .heightIn(min = 48.dp)
                         .testTag("btn_student_detail_${student.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Visibility,
                         contentDescription = null,
-                        modifier = Modifier.size(13.dp),
-                        tint = WaliPrimary
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = if (isEn) "Details & Medical Record" else "Detail & Rekam Medis",
-                        fontSize = 10.5.sp,
-                        color = WaliPrimary,
-                        fontWeight = FontWeight.SemiBold
+                        text = if (isEn) "Details & Medical" else "Detail & Medis",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
 
                 Button(
                     onClick = onDelete,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
-                        contentColor = MaterialTheme.colorScheme.error
+                        containerColor = if (isLight) Color(0xFFFEE2E2) else MaterialTheme.colorScheme.error.copy(alpha = 0.2f),
+                        contentColor = if (isLight) Color(0xFFDC2626) else Color(0xFFFECACA)
                     ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier
-                        .height(30.dp)
+                        .weight(0.9f)
+                        .heightIn(min = 48.dp)
                         .testTag("btn_delete_student_${student.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
                         contentDescription = null,
-                        modifier = Modifier.size(13.dp),
-                        tint = MaterialTheme.colorScheme.error
+                        modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (isEn) "Delete Student" else "Hapus Siswa",
-                        fontSize = 10.5.sp,
+                        text = if (isEn) "Delete" else "Hapus",
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.error
+                        maxLines = 1
                     )
                 }
             }
