@@ -64,6 +64,7 @@ fun AddWaliAccountDialog(
     maxAnakAdmin: Int = WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL,
     anakAdminPinCount: Int = 0,
     maxAnakAdminPin: Int = WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL,
+    initialRole: String = WaliAccount.ROLE_WALI,
     onDismiss: () -> Unit,
     onConfirm: (name: String, username: String, dormitory: String, phone: String, password: String, role: String) -> Unit
 ) {
@@ -72,8 +73,16 @@ fun AddWaliAccountDialog(
     var name by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var userEditedUsername by remember { mutableStateOf(false) }
-    var selectedDormitory by remember { mutableStateOf("Asrama Putra") }
-    var selectedRole by remember { mutableStateOf(WaliAccount.ROLE_WALI) }
+    var selectedDormitory by remember(initialRole) {
+        mutableStateOf(
+            if (initialRole == WaliAccount.ROLE_GURU_NGAJI || initialRole == WaliAccount.ROLE_PETUGAS_KESEHATAN) {
+                "Umum"
+            } else {
+                "Asrama Putra"
+            }
+        )
+    }
+    var selectedRole by remember(initialRole) { mutableStateOf(initialRole) }
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf(PasswordGenerator.generateRandomPassword()) }
     var passwordVisible by remember { mutableStateOf(true) }
@@ -110,8 +119,13 @@ fun AddWaliAccountDialog(
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
+                    val dialogTitle = when (selectedRole) {
+                        WaliAccount.ROLE_GURU_NGAJI -> if (isEn) "Add Mengaji Teacher Account" else "Tambah Akun Guru Ngaji"
+                        WaliAccount.ROLE_PETUGAS_KESEHATAN -> if (isEn) "Add Health Officer Account" else "Tambah Akun Petugas Kesehatan"
+                        else -> if (isEn) "Add Wali Asuh Account" else "Tambah Akun Wali Asuh"
+                    }
                     Text(
-                        text = if (isEn) "Add Wali Asuh Account" else "Tambah Akun Wali Asuh",
+                        text = dialogTitle,
                         fontWeight = FontWeight.Bold,
                         fontSize = 17.sp,
                         color = MaterialTheme.colorScheme.onSurface
@@ -120,9 +134,9 @@ fun AddWaliAccountDialog(
 
                 Text(
                     text = if (isEn) {
-                        "Register a Wali Asuh login account for $resolvedSchoolName. The username & password will be shown on the Access Card for app login."
+                        "Register a login account for $resolvedSchoolName. The username & password will be shown on the Access Card for app login."
                     } else {
-                        "Daftarkan akun login wali asuh untuk $resolvedSchoolName. Username & password akan ditampilkan di Kartu Akses untuk login ke aplikasi."
+                        "Daftarkan akun login untuk $resolvedSchoolName. Username & password akan ditampilkan di Kartu Akses untuk login ke aplikasi."
                     },
                     fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

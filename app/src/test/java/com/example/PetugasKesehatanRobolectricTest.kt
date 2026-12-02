@@ -17,6 +17,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import android.content.Context
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.database.AppDatabase
 import com.example.data.model.ChildStudent
@@ -24,12 +26,14 @@ import com.example.data.model.MedicalRecord
 import com.example.data.model.MengajiHelper
 import com.example.data.model.MengajiRecord
 import com.example.data.model.SchoolProfile
+import com.example.data.model.SchoolRegistration
 import com.example.data.model.WaliAccount
 import com.example.ui.HealthViewModel
 import com.example.ui.LoginResult
 import com.example.ui.UserRole
 import com.example.ui.dialogs.AddWaliAccountDialog
 import com.example.ui.dialogs.EditWaliAccountDialog
+import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.GuruNgajiScreen
 import com.example.ui.screens.PetugasKesehatanScreen
 import com.example.util.i18n.AppLanguage
@@ -56,7 +60,7 @@ class PetugasKesehatanRobolectricTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun `HealthViewModel manages Petugas Kesehatan login session and excludes special roles from Wali schedule and Anak Admin`() = runBlocking {
+    fun `HealthViewModel manages Petugas Kesehatan login session and excludes special roles from Wali schedule and Anak Admin`(): Unit = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val db = AppDatabase.getDatabase(app)
         val schoolId = "SRT-PK-01"
@@ -129,7 +133,7 @@ class PetugasKesehatanRobolectricTest {
     }
 
     @Test
-    fun `PetugasKesehatanScreen exposes Rencana, Tindakan, Laporan and medical-only Anak Asuh tabs while dialogs allow role selection`() = runBlocking {
+    fun `PetugasKesehatanScreen exposes Rencana, Tindakan, Laporan and medical-only Anak Asuh tabs while dialogs allow role selection`(): Unit = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val db = AppDatabase.getDatabase(app)
         val schoolId = "SRT-PK-UI-01"
@@ -285,7 +289,7 @@ class PetugasKesehatanRobolectricTest {
     }
 
     @Test
-    fun `GuruNgajiScreen provides Rekap Jilid Anak and Al-Quran Digital without delete rights`() = runBlocking {
+    fun `GuruNgajiScreen provides Rekap Jilid Anak and Al-Quran Digital without delete rights`(): Unit = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val db = AppDatabase.getDatabase(app)
         val schoolId = "SRT-GN-PARITY-01"
@@ -407,5 +411,137 @@ class PetugasKesehatanRobolectricTest {
         composeTestRule.onNodeWithTag("nav_item_profil").performClick()
         composeTestRule.waitForIdle()
         assertEquals(4, selectedIndex.value)
+    }
+
+    @Test
+    fun `AdminScreen Akun Wali 3-icon category switcher filters accounts and preselects dialog role`(): Unit = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("waliasuh_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        val db = AppDatabase.getDatabase(app)
+        val schoolId = "SRT-CAT-HUB-01"
+
+        db.waliAccountDao().deleteBySchoolId(schoolId)
+        db.schoolRegistrationDao().insert(
+            SchoolRegistration(
+                schoolName = "Sekolah Uji Kategori Akun",
+                address = "Jl. Pesantren 1",
+                city = "Kediri",
+                estimatedWaliCount = 10,
+                picName = "Admin Hub",
+                picEmail = "adminhub@test.id",
+                picPhone = "08123456789",
+                generatedSchoolCode = schoolId,
+                generatedAdminUsername = "admin_cat_hub",
+                generatedAdminPassword = "Password#123",
+                status = "APPROVED"
+            )
+        )
+        val waliId = db.waliAccountDao().insert(
+            WaliAccount(
+                name = "Ustadz Ahmad Wali",
+                username = "ahmadwali",
+                password = "Pass#Wali1",
+                dormitory = "Asrama Putra",
+                role = WaliAccount.ROLE_WALI,
+                schoolId = schoolId
+            )
+        )
+        val guruId = db.waliAccountDao().insert(
+            WaliAccount(
+                name = "Ustadz Karim Ngaji",
+                username = "karimngaji",
+                password = "Pass#Ngaji1",
+                dormitory = "Umum",
+                role = WaliAccount.ROLE_GURU_NGAJI,
+                schoolId = schoolId
+            )
+        )
+        val petugasId = db.waliAccountDao().insert(
+            WaliAccount(
+                name = "Ns. Ratna Kesehatan",
+                username = "ratnamedis",
+                password = "Pass#Medis1",
+                dormitory = "Umum",
+                role = WaliAccount.ROLE_PETUGAS_KESEHATAN,
+                schoolId = schoolId
+            )
+        )
+
+        val vm = HealthViewModel(app)
+        vm.executeLogin("admin_cat_hub", "Password#123", rememberMe = false)
+        for (t in 1..40) {
+            ShadowLooper.idleMainLooper()
+            val accounts = vm.waliAccounts.value
+            if (accounts.any { it.id == waliId } &&
+                accounts.any { it.id == guruId } &&
+                accounts.any { it.id == petugasId }
+            ) break
+            delay(25)
+        }
+
+        val indonesianStrings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides indonesianStrings) {
+                AdminScreen(viewModel = vm, onLogout = {})
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Buka menu Akun Wali dari Portal Admin
+        composeTestRule.onNodeWithTag("list_admin_content", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("tile_admin_hub_wali"))
+        composeTestRule.onNodeWithTag("tile_admin_hub_wali").performClick()
+        composeTestRule.waitForIdle()
+
+        // Pastikan ke-3 ikon menu kategori tampil
+        composeTestRule.onNodeWithTag("card_admin_account_category_hub").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tile_admin_acct_cat_wali").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tile_admin_acct_cat_guru_ngaji").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tile_admin_acct_cat_kesehatan").assertIsDisplayed()
+
+        // Default kategori WALI_ASUH hanya menampilkan Wali Asuh
+        composeTestRule.onNodeWithTag("list_admin_content", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("card_wali_account_$waliId"))
+        composeTestRule.onNodeWithTag("card_wali_account_$waliId").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("card_wali_account_$guruId").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("card_wali_account_$petugasId").assertDoesNotExist()
+
+        // Pilih ikon Akun Guru Ngaji
+        composeTestRule.onNodeWithTag("list_admin_content", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("tile_admin_acct_cat_guru_ngaji"))
+        composeTestRule.onNodeWithTag("tile_admin_acct_cat_guru_ngaji").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("list_admin_content", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("card_wali_account_$guruId"))
+        composeTestRule.onNodeWithTag("card_wali_account_$guruId").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("card_wali_account_$waliId").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("card_wali_account_$petugasId").assertDoesNotExist()
+
+        // Klik FAB harus membuka AddWaliAccountDialog dengan judul Tambah Akun Guru Ngaji
+        composeTestRule.onNodeWithTag("fab_admin_action").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Tambah Akun Guru Ngaji").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Batal").performClick()
+        composeTestRule.waitForIdle()
+
+        // Pilih ikon Akun Petugas Kesehatan
+        composeTestRule.onNodeWithTag("list_admin_content", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("tile_admin_acct_cat_kesehatan"))
+        composeTestRule.onNodeWithTag("tile_admin_acct_cat_kesehatan").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("list_admin_content", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("card_wali_account_$petugasId"))
+        composeTestRule.onNodeWithTag("card_wali_account_$petugasId").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("card_wali_account_$waliId").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("card_wali_account_$guruId").assertDoesNotExist()
+
+        // Klik FAB harus membuka AddWaliAccountDialog dengan judul Tambah Akun Petugas Kesehatan
+        composeTestRule.onNodeWithTag("fab_admin_action").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Tambah Akun Petugas Kesehatan").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Batal").performClick()
+        composeTestRule.waitForIdle()
     }
 }

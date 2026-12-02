@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
@@ -148,8 +149,11 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.SupervisorAccount
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.style.TextAlign
 import com.example.data.model.ChildStudent
 import com.example.data.model.VisitSessionSwap
 import com.example.data.model.FastingJenjangHelper
@@ -255,6 +259,10 @@ fun AdminScreen(
     var showInfoPentingSheet by remember { mutableStateOf(false) }
     // null = Beranda Portal Admin; 0 = Data Siswa, 1 = Akun Wali, 2 = Sesi Puasa, 3 = Kunjungan, 4 = Jadwal
     var activeAdminPage by remember { mutableStateOf<Int?>(null) }
+    val adminListState = rememberLazyListState()
+    LaunchedEffect(activeAdminPage) {
+        adminListState.scrollToItem(0)
+    }
     LaunchedEffect(Unit) {
         viewModel.syncInfoPentingChannelNow()
     }
@@ -327,6 +335,7 @@ fun AdminScreen(
     var showExitConfirmDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilterDormitory by remember { mutableStateOf("Semua") }
+    var selectedAccountCategory by remember { mutableStateOf("WALI_ASUH") } // WALI_ASUH, GURU_NGAJI, PETUGAS_KESEHATAN
 
     // Tangani tombol Back fisik/gesture pada perangkat Android
     BackHandler {
@@ -480,23 +489,35 @@ fun AdminScreen(
         val effUser = account.username.ifBlank {
             account.name.trim().lowercase().replace(" ", "").filter { it.isLetterOrDigit() }
         }
+        val matchCategory = when (selectedAccountCategory) {
+            "GURU_NGAJI" -> account.isGuruNgaji()
+            "PETUGAS_KESEHATAN" -> account.isPetugasKesehatan()
+            else -> !account.isGuruNgaji() && !account.isPetugasKesehatan()
+        }
         val matchSearch = searchQuery.isBlank() ||
                 account.name.contains(searchQuery, ignoreCase = true) ||
                 effUser.contains(searchQuery, ignoreCase = true) ||
                 account.phone.contains(searchQuery, ignoreCase = true) ||
                 account.roleLabel(isEn).contains(searchQuery, ignoreCase = true)
-        val matchDorm = when (selectedFilterDormitory) {
-            "Semua" -> true
-            "Anak Admin" -> account.hasAnyScheduleAdminRole()
-            "Guru Ngaji" -> account.isGuruNgaji()
-            "Petugas Kesehatan" -> account.isPetugasKesehatan()
-            else -> account.dormitory.contains(selectedFilterDormitory, ignoreCase = true)
+        val matchDorm = if (selectedAccountCategory != "WALI_ASUH") {
+            true
+        } else {
+            when (selectedFilterDormitory) {
+                "Semua" -> true
+                "Anak Admin" -> account.hasAnyScheduleAdminRole()
+                else -> account.dormitory.contains(selectedFilterDormitory, ignoreCase = true)
+            }
         }
-        matchSearch && matchDorm
+        matchCategory && matchSearch && matchDorm
     }
 
-    val putraCount = schoolAccounts.count { it.dormitory.contains("Putra", ignoreCase = true) }
-    val putriCount = schoolAccounts.count { it.dormitory.contains("Putri", ignoreCase = true) }
+    val waliAsuhOnlyCount = schoolAccounts.count { !it.isGuruNgaji() && !it.isPetugasKesehatan() }
+    val putraCount = schoolAccounts.count {
+        !it.isGuruNgaji() && !it.isPetugasKesehatan() && it.dormitory.contains("Putra", ignoreCase = true)
+    }
+    val putriCount = schoolAccounts.count {
+        !it.isGuruNgaji() && !it.isPetugasKesehatan() && it.dormitory.contains("Putri", ignoreCase = true)
+    }
     val anakAdminCount = schoolAccounts.count { it.isAnakAdminSekolah() }
     val anakAdminPinCount = schoolAccounts.count { it.isAnakAdminPenyematan() }
     val totalScheduleSubAdminCount = anakAdminCount + anakAdminPinCount
@@ -798,7 +819,14 @@ fun AdminScreen(
                             else -> showImportJadwalMatriks = true
                         }
                     },
-                    containerColor = WaliPrimary,
+                    containerColor = when (currentPage) {
+                        1 -> when (selectedAccountCategory) {
+                            "GURU_NGAJI" -> Color(0xFF047857)
+                            "PETUGAS_KESEHATAN" -> Color(0xFF0E7490)
+                            else -> WaliPrimary
+                        }
+                        else -> WaliPrimary
+                    },
                     contentColor = Color.White,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("fab_admin_action")
@@ -810,6 +838,11 @@ fun AdminScreen(
                         Icon(
                             imageVector = when (currentPage) {
                                 0 -> Icons.Default.PersonAdd
+                                1 -> when (selectedAccountCategory) {
+                                    "GURU_NGAJI" -> Icons.Default.MenuBook
+                                    "PETUGAS_KESEHATAN" -> Icons.Default.MedicalServices
+                                    else -> Icons.Default.Add
+                                }
                                 2 -> Icons.Default.EventNote
                                 3 -> Icons.Default.CalendarMonth
                                 4 -> Icons.Default.TableChart
@@ -817,6 +850,11 @@ fun AdminScreen(
                             },
                             contentDescription = when (currentPage) {
                                 0 -> if (isEn) "Add Student" else "Tambah Siswa"
+                                1 -> when (selectedAccountCategory) {
+                                    "GURU_NGAJI" -> if (isEn) "Add Mengaji Teacher" else "Tambah Guru Ngaji"
+                                    "PETUGAS_KESEHATAN" -> if (isEn) "Add Health Officer" else "Tambah Petugas Kesehatan"
+                                    else -> if (isEn) "Add Wali Asuh" else "Tambah Wali Asuh"
+                                }
                                 2 -> if (isEn) "Create Puasa Session" else "Buat Sesi Puasa"
                                 3 -> if (isEn) "Create Visit Session" else "Buat Sesi Kunjungan"
                                 4 -> if (isEn) "Manage Roster" else "Atur Matriks Jadwal"
@@ -828,6 +866,11 @@ fun AdminScreen(
                         Text(
                             text = when (currentPage) {
                                 0 -> if (isEn) "Add Student" else "Tambah Siswa"
+                                1 -> when (selectedAccountCategory) {
+                                    "GURU_NGAJI" -> if (isEn) "Add Mengaji Teacher" else "Tambah Guru Ngaji"
+                                    "PETUGAS_KESEHATAN" -> if (isEn) "Add Health Officer" else "Tambah Petugas Kes."
+                                    else -> if (isEn) "Add Wali Asuh" else "Tambah Wali Asuh"
+                                }
                                 2 -> if (isEn) "Create Puasa Session" else "Buat Sesi Puasa"
                                 3 -> if (isEn) "Create Visit Session" else "Buat Kunjungan"
                                 4 -> if (isEn) "Manage Roster" else "Atur Jadwal"
@@ -849,6 +892,7 @@ fun AdminScreen(
         ) {
             val currentPage = activeAdminPage
             LazyColumn(
+                state = adminListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 680.dp)
@@ -1254,302 +1298,723 @@ fun AdminScreen(
                     }
                 } else if (currentPage == 1) {
                     // ==========================================
-                    // SUB-HALAMAN 1: KELOLA AKUN WALI ASUH
+                    // SUB-HALAMAN 1: KELOLA AKUN (3 IKON MENU: WALI ASUH, GURU NGAJI, PETUGAS KESEHATAN)
                     // ==========================================
-                    // Summary Card Admin
-                item {
-                    ElevatedCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        ),
-                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (isEn) "Manage Wali Asuh Accounts" else "Kelola Akun Wali Asuh",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(WaliPrimary.copy(alpha = 0.12f))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = if (isEn) "${schoolAccounts.size} Registered Wali" else "${schoolAccounts.size} Wali Terdaftar",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = WaliPrimary
-                                    )
-                                }
-                            }
-
-                            Text(
-                                text = if (isEn) {
-                                    "Each Wali Asuh receives an official Access Card with a random username & password that can be shared directly via WhatsApp."
-                                } else {
-                                    "Setiap wali asuh memiliki Kartu Akun login resmi dengan username & password acak yang dapat dibagikan langsung ke WhatsApp."
-                                },
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    item(key = "admin_account_category_hub") {
+                        val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("card_admin_account_category_hub"),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isLight) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.surfaceContainerLow
+                            ),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isLight) Color(0xFFE2E8F0) else MaterialTheme.colorScheme.outlineVariant
                             )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Card(
-                                    modifier = Modifier.weight(1f),
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE0F2FE)),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Column(modifier = Modifier.padding(8.dp)) {
-                                        Text("Asrama Putra", fontSize = 10.5.sp, color = Color(0xFF0369A1))
-                                        Text(if (isEn) "$putraCount Accounts" else "$putraCount Akun", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0369A1))
-                                    }
-                                }
-                                Card(
-                                    modifier = Modifier.weight(1f),
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFCE7F3)),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Column(modifier = Modifier.padding(8.dp)) {
-                                        Text("Asrama Putri", fontSize = 10.5.sp, color = Color(0xFFBE185D))
-                                        Text(if (isEn) "$putriCount Accounts" else "$putriCount Akun", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFBE185D))
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Card(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { selectedFilterDormitory = "Guru Ngaji" }
-                                        .testTag("card_admin_summary_guru_ngaji"),
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFECFDF5)),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Column(modifier = Modifier.padding(8.dp)) {
-                                        Text(if (isEn) "Mengaji Teacher" else "Guru Ngaji", fontSize = 10.5.sp, color = Color(0xFF047857))
-                                        Text(
-                                            text = if (isEn) "$guruNgajiCount Accounts" else "$guruNgajiCount Akun",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF047857)
-                                        )
-                                    }
-                                }
-                                Card(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { selectedFilterDormitory = "Petugas Kesehatan" }
-                                        .testTag("card_admin_summary_petugas_kesehatan"),
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFECFEFF)),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Column(modifier = Modifier.padding(8.dp)) {
-                                        Text(if (isEn) "Health Officer" else "Petugas Kesehatan", fontSize = 10.5.sp, color = Color(0xFF0E7490))
-                                        Text(
-                                            text = if (isEn) "$petugasKesehatanCount Accounts" else "$petugasKesehatanCount Akun",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF0E7490)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFFEEF2FF),
-                                border = BorderStroke(1.dp, Color(0xFFC7D2FE)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { showManageAnakAdminDialog = true }
-                                    .testTag("card_admin_anak_admin_quota")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AdminPanelSettings,
-                                        contentDescription = null,
-                                        tint = Color(0xFF4338CA),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = if (isEn) {
-                                                "Schedule Sub-Admins (Main $anakAdminCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} • Pin $anakAdminPinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})"
-                                            } else {
-                                                "Anak Admin Jadwal (Utama $anakAdminCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} • Penyematan $anakAdminPinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})"
-                                            },
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF312E81)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Key,
+                                            contentDescription = null,
+                                            tint = Color(0xFF4338CA),
+                                            modifier = Modifier.size(18.dp)
                                         )
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = if (isEn) {
-                                                "Separate quotas: up to ${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} Main (shifts & CSV) & ${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL} Task Pin (extra tasks & RS/Faskes only)."
-                                            } else {
-                                                "Kuota terpisah: maks. ${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} Admin Utama (shift & CSV) & ${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL} Admin Penyematan (khusus Tugas Tambahan & Jaga RS/Faskes)."
-                                            },
-                                            fontSize = 10.5.sp,
-                                            color = Color(0xFF3730A3),
-                                            lineHeight = 14.sp
+                                            text = if (isEn) "Select Account Category" else "Pilih Kategori Akun",
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isLight) Color(0xFF0F172A) else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    OutlinedButton(
-                                        onClick = { showManageAnakAdminDialog = true },
+                                    Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        border = BorderStroke(1.dp, Color(0xFF4338CA)),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                        modifier = Modifier
-                                            .heightIn(min = 38.dp)
-                                            .testTag("btn_admin_open_anak_admin_picker")
+                                        color = if (isLight) Color(0xFFEEF2FF) else Color(0xFF312E81)
                                     ) {
                                         Text(
-                                            text = if (isEn) "Select" else "Pilih",
-                                            fontSize = 11.sp,
+                                            text = if (isEn) "${schoolAccounts.size} Accounts" else "${schoolAccounts.size} Total Akun",
+                                            fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF4338CA)
+                                            color = if (isLight) Color(0xFF4338CA) else Color(0xFFC7D2FE),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
                                 }
-                            }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { showImportWaliDialog = true },
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                    modifier = Modifier.weight(1f).testTag("btn_quick_import_wali")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Default.GroupAdd, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFF2563EB))
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(if (isEn) "Import Wali CSV" else "Import Wali CSV", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1D4ED8))
-                                }
-                                OutlinedButton(
-                                    onClick = { triggerExportWaliCsv() },
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                    modifier = Modifier.weight(1f).testTag("btn_quick_export_wali")
-                                ) {
-                                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFF1D4ED8))
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(if (isEn) "Export Wali CSV" else "Export Wali CSV", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1D4ED8))
+                                    val accountCategories = listOf(
+                                        Triple(
+                                            "WALI_ASUH",
+                                            if (isEn) "Wali Asuh\nAccounts" else "Akun\nWali Asuh",
+                                            Triple(Icons.Default.SupervisorAccount, Color(0xFFE0E7FF), Color(0xFF4338CA))
+                                        ),
+                                        Triple(
+                                            "GURU_NGAJI",
+                                            if (isEn) "Mengaji\nTeachers" else "Akun\nGuru Ngaji",
+                                            Triple(Icons.Default.MenuBook, Color(0xFFD1FAE5), Color(0xFF047857))
+                                        ),
+                                        Triple(
+                                            "PETUGAS_KESEHATAN",
+                                            if (isEn) "Health\nOfficers" else "Petugas\nKesehatan",
+                                            Triple(Icons.Default.MedicalServices, Color(0xFFCFFAFE), Color(0xFF0E7490))
+                                        )
+                                    )
+
+                                    accountCategories.forEach { (catKey, catLabel, visualSpec) ->
+                                        val (catIcon, tileBg, accent) = visualSpec
+                                        val isSelected = selectedAccountCategory == catKey
+                                        val countVal = when (catKey) {
+                                            "GURU_NGAJI" -> guruNgajiCount
+                                            "PETUGAS_KESEHATAN" -> petugasKesehatanCount
+                                            else -> waliAsuhOnlyCount
+                                        }
+                                        val tileTag = when (catKey) {
+                                            "GURU_NGAJI" -> "tile_admin_acct_cat_guru_ngaji"
+                                            "PETUGAS_KESEHATAN" -> "tile_admin_acct_cat_kesehatan"
+                                            else -> "tile_admin_acct_cat_wali"
+                                        }
+
+                                        Surface(
+                                            onClick = {
+                                                selectedAccountCategory = catKey
+                                                if (catKey != "WALI_ASUH") {
+                                                    selectedFilterDormitory = "Semua"
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (isSelected) {
+                                                if (isLight) tileBg.copy(alpha = 0.45f) else accent.copy(alpha = 0.22f)
+                                            } else {
+                                                if (isLight) Color(0xFFF8FAFC) else MaterialTheme.colorScheme.surfaceContainer
+                                            },
+                                            border = BorderStroke(
+                                                width = if (isSelected) 2.dp else 1.dp,
+                                                color = if (isSelected) accent else (if (isLight) Color(0xFFE2E8F0) else MaterialTheme.colorScheme.outlineVariant)
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 96.dp)
+                                                .testTag(tileTag)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.TopEnd) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .padding(top = 4.dp, end = 6.dp)
+                                                            .size(44.dp)
+                                                            .clip(RoundedCornerShape(13.dp))
+                                                            .background(if (isLight) tileBg else accent.copy(alpha = 0.28f)),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = catIcon,
+                                                            contentDescription = catLabel.replace("\n", " "),
+                                                            tint = if (isLight) accent else Color.White,
+                                                            modifier = Modifier.size(23.dp)
+                                                        )
+                                                    }
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = accent
+                                                    ) {
+                                                        Text(
+                                                            text = "$countVal",
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = Color.White,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = catLabel,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = if (isSelected) accent else (if (isLight) Color(0xFF334155) else MaterialTheme.colorScheme.onSurface),
+                                                    textAlign = TextAlign.Center,
+                                                    lineHeight = 13.5.sp,
+                                                    maxLines = 2
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                }
+
+                    // Summary Card Kontekstual sesuai 3 Ikon Menu
+                    item(key = "admin_account_category_summary") {
+                        val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+                        when (selectedAccountCategory) {
+                            "WALI_ASUH" -> {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (isLight) Color(0xFFF5F7FF) else MaterialTheme.colorScheme.surfaceContainerLow
+                                    ),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isLight) Color(0xFFDCE4FE) else MaterialTheme.colorScheme.outlineVariant
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (isEn) "Wali Asuh Accounts" else "Daftar Akun Wali Asuh",
+                                                fontSize = 14.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isLight) Color(0xFF1E293B) else MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(7.dp),
+                                                color = if (isLight) Color(0xFFE0E7FF) else Color(0xFF312E81)
+                                            ) {
+                                                Text(
+                                                    text = if (isEn) "$waliAsuhOnlyCount Registered" else "$waliAsuhOnlyCount Wali Asuh",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isLight) Color(0xFF4338CA) else Color(0xFFC7D2FE),
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Card(
+                                                modifier = Modifier.weight(1f),
+                                                colors = CardDefaults.cardColors(
+                                                    containerColor = if (isLight) Color(0xFFE0F2FE) else Color(0xFF0C4A6E).copy(alpha = 0.55f)
+                                                ),
+                                                border = BorderStroke(1.dp, if (isLight) Color(0xFFBAE6FD) else Color(0xFF38BDF8).copy(alpha = 0.4f)),
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                                    Text("Asrama Putra", fontSize = 10.sp, color = if (isLight) Color(0xFF0369A1) else Color(0xFFBAE6FD))
+                                                    Text(if (isEn) "$putraCount Accounts" else "$putraCount Akun", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (isLight) Color(0xFF0369A1) else Color(0xFFE0F2FE))
+                                                }
+                                            }
+                                            Card(
+                                                modifier = Modifier.weight(1f),
+                                                colors = CardDefaults.cardColors(
+                                                    containerColor = if (isLight) Color(0xFFFCE7F3) else Color(0xFF831843).copy(alpha = 0.55f)
+                                                ),
+                                                border = BorderStroke(1.dp, if (isLight) Color(0xFFFBCFE8) else Color(0xFFF472B6).copy(alpha = 0.4f)),
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                                    Text("Asrama Putri", fontSize = 10.sp, color = if (isLight) Color(0xFFBE185D) else Color(0xFFFBCFE8))
+                                                    Text(if (isEn) "$putriCount Accounts" else "$putriCount Akun", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (isLight) Color(0xFFBE185D) else Color(0xFFFCE7F3))
+                                                }
+                                            }
+                                        }
+
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Color(0xFFEEF2FF),
+                                            border = BorderStroke(1.dp, Color(0xFFC7D2FE)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { showManageAnakAdminDialog = true }
+                                                .testTag("card_admin_anak_admin_quota")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.AdminPanelSettings,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF4338CA),
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = if (isEn) {
+                                                            "Schedule Sub-Admins (Main $anakAdminCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} • Pin $anakAdminPinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})"
+                                                        } else {
+                                                            "Anak Admin Jadwal (Utama $anakAdminCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} • Penyematan $anakAdminPinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})"
+                                                        },
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF312E81)
+                                                    )
+                                                    Text(
+                                                        text = if (isEn) {
+                                                            "Separate quotas: up to ${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} Main (shifts & CSV) & ${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL} Task Pin (extra tasks & RS/Faskes only)."
+                                                        } else {
+                                                            "Kuota terpisah: maks. ${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} Admin Utama (shift & CSV) & ${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL} Admin Penyematan (khusus Tugas Tambahan & Jaga RS/Faskes)."
+                                                        },
+                                                        fontSize = 10.5.sp,
+                                                        color = Color(0xFF3730A3),
+                                                        lineHeight = 14.sp
+                                                    )
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { showManageAnakAdminDialog = true },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    border = BorderStroke(1.dp, Color(0xFF4338CA)),
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                    modifier = Modifier
+                                                        .heightIn(min = 38.dp)
+                                                        .testTag("btn_admin_open_anak_admin_picker")
+                                                ) {
+                                                    Text(
+                                                        text = if (isEn) "Select" else "Pilih",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF4338CA)
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = { showImportWaliDialog = true },
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = Color.White.copy(alpha = 0.85f),
+                                                    contentColor = Color(0xFF1D4ED8)
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("btn_quick_import_wali")
+                                            ) {
+                                                Icon(Icons.Default.GroupAdd, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text(if (isEn) "Import Wali CSV" else "Import Wali CSV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                            OutlinedButton(
+                                                onClick = { triggerExportWaliCsv() },
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = Color.White.copy(alpha = 0.85f),
+                                                    contentColor = Color(0xFF1D4ED8)
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("btn_quick_export_wali")
+                                            ) {
+                                                Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text(if (isEn) "Export Wali CSV" else "Export Wali CSV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            "GURU_NGAJI" -> {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (isLight) Color(0xFFECFDF5) else MaterialTheme.colorScheme.surfaceContainerLow
+                                    ),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isLight) Color(0xFFA7F3D0) else Color(0xFF10B981).copy(alpha = 0.45f)
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (isEn) "Mengaji Teacher Accounts" else "Daftar Akun Guru Ngaji",
+                                                fontSize = 14.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isLight) Color(0xFF065F46) else Color(0xFFA7F3D0)
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(7.dp),
+                                                color = if (isLight) Color(0xFFD1FAE5) else Color(0xFF064E3B)
+                                            ) {
+                                                Text(
+                                                    text = if (isEn) "$guruNgajiCount Registered" else "$guruNgajiCount Guru Ngaji",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isLight) Color(0xFF047857) else Color(0xFF6EE7B7),
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = if (isEn) {
+                                                "Dedicated login cards for Mengaji Teachers (progress input, student QR scan, Jilid Recap, Digital Qur'an & Mengaji Card PDF)."
+                                            } else {
+                                                "Kartu login khusus Guru Ngaji untuk input setoran mengaji, scan QR siswa, Rekap Jilid, Al-Qur'an Digital & cetak Kartu Mengaji."
+                                            },
+                                            fontSize = 11.sp,
+                                            color = if (isLight) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            lineHeight = 15.sp
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = { showImportWaliDialog = true },
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, Color(0xFF6EE7B7)),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = Color.White.copy(alpha = 0.85f),
+                                                    contentColor = Color(0xFF047857)
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("btn_quick_import_wali")
+                                            ) {
+                                                Icon(Icons.Default.GroupAdd, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text("Import CSV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                            OutlinedButton(
+                                                onClick = { triggerExportWaliCsv() },
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, Color(0xFF6EE7B7)),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = Color.White.copy(alpha = 0.85f),
+                                                    contentColor = Color(0xFF047857)
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("btn_quick_export_wali")
+                                            ) {
+                                                Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text("Export CSV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (isLight) Color(0xFFECFEFF) else MaterialTheme.colorScheme.surfaceContainerLow
+                                    ),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isLight) Color(0xFFA5F3FC) else Color(0xFF06B6D4).copy(alpha = 0.45f)
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (isEn) "Health Officer Accounts" else "Daftar Akun Petugas Kesehatan",
+                                                fontSize = 14.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isLight) Color(0xFF155E75) else Color(0xFFA5F3FC)
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(7.dp),
+                                                color = if (isLight) Color(0xFFCFFAFE) else Color(0xFF164E63)
+                                            ) {
+                                                Text(
+                                                    text = if (isEn) "$petugasKesehatanCount Registered" else "$petugasKesehatanCount Petugas",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isLight) Color(0xFF0E7490) else Color(0xFF67E8F9),
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = if (isEn) {
+                                                "Dedicated login cards for UKS / Health Officers (treatment plans, medical actions, Monthly Health Reports & student medical profiles)."
+                                            } else {
+                                                "Kartu login khusus Petugas Kesehatan / UKS untuk rencana berobat, tindakan medis, laporan bulanan kesehatan & profil medis siswa."
+                                            },
+                                            fontSize = 11.sp,
+                                            color = if (isLight) Color(0xFF0E7490) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            lineHeight = 15.sp
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = { showImportWaliDialog = true },
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, Color(0xFF67E8F9)),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = Color.White.copy(alpha = 0.85f),
+                                                    contentColor = Color(0xFF0E7490)
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("btn_quick_import_wali")
+                                            ) {
+                                                Icon(Icons.Default.GroupAdd, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text("Import CSV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                            OutlinedButton(
+                                                onClick = { triggerExportWaliCsv() },
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, Color(0xFF67E8F9)),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = Color.White.copy(alpha = 0.85f),
+                                                    contentColor = Color(0xFF0E7490)
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("btn_quick_export_wali")
+                                            ) {
+                                                Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text("Export CSV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                 // Search & Filter Bar
-                item {
+                item(key = "admin_account_search_and_filter") {
+                    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text(if (isEn) "Search Wali Asuh name..." else "Cari nama wali asuh...", fontSize = 12.sp) },
+                            placeholder = {
+                                val phText = when (selectedAccountCategory) {
+                                    "GURU_NGAJI" -> if (isEn) "Search Mengaji Teacher name..." else "Cari nama guru ngaji..."
+                                    "PETUGAS_KESEHATAN" -> if (isEn) "Search Health Officer name..." else "Cari nama petugas kesehatan..."
+                                    else -> if (isEn) "Search Wali Asuh name..." else "Cari nama wali asuh..."
+                                }
+                                Text(phText, fontSize = 12.sp)
+                            },
                             leadingIcon = {
                                 Icon(Icons.Default.Search, contentDescription = null, tint = WaliPrimary, modifier = Modifier.size(18.dp))
                             },
+                            trailingIcon = if (searchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Clear,
+                                            contentDescription = if (isEn) "Clear search" else "Hapus pencarian",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            } else null,
                             singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceContainer,
+                                unfocusedContainerColor = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceContainer,
+                                focusedBorderColor = Color(0xFF60A5FA),
+                                unfocusedBorderColor = if (isLight) Color(0xFFCBD5E1) else MaterialTheme.colorScheme.outlineVariant
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
+                                .heightIn(min = 50.dp)
                                 .testTag("admin_search_wali")
                         )
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            listOf("Semua", "Putra", "Putri", "Anak Admin", "Guru Ngaji", "Petugas Kesehatan").forEach { dormFilter ->
-                                val chipLabel = when (dormFilter) {
-                                    "Semua" -> if (isEn) "All" else "Semua"
-                                    "Anak Admin" -> if (isEn) "Sub-Admin ($totalScheduleSubAdminCount)" else "Anak Admin ($totalScheduleSubAdminCount)"
-                                    "Guru Ngaji" -> if (isEn) "Mengaji Teacher ($guruNgajiCount)" else "Guru Ngaji ($guruNgajiCount)"
-                                    "Petugas Kesehatan" -> if (isEn) "Health Officer ($petugasKesehatanCount)" else "Petugas Kesehatan ($petugasKesehatanCount)"
-                                    else -> dormFilter
+                        if (selectedAccountCategory == "WALI_ASUH") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                listOf("Semua", "Putra", "Putri", "Anak Admin").forEach { dormFilter ->
+                                    val chipLabel = when (dormFilter) {
+                                        "Semua" -> if (isEn) "All ($waliAsuhOnlyCount)" else "Semua ($waliAsuhOnlyCount)"
+                                        "Putra" -> if (isEn) "Male ($putraCount)" else "Putra ($putraCount)"
+                                        "Putri" -> if (isEn) "Female ($putriCount)" else "Putri ($putriCount)"
+                                        "Anak Admin" -> if (isEn) "Sub-Admin ($totalScheduleSubAdminCount)" else "Anak Admin ($totalScheduleSubAdminCount)"
+                                        else -> dormFilter
+                                    }
+                                    val chipTag = when (dormFilter) {
+                                        "Anak Admin" -> "chip_filter_anak_admin"
+                                        else -> "chip_filter_${dormFilter.lowercase()}"
+                                    }
+                                    val isSelected = selectedFilterDormitory == dormFilter
+                                    val chipContainer = when (dormFilter) {
+                                        "Putra" -> Color(0xFFE0F2FE)
+                                        "Putri" -> Color(0xFFFCE7F3)
+                                        "Anak Admin" -> Color(0xFFEEF2FF)
+                                        else -> Color(0xFFECFDF5)
+                                    }
+                                    val chipFg = when (dormFilter) {
+                                        "Putra" -> Color(0xFF0369A1)
+                                        "Putri" -> Color(0xFFBE185D)
+                                        "Anak Admin" -> Color(0xFF4338CA)
+                                        else -> Color(0xFF047857)
+                                    }
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = { selectedFilterDormitory = dormFilter },
+                                        label = {
+                                            Text(
+                                                text = chipLabel,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = chipContainer,
+                                            selectedLabelColor = chipFg
+                                        ),
+                                        modifier = Modifier.testTag(chipTag)
+                                    )
                                 }
-                                val chipTag = when (dormFilter) {
-                                    "Guru Ngaji" -> "chip_filter_guru_ngaji"
-                                    "Petugas Kesehatan" -> "chip_filter_petugas_kesehatan"
-                                    "Anak Admin" -> "chip_filter_anak_admin"
-                                    else -> "chip_filter_${dormFilter.lowercase()}"
-                                }
-                                FilterChip(
-                                    selected = selectedFilterDormitory == dormFilter,
-                                    onClick = { selectedFilterDormitory = dormFilter },
-                                    label = { Text(chipLabel, fontSize = 11.sp) },
-                                    modifier = Modifier
-                                        .height(32.dp)
-                                        .testTag(chipTag)
-                                )
                             }
                         }
                     }
                 }
 
-                // List of Wali Account Cards
+                // List of Accounts in Selected Category
                 if (filteredAccounts.isEmpty()) {
-                    item {
+                    item(key = "admin_account_empty_card") {
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("card_admin_account_empty"),
+                            shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
-                            Box(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(32.dp),
-                                contentAlignment = Alignment.Center
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
                                     text = if (searchQuery.isNotBlank()) {
                                         if (isEn) {
-                                            "No Wali Asuh found matching '$searchQuery'."
+                                            "No account found matching '$searchQuery'."
                                         } else {
-                                            "Wali asuh dengan kata kunci '$searchQuery' tidak ditemukan."
+                                            "Akun dengan kata kunci '$searchQuery' tidak ditemukan."
                                         }
                                     } else {
-                                        if (isEn) {
-                                            "No Wali Asuh accounts registered yet. Press '+ Add Wali Asuh' to register."
-                                        } else {
-                                            "Belum ada akun wali asuh yang terdaftar. Tekan tombol '+ Tambah Wali Asuh' untuk mendaftarkan."
+                                        when (selectedAccountCategory) {
+                                            "GURU_NGAJI" -> if (isEn) {
+                                                "No Mengaji Teacher accounts registered yet."
+                                            } else {
+                                                "Belum ada akun Guru Ngaji yang terdaftar."
+                                            }
+                                            "PETUGAS_KESEHATAN" -> if (isEn) {
+                                                "No Health Officer accounts registered yet."
+                                            } else {
+                                                "Belum ada akun Petugas Kesehatan yang terdaftar."
+                                            }
+                                            else -> if (isEn) {
+                                                "No Wali Asuh accounts registered yet."
+                                            } else {
+                                                "Belum ada akun Wali Asuh yang terdaftar."
+                                            }
                                         }
                                     },
                                     fontSize = 12.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    textAlign = TextAlign.Center
                                 )
+                                if (searchQuery.isBlank()) {
+                                    Button(
+                                        onClick = { showAddDialog = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = when (selectedAccountCategory) {
+                                                "GURU_NGAJI" -> Color(0xFF047857)
+                                                "PETUGAS_KESEHATAN" -> Color(0xFF0E7490)
+                                                else -> WaliPrimary
+                                            }
+                                        ),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = when (selectedAccountCategory) {
+                                                "GURU_NGAJI" -> if (isEn) "Add Mengaji Teacher" else "Tambah Guru Ngaji"
+                                                "PETUGAS_KESEHATAN" -> if (isEn) "Add Health Officer" else "Tambah Petugas Kesehatan"
+                                                else -> if (isEn) "Add Wali Asuh" else "Tambah Wali Asuh"
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -3471,10 +3936,16 @@ fun AdminScreen(
     }
 
     if (showAddDialog) {
+        val initialDialogRole = when (selectedAccountCategory) {
+            "GURU_NGAJI" -> WaliAccount.ROLE_GURU_NGAJI
+            "PETUGAS_KESEHATAN" -> WaliAccount.ROLE_PETUGAS_KESEHATAN
+            else -> WaliAccount.ROLE_WALI
+        }
         AddWaliAccountDialog(
             schoolName = schoolProfile.schoolName.ifBlank { schoolProfile.shortName },
             anakAdminCount = anakAdminCount,
             anakAdminPinCount = anakAdminPinCount,
+            initialRole = initialDialogRole,
             onDismiss = { showAddDialog = false },
             onConfirm = { name, username, dormitory, phone, password, role ->
                 viewModel.addWaliAccount(
