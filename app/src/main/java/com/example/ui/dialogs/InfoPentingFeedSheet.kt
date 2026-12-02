@@ -2,6 +2,7 @@ package com.example.ui.dialogs
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -649,25 +652,75 @@ private fun InfoPentingPostCard(
                         post.mediaUrl.ifBlank { post.fallbackMediaUrl }
                     }
                     if (imgUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(imgUrl)
-                                .crossfade(true)
-                                .build(),
-                            imageLoader = gifLoader,
-                            contentDescription = post.title.ifBlank { post.mediaName },
-                            contentScale = ContentScale.Crop,
-                            onError = {
-                                if (!useFallbackImage && post.fallbackMediaUrl.isNotBlank() && imgUrl != post.fallbackMediaUrl) {
-                                    useFallbackImage = true
-                                }
-                            },
+                        var imageAspectRatio by remember(post.id, imgUrl) { mutableStateOf<Float?>(null) }
+                        var isImageError by remember(post.id, imgUrl) { mutableStateOf(false) }
+                        val shape = RoundedCornerShape(14.dp)
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 160.dp, max = 260.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(shape)
+                                .border(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                    shape = shape
+                                )
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f))
                                 .clickable { onOpenFullscreenImage() }
-                        )
+                                .testTag("media_info_image_${post.id}")
+                        ) {
+                            if (imageAspectRatio == null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(160.dp)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (isImageError) {
+                                            if (isEn) "Tap to preview photo" else "Ketuk untuk melihat foto"
+                                        } else {
+                                            if (isEn) "Loading image..." else "Memuat foto..."
+                                        },
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(imgUrl)
+                                    .crossfade(true)
+                                    .build(),
+                                imageLoader = gifLoader,
+                                contentDescription = post.title.ifBlank { post.mediaName },
+                                contentScale = ContentScale.FillWidth,
+                                onSuccess = { state ->
+                                    val d = state.result.drawable
+                                    if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                                        imageAspectRatio = (d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat())
+                                            .coerceIn(0.12f, 5f)
+                                    } else {
+                                        imageAspectRatio = 16f / 9f
+                                    }
+                                    isImageError = false
+                                },
+                                onError = {
+                                    if (!useFallbackImage && post.fallbackMediaUrl.isNotBlank() && imgUrl != post.fallbackMediaUrl) {
+                                        useFallbackImage = true
+                                    } else {
+                                        isImageError = true
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        imageAspectRatio?.let { ratio ->
+                                            Modifier.aspectRatio(ratio)
+                                        } ?: Modifier.wrapContentHeight()
+                                    )
+                            )
+                        }
                     }
                 }
 

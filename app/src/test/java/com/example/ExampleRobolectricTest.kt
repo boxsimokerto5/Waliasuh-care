@@ -8499,6 +8499,74 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `verify InfoPentingFeedSheet adapts image container height to tall screenshot aspect ratio without cropping`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val imgFile = java.io.File(app.cacheDir, "tall_screenshot_test_701.png")
+    val bmp = android.graphics.Bitmap.createBitmap(240, 720, android.graphics.Bitmap.Config.ARGB_8888)
+    bmp.eraseColor(android.graphics.Color.parseColor("#0F766E"))
+    java.io.FileOutputStream(imgFile).use { out ->
+      bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+    }
+
+    val indonesianStrings = com.example.util.i18n.AppLanguageManager.stringsFor(
+      com.example.util.i18n.AppLanguage.INDONESIAN
+    )
+    val imagePost = com.example.data.model.InfoPentingPost(
+      id = 701L,
+      schoolId = com.example.data.model.InfoPentingHelper.GLOBAL_SCHOOL_ID,
+      title = "Panduan Infografis Panjang",
+      content = "Screenshot panduan lengkap tampil utuh tanpa terpotong.",
+      category = com.example.data.model.InfoPentingHelper.CATEGORY_PENGUMUMAN,
+      mediaType = com.example.data.model.InfoPentingHelper.MEDIA_IMAGE,
+      mediaUrl = imgFile.toURI().toString(),
+      mediaName = "tall_screenshot.png",
+      authorDisplayName = "Superadmin",
+      createdAt = System.currentTimeMillis()
+    )
+
+    composeTestRule.setContent {
+      androidx.compose.runtime.CompositionLocalProvider(
+        com.example.util.i18n.LocalAppStrings provides indonesianStrings
+      ) {
+        com.example.ui.dialogs.InfoPentingFeedSheet(
+          posts = listOf(imagePost),
+          reactions = emptyList(),
+          comments = emptyList(),
+          currentUserKey = "SRT1-KDR:wali_ahmad",
+          isAnakSuperAdmin = false,
+          onOpenCreatePost = {},
+          onRefreshSync = {},
+          onTogglePinPost = {},
+          onDeletePost = {},
+          onToggleReaction = { _, _ -> },
+          onSendComment = { _, _, _ -> },
+          onDeleteOwnComment = {},
+          onDismiss = {}
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("media_info_image_701").assertExists()
+
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      org.robolectric.shadows.ShadowLooper.idleMainLooper()
+      val nodeSize = composeTestRule.onNodeWithTag("media_info_image_701").fetchSemanticsNode().size
+      nodeSize.height > nodeSize.width * 2
+    }
+
+    val finalSize = composeTestRule.onNodeWithTag("media_info_image_701").fetchSemanticsNode().size
+    org.junit.Assert.assertTrue(
+      "Expected tall screenshot measured height (${finalSize.height}) > 2.5x width (${finalSize.width})",
+      finalSize.height > finalSize.width * 2.5f
+    )
+
+    composeTestRule.onNodeWithTag("media_info_image_701").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("fullscreen_zoomable_image").assertExists()
+    imgFile.delete()
+  }
+
+  @Test
   fun `verify ParentExpectation PocketBase DTO roundtrip, Room CRUD, and ViewModel multi-tenant flow`(): Unit = kotlinx.coroutines.runBlocking {
     val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     app.getSharedPreferences("waliasuh_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()

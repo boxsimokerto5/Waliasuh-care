@@ -461,10 +461,10 @@ fun CreateInfoPentingDialog(
                                             .build(),
                                         imageLoader = gifLoader,
                                         contentDescription = selectedMediaName,
-                                        contentScale = ContentScale.Crop,
+                                        contentScale = ContentScale.Fit,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(140.dp)
+                                            .heightIn(min = 120.dp, max = 260.dp)
                                             .clip(RoundedCornerShape(10.dp))
                                     )
                                 }
