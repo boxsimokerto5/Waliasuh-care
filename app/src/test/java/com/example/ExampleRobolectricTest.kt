@@ -8567,6 +8567,49 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `verify DashboardLayoutEditorSheet keeps Save and Reset buttons visible on screen with all 16 icons and saves updated order`() {
+    val indonesianStrings = com.example.util.i18n.AppLanguageManager.stringsFor(
+      com.example.util.i18n.AppLanguage.INDONESIAN
+    )
+    val initialOrder = com.example.data.model.DashboardIconKey.DEFAULT_ORDER
+    org.junit.Assert.assertEquals(16, initialOrder.size)
+    var savedOrder: List<com.example.data.model.DashboardIconKey>? = null
+
+    composeTestRule.setContent {
+      androidx.compose.runtime.CompositionLocalProvider(
+        com.example.util.i18n.LocalAppStrings provides indonesianStrings
+      ) {
+        com.example.ui.dialogs.DashboardLayoutEditorSheet(
+          currentOrder = initialOrder,
+          isSaving = false,
+          onDismiss = {},
+          onSave = { savedOrder = it },
+          onResetDefault = {}
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Tombol Reset Default & Simpan & Sinkronkan HARUS langsung terlihat di layar tanpa tertutup grid 4x4
+    composeTestRule.onNodeWithTag("btn_reset_dashboard_layout").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("btn_save_dashboard_layout").assertIsDisplayed()
+
+    // Tukar dua ikon lewat pratinjau grid lalu tekan Simpan & Sinkronkan
+    val firstKey = initialOrder[0]
+    val secondKey = initialOrder[1]
+    composeTestRule.onNodeWithTag("preview_swap_tile_${firstKey.key.lowercase()}").performClick()
+    composeTestRule.onNodeWithTag("preview_swap_tile_${secondKey.key.lowercase()}").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("btn_save_dashboard_layout").performClick()
+    composeTestRule.waitForIdle()
+
+    org.junit.Assert.assertNotNull(savedOrder)
+    org.junit.Assert.assertEquals(secondKey, savedOrder!![0])
+    org.junit.Assert.assertEquals(firstKey, savedOrder!![1])
+  }
+
+  @Test
   fun `verify ParentExpectation PocketBase DTO roundtrip, Room CRUD, and ViewModel multi-tenant flow`(): Unit = kotlinx.coroutines.runBlocking {
     val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     app.getSharedPreferences("waliasuh_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -92,15 +94,16 @@ fun DashboardLayoutEditorSheet(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.9f)
                 .navigationBarsPadding(),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.TopCenter
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .widthIn(max = 600.dp)
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 18.dp),
+                    .padding(bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Header
@@ -142,52 +145,63 @@ fun DashboardLayoutEditorSheet(
                     }
                 }
 
-                // Live 2x4 Tap-to-Swap Preview
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                    ),
-                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
+                // Scrollable Body: Live Grid Preview + Detailed Ordered List
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .testTag("scroll_dashboard_layout_body"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    val gridRows = (draftOrder.size + 3) / 4
+
+                    // Live Tap-to-Swap Preview
+                    ElevatedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        ),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.SwapHoriz,
-                                contentDescription = null,
-                                tint = WaliPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (selectedSwapIndex == null) {
-                                    if (isEn) {
-                                        "Live 2×4 Preview (tap 2 icons to swap, or use arrows below)"
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = WaliPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (selectedSwapIndex == null) {
+                                        if (isEn) {
+                                            "Live ${gridRows}×4 Preview (tap 2 icons to swap, or use arrows below)"
+                                        } else {
+                                            "Pratinjau ${gridRows}×4 (ketuk 2 ikon untuk tukar posisi, atau pakai panah)"
+                                        }
                                     } else {
-                                        "Pratinjau 2×4 (ketuk 2 ikon untuk tukar posisi, atau pakai panah)"
-                                    }
-                                } else {
-                                    val pickedMeta = dashboardIconUiMeta(draftOrder[selectedSwapIndex!!], isEn)
-                                    if (isEn) {
-                                        "Selected '${pickedMeta.title}' — tap another icon to swap"
-                                    } else {
-                                        "Dipilih '${pickedMeta.title}' — ketuk ikon tujuan untuk menukar"
-                                    }
-                                },
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (selectedSwapIndex != null) WaliPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                                        val pickedMeta = dashboardIconUiMeta(draftOrder[selectedSwapIndex!!], isEn)
+                                        if (isEn) {
+                                            "Selected '${pickedMeta.title}' — tap another icon to swap"
+                                        } else {
+                                            "Dipilih '${pickedMeta.title}' — ketuk ikon tujuan untuk menukar"
+                                        }
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (selectedSwapIndex != null) WaliPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
 
                         draftOrder.chunked(4).forEachIndexed { rowIdx, rowKeys ->
                             Row(
@@ -264,14 +278,11 @@ fun DashboardLayoutEditorSheet(
                     }
                 }
 
-                // Detailed Ordered List with Up / Down controls
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 270.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                    // Detailed Ordered List with Up / Down controls
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                     draftOrder.forEachIndexed { index, key ->
                         val meta = dashboardIconUiMeta(key, isEn)
                         val rowNum = (index / 4) + 1
@@ -378,6 +389,7 @@ fun DashboardLayoutEditorSheet(
                             }
                         }
                     }
+                }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
