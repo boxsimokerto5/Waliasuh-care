@@ -10586,7 +10586,7 @@ class ExampleRobolectricTest {
     // Filtering by Plosoklaten hides the Wates card, then switching to Wates restores it
     composeTestRule.onNodeWithTag("filter_plosoklaten_chip").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("card_plan_801").assertDoesNotExist()
+    composeTestRule.onAllNodesWithText("1. Rafi Pratama").assertCountEquals(0)
     composeTestRule.onNodeWithText("Belum ada rencana berobat aktif.").assertIsDisplayed()
 
     composeTestRule.onNodeWithTag("filter_wates_chip").performClick()
