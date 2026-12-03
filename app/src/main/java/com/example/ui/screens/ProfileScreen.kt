@@ -1060,9 +1060,9 @@ fun ProfileScreen(
                                 )
                                 Text(
                                     text = if (isEn) {
-                                        "Syncs periodically in background and displays alerts on your phone status bar."
+                                        "Automatically notify & sync in the background (15m) for high & medium alerts."
                                     } else {
-                                        "Cek otomatis berkala di latar belakang & muncul di bilah atas HP walau aplikasi ditutup."
+                                        "Munculkan di bilah atas HP & sinkron berkala (15 mnt) meski aplikasi ditutup."
                                     },
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant

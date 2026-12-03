@@ -257,6 +257,12 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     )
     val waliSystemAlertsEnabled: StateFlow<Boolean> = _waliSystemAlertsEnabled.asStateFlow()
 
+    private val _deletionSeenVersion = MutableStateFlow(0L)
+
+    private val _lastInfoPentingReadAt = MutableStateFlow(
+        notifPrefs.getLong("info_penting_last_read_at", 0L)
+    )
+
     // Active Wali Name (Loaded from preferences or active login)
     private val _waliName = MutableStateFlow(
         authPrefs.getString("saved_wali_name", null)?.takeIf { it.isNotBlank() } ?: "Wali Asuh"
@@ -841,25 +847,25 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     private fun startWaliNotificationObserver() {
         viewModelScope.launch {
             merge(
-                students.map { Unit },
-                activePlans.map { Unit },
-                pendingControlRecords.map { Unit },
-                shiftMessages.map { Unit },
-                activeHaidRecords.map { Unit },
-                infoPentingPosts.map { Unit },
+                repository.allStudents.map { Unit },
+                repository.activePlans.map { Unit },
+                repository.pendingControlRecords.map { Unit },
+                repository.allShiftMessages.map { Unit },
+                repository.activeHaidRecords.map { Unit },
+                repository.allInfoPentingPosts.map { Unit },
                 _lastInfoPentingReadAt.map { Unit },
-                parentMessages.map { Unit },
-                parentExpectations.map { Unit },
-                visitSessions.map { Unit },
-                visitConfirmations.map { Unit },
-                visitSessionSwaps.map { Unit },
-                schoolScheduleEntries.map { Unit },
-                shiftHandovers.map { Unit },
-                konselingRecords.map { Unit },
-                deletionLogs.map { Unit },
+                repository.allParentMessages.map { Unit },
+                repository.allParentExpectations.map { Unit },
+                repository.allVisitSessions.map { Unit },
+                repository.allVisitConfirmations.map { Unit },
+                repository.allVisitSessionSwaps.map { Unit },
+                repository.allWaliScheduleEntries.map { Unit },
+                repository.allShiftHandovers.map { Unit },
+                repository.allKonselingRecords.map { Unit },
+                repository.allDeletionLogs.map { Unit },
                 _deletionSeenVersion.map { Unit },
-                fastingSessions.map { Unit },
-                sholatRecords.map { Unit },
+                repository.allFastingSessions.map { Unit },
+                repository.allSholatRecords.map { Unit },
                 _currentUserRole.map { Unit },
                 _currentUsername.map { Unit },
                 _waliName.map { Unit },
@@ -6014,8 +6020,6 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         val seenVersion: Long
     )
 
-    private val _deletionSeenVersion = MutableStateFlow(0L)
-
     val deletionLogs: StateFlow<List<DeletionLog>> = combine(
         repository.allDeletionLogs,
         _schoolProfile,
@@ -8661,10 +8665,6 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
 
     val infoPentingComments: StateFlow<List<InfoPentingComment>> = repository.allInfoPentingComments
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    private val _lastInfoPentingReadAt = MutableStateFlow(
-        notifPrefs.getLong("info_penting_last_read_at", 0L)
-    )
 
     val unreadInfoPentingCount: StateFlow<Int> = combine(
         infoPentingPosts,

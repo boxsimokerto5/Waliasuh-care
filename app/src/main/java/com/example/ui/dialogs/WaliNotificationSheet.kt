@@ -301,9 +301,9 @@ fun WaliNotificationSheet(
                                 )
                                 Text(
                                     text = if (isEn) {
-                                        "Periodically checks in background (even when closed) and alerts in your phone bar."
+                                        "Ring & check periodically in the background (15m) when new urgent items arrive."
                                     } else {
-                                        "Cek otomatis di latar belakang (walau aplikasi ditutup) dan bunyikan di bilah atas HP."
+                                        "Bunyikan notifikasi bilah atas otomatis & cek berkala (15 mnt) meski aplikasi ditutup."
                                     },
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
