@@ -53,7 +53,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.People
@@ -118,6 +117,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var inAppUpdateCoordinator: InAppUpdateCoordinator
     private var deepLinkParentTabState by mutableStateOf<String?>(null)
     private var deepLinkOpenParentNotifsState by mutableStateOf(false)
+    private var deepLinkOpenWaliNotifsState by mutableStateOf(false)
+    private var deepLinkWaliCategoryState by mutableStateOf<String?>(null)
     private var deepLinkNonceState by mutableLongStateOf(0L)
 
     private val flexibleUpdateLauncher = registerForActivityResult(
@@ -131,9 +132,13 @@ class MainActivity : ComponentActivity() {
     private fun applyIntentExtras(incomingIntent: Intent?) {
         val tabKey = incomingIntent?.getStringExtra(NotificationHelper.EXTRA_PARENT_TAB)
         val openSheet = incomingIntent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_PARENT_NOTIFS, false) == true
-        if (!tabKey.isNullOrBlank() || openSheet) {
+        val openWaliNotifs = incomingIntent?.getBooleanExtra(NotificationHelper.EXTRA_WALI_OPEN_NOTIFS, false) == true
+        val waliCategory = incomingIntent?.getStringExtra(NotificationHelper.EXTRA_WALI_NOTIF_CATEGORY)
+        if (!tabKey.isNullOrBlank() || openSheet || openWaliNotifs) {
             deepLinkParentTabState = tabKey
             deepLinkOpenParentNotifsState = openSheet
+            deepLinkOpenWaliNotifsState = openWaliNotifs
+            deepLinkWaliCategoryState = waliCategory
             deepLinkNonceState = System.currentTimeMillis()
         }
     }
@@ -150,6 +155,7 @@ class MainActivity : ComponentActivity() {
         AppLanguageManager.init(applicationContext)
         NotificationHelper.createNotificationChannel(applicationContext)
         NotificationHelper.createParentNotificationChannel(applicationContext)
+        NotificationHelper.createWaliNotificationChannel(applicationContext)
         TopOnAdManager.init(this)
         inAppUpdateCoordinator = InAppUpdateCoordinator(applicationContext).also { coordinator ->
             coordinator.registerListener()
@@ -259,6 +265,14 @@ class MainActivity : ComponentActivity() {
                                         onToggleTheme = { isDarkTheme = !isDarkTheme },
                                         initialScreen = if (targetScreen == "TINDAKAN") WaliNavScreen.TINDAKAN else WaliNavScreen.DASHBOARD,
                                         viewModel = viewModel,
+                                        deepLinkOpenNotificationsSheet = deepLinkOpenWaliNotifsState,
+                                        deepLinkCategoryKey = deepLinkWaliCategoryState,
+                                        deepLinkNonce = deepLinkNonceState,
+                                        onConsumeDeepLink = {
+                                            deepLinkOpenWaliNotifsState = false
+                                            deepLinkWaliCategoryState = null
+                                            deepLinkNonceState = 0L
+                                        },
                                         onLogout = {
                                             viewModel.logout()
                                         }
@@ -305,6 +319,10 @@ fun WaliAsuhCareApp(
     onToggleTheme: () -> Unit,
     initialScreen: WaliNavScreen = WaliNavScreen.DASHBOARD,
     viewModel: HealthViewModel = viewModel(),
+    deepLinkOpenNotificationsSheet: Boolean = false,
+    deepLinkCategoryKey: String? = null,
+    deepLinkNonce: Long = 0L,
+    onConsumeDeepLink: () -> Unit = {},
     onLogout: () -> Unit = {}
 ) {
     WaliAsuhCareAppContent(
@@ -312,6 +330,10 @@ fun WaliAsuhCareApp(
         onToggleTheme = onToggleTheme,
         initialScreen = initialScreen,
         viewModel = viewModel,
+        deepLinkOpenNotificationsSheet = deepLinkOpenNotificationsSheet,
+        deepLinkCategoryKey = deepLinkCategoryKey,
+        deepLinkNonce = deepLinkNonce,
+        onConsumeDeepLink = onConsumeDeepLink,
         onLogout = onLogout
     )
 }
@@ -323,26 +345,62 @@ private fun WaliAsuhCareAppContent(
     onToggleTheme: () -> Unit,
     initialScreen: WaliNavScreen = WaliNavScreen.DASHBOARD,
     viewModel: HealthViewModel = viewModel(),
+    deepLinkOpenNotificationsSheet: Boolean = false,
+    deepLinkCategoryKey: String? = null,
+    deepLinkNonce: Long = 0L,
+    onConsumeDeepLink: () -> Unit = {},
     onLogout: () -> Unit = {}
 ) {
     var currentScreen by rememberSaveable { mutableStateOf(initialScreen) }
     var showNotifModal by remember { mutableStateOf(false) }
+    var initialNotifCategoryFilter by remember {
+        mutableStateOf<com.example.util.WaliNotifCategory?>(null)
+    }
     val context = LocalContext.current
     val s = LocalAppStrings.current
 
+    LaunchedEffect(deepLinkNonce, deepLinkOpenNotificationsSheet, deepLinkCategoryKey) {
+        if (deepLinkNonce > 0L && deepLinkOpenNotificationsSheet) {
+            initialNotifCategoryFilter = com.example.util.WaliNotifCategory.fromKey(deepLinkCategoryKey)
+            viewModel.evaluateWaliNotifications(triggerSystemNotification = false)
+            showNotifModal = true
+            onConsumeDeepLink()
+        }
+    }
+
+    var hasSystemNotificationPermission by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+        )
+    }
+
+    val notificationPermissionLauncher = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            hasSystemNotificationPermission = granted
+        }
+    } else {
+        null
+    }
+
     // Request POST_NOTIFICATIONS permission on Android 13+ (API 33+)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val permissionLauncher = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.RequestPermission()
-        ) { _ -> }
-
         LaunchedEffect(Unit) {
             val permissionStatus = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             )
-            if (permissionStatus != PackageManager.PERMISSION_GRANTED) {
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            hasSystemNotificationPermission = permissionStatus == PackageManager.PERMISSION_GRANTED
+            if (!hasSystemNotificationPermission) {
+                notificationPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
     }
@@ -387,6 +445,9 @@ private fun WaliAsuhCareAppContent(
     val waliGalleryPosts by viewModel.waliGalleryPosts.collectAsStateWithLifecycle()
     val deletionLogs by viewModel.deletionLogs.collectAsStateWithLifecycle()
     val unreadDeletionLogsCount by viewModel.unreadDeletionLogsCount.collectAsStateWithLifecycle()
+    val waliNotifications by viewModel.waliNotifications.collectAsStateWithLifecycle()
+    val waliUnreadNotificationCount by viewModel.waliUnreadNotificationCount.collectAsStateWithLifecycle()
+    val waliSystemAlertsEnabled by viewModel.waliSystemAlertsEnabled.collectAsStateWithLifecycle()
     val currentUserRole by viewModel.currentUserRole.collectAsStateWithLifecycle()
     val currentUsername by viewModel.currentUsername.collectAsStateWithLifecycle()
     val waliAccounts by viewModel.waliAccounts.collectAsStateWithLifecycle()
@@ -540,9 +601,13 @@ private fun WaliAsuhCareAppContent(
             contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             WaliTopBar(
-                notificationCount = pendingControls.size + activePlans.size + unreadDeletionLogsCount,
+                notificationCount = waliUnreadNotificationCount.coerceAtLeast(
+                    pendingControls.size + activePlans.size + unreadDeletionLogsCount
+                ),
                 onNotificationClick = {
                     TopOnAdManager.onUserActionClick(context)
+                    initialNotifCategoryFilter = null
+                    viewModel.evaluateWaliNotifications(triggerSystemNotification = false)
                     viewModel.markDeletionLogsRead()
                     showNotifModal = true
                 },
@@ -1302,247 +1367,101 @@ private fun WaliAsuhCareAppContent(
         )
     }
 
-    // Modal Notifikasi Ringkas saat klik Lonceng Atas (Google Maps Style Bottom Sheet)
+    // Modal Pusat Notifikasi Terprioritas Wali Asuh saat klik Lonceng Atas
     if (showNotifModal) {
-        androidx.compose.material3.ModalBottomSheet(
-            onDismissRequest = { showNotifModal = false },
-            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() },
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 600.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsActive,
-                            contentDescription = null,
-                            tint = WaliPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (s.isEnglish) "Today's Treatment Reminders" else "Pengingat Berobat Hari Ini",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+        com.example.ui.dialogs.WaliNotificationSheet(
+            notifications = waliNotifications,
+            unreadCount = waliUnreadNotificationCount,
+            systemAlertsEnabled = waliSystemAlertsEnabled,
+            hasSystemNotificationPermission = hasSystemNotificationPermission,
+            initialCategoryFilter = initialNotifCategoryFilter,
+            onRequestSystemNotificationPermission = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            onToggleSystemAlerts = { enabled ->
+                viewModel.setWaliSystemAlertsEnabled(enabled)
+            },
+            onNotificationClick = { item ->
+                TopOnAdManager.onUserActionClick(context)
+                viewModel.markWaliNotificationRead(item.key)
+                showNotifModal = false
+                dashboardModalState.activeCategoryHub = null
+                when (item.category) {
+                    com.example.util.WaliNotifCategory.PARENT_CHAT -> {
+                        currentScreen = WaliNavScreen.DASHBOARD
+                        dashboardModalState.selectedParentChatStudent =
+                            students.firstOrNull { it.id == item.studentId }
+                        dashboardModalState.showPesanOrtuSheet = true
                     }
-
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                        ),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = if (s.isEnglish) {
-                                    "📋 ${activePlans.size} students scheduled for checkup today."
-                                } else {
-                                    "📋 ${activePlans.size} Anak dijadwalkan periksa hari ini."
-                                },
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            if (pendingControls.isNotEmpty()) {
-                                Text(
-                                    text = if (s.isEnglish) {
-                                        "🗓️ ${pendingControls.size} students have follow-up checkups."
-                                    } else {
-                                        "🗓️ ${pendingControls.size} Anak memiliki jadwal kontrol kembali."
-                                    },
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.error,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                    com.example.util.WaliNotifCategory.PARENT_EXPECTATION -> {
+                        currentScreen = WaliNavScreen.DASHBOARD
+                        dashboardModalState.showHarapanOrtuSheet = true
                     }
-
-                    val referralTargetText = schoolProfile.getAllFaskes().drop(1)
-                        .joinToString(" / ")
-                        .ifBlank {
-                            schoolProfile.primaryFaskesName.ifBlank {
-                                if (s.isEnglish) "referral health facility" else "fasilitas kesehatan rujukan"
-                            }
-                        }
-                    Text(
-                        text = if (s.isEnglish) {
-                            "Ensure students have eaten breakfast and bring their ID/BPJS before departing to $referralTargetText."
+                    com.example.util.WaliNotifCategory.SHIFT_MESSAGE -> {
+                        currentScreen = WaliNavScreen.DASHBOARD
+                        dashboardModalState.showShiftMessagesSheet = true
+                    }
+                    com.example.util.WaliNotifCategory.HAID_ISTIHADHAH -> {
+                        currentScreen = WaliNavScreen.DASHBOARD
+                        dashboardModalState.showDaftarHaidSheet = true
+                    }
+                    com.example.util.WaliNotifCategory.INFO_PENTING -> {
+                        currentScreen = WaliNavScreen.DASHBOARD
+                        viewModel.markInfoPentingRead()
+                        dashboardModalState.showInfoPentingSheet = true
+                    }
+                    com.example.util.WaliNotifCategory.MEDICAL_URGENT -> {
+                        currentScreen = WaliNavScreen.RENCANA
+                    }
+                    com.example.util.WaliNotifCategory.VISIT_SCHEDULE -> {
+                        currentScreen = WaliNavScreen.DASHBOARD
+                        if (item.key.startsWith("VISIT_CONF:") || item.key.startsWith("VISIT_SWAP:")) {
+                            dashboardModalState.daftarHadirKunjunganInitialTab = 0
+                            dashboardModalState.showDaftarHadirKunjunganSheet = true
                         } else {
-                            "Pastikan anak asuh telah sarapan dan membawa identitas/BPJS sebelum diberangkatkan ke $referralTargetText."
-                        },
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                    // Notifikasi & Riwayat Penghapusan Data Siswa (Mengaji / Puasa / Berobat)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("notif_deletion_logs_section"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteSweep,
-                                contentDescription = null,
-                                tint = androidx.compose.ui.graphics.Color(0xFFB45309),
-                                modifier = Modifier.size(19.dp)
-                            )
-                            Text(
-                                text = if (s.isEnglish) {
-                                    "History Deletion Log (Wali Asuh)"
-                                } else {
-                                    "Notifikasi Hapus Riwayat (Wali Asuh)"
-                                },
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        if (deletionLogs.isEmpty()) {
-                            Text(
-                                text = if (s.isEnglish) {
-                                    "No student Mengaji, Fasting, or Medical history has been deleted."
-                                } else {
-                                    "Belum ada penghapusan riwayat Mengaji, Puasa, maupun Berobat."
-                                },
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            deletionLogs.take(20).forEach { log ->
-                                val (catLabel, catBg, catFg) = when (log.category.uppercase()) {
-                                    com.example.data.model.DeletionLog.CATEGORY_MENGAJI -> Triple(
-                                        "Mengaji",
-                                        androidx.compose.ui.graphics.Color(0xFFDCFCE7),
-                                        androidx.compose.ui.graphics.Color(0xFF166534)
-                                    )
-                                    com.example.data.model.DeletionLog.CATEGORY_PUASA -> Triple(
-                                        if (s.isEnglish) "Fasting" else "Puasa",
-                                        androidx.compose.ui.graphics.Color(0xFFFEF3C7),
-                                        androidx.compose.ui.graphics.Color(0xFF92400E)
-                                    )
-                                    com.example.data.model.DeletionLog.CATEGORY_SHOLAT -> Triple(
-                                        if (s.isEnglish) "Prayer" else "Sholat",
-                                        androidx.compose.ui.graphics.Color(0xFFD1FAE5),
-                                        androidx.compose.ui.graphics.Color(0xFF065F46)
-                                    )
-                                    else -> Triple(
-                                        if (s.isEnglish) "Medical" else "Berobat",
-                                        androidx.compose.ui.graphics.Color(0xFFFEE2E2),
-                                        androidx.compose.ui.graphics.Color(0xFFB91C1C)
-                                    )
-                                }
-                                Card(
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                                    ),
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                            RoundedCornerShape(10.dp)
-                                        )
-                                        .testTag("notif_deletion_log_item_${log.id}")
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .background(catBg, RoundedCornerShape(6.dp))
-                                                    .padding(horizontal = 7.dp, vertical = 2.dp)
-                                            ) {
-                                                Text(
-                                                    text = catLabel,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = catFg
-                                                )
-                                            }
-                                            Text(
-                                                text = DateUtils.formatDateTime(log.createdAt),
-                                                fontSize = 10.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        val clsSuffix = if (log.studentClass.isNotBlank()) " (${log.studentClass})" else ""
-                                        Text(
-                                            text = "${log.studentName}$clsSuffix",
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        if (log.deletedSummary.isNotBlank()) {
-                                            Text(
-                                                text = log.deletedSummary,
-                                                fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Text(
-                                            text = if (s.isEnglish) {
-                                                "Deleted by: ${log.deletedBy}"
-                                            } else {
-                                                "Dihapus oleh: ${log.deletedBy}"
-                                            },
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = androidx.compose.ui.graphics.Color(0xFFB45309)
-                                        )
-                                    }
-                                }
-                            }
+                            dashboardModalState.showJadwalKunjunganSheet = true
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        Button(
-                            onClick = { showNotifModal = false },
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(s.nav.legalUnderstoodBtn, fontSize = 12.sp)
+                    com.example.util.WaliNotifCategory.TASK_PIN_HANDOVER -> {
+                        if (item.key.startsWith("HANDOVER_DRAFT:")) {
+                            currentScreen = WaliNavScreen.DASHBOARD
+                            dashboardModalState.showSerahTerimaShiftSheet = true
+                        } else {
+                            currentScreen = WaliNavScreen.JADWAL
                         }
+                    }
+                    com.example.util.WaliNotifCategory.KONSELING_FOLLOWUP -> {
+                        currentScreen = WaliNavScreen.DASHBOARD
+                        val targetStudent = students.firstOrNull { it.id == item.studentId }
+                        if (targetStudent != null) {
+                            dashboardModalState.konselingStudentForDetail = targetStudent
+                        } else {
+                            dashboardModalState.showKonselingFollowUpSheet = true
+                        }
+                    }
+                    com.example.util.WaliNotifCategory.DELETION_LOG -> {
+                        viewModel.markDeletionLogsRead()
+                    }
+                    com.example.util.WaliNotifCategory.FASTING_SESSION -> {
+                        currentScreen = WaliNavScreen.DASHBOARD
+                        dashboardModalState.showChecklistPuasaSheet = true
+                    }
+                    com.example.util.WaliNotifCategory.SHOLAT_REMINDER -> {
+                        currentScreen = WaliNavScreen.DASHBOARD
+                        dashboardModalState.absenSholatInitialTab = 0
+                        dashboardModalState.showAbsenSholatSheet = true
                     }
                 }
+            },
+            onMarkAllRead = {
+                TopOnAdManager.onUserActionClick(context)
+                viewModel.markAllWaliNotificationsRead()
+            },
+            onDismiss = {
+                showNotifModal = false
             }
-        }
+        )
     }
 }

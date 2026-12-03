@@ -21,8 +21,11 @@ object NotificationHelper {
 
     const val CHANNEL_ID_HEALTH_ALERT = "channel_wali_asuh_health"
     const val CHANNEL_ID_PARENT_PORTAL = "channel_parent_portal_updates"
+    const val CHANNEL_ID_WALI_CARE = "channel_wali_asuh_updates"
     const val EXTRA_PARENT_TAB = "EXTRA_PARENT_TAB"
     const val EXTRA_OPEN_PARENT_NOTIFS = "EXTRA_OPEN_PARENT_NOTIFS"
+    const val EXTRA_WALI_OPEN_NOTIFS = "EXTRA_WALI_OPEN_NOTIFS"
+    const val EXTRA_WALI_NOTIF_CATEGORY = "EXTRA_WALI_NOTIF_CATEGORY"
 
     /**
      * Memastikan Notification Channel terdaftar di sistem Android (Android 8.0 Oreo ke atas).
@@ -65,6 +68,33 @@ object NotificationHelper {
                 lightColor = Color.parseColor("#0D9488")
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 280, 120, 280)
+                setShowBadge(true)
+            }
+            val notificationManager: NotificationManager? =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            notificationManager?.createNotificationChannel(channel)
+        }
+    }
+
+    /**
+     * Memastikan Notification Channel terpadu untuk Wali Asuh (Chat Ortu, Shift Urgent, Haid H-15,
+     * Info Penting, Kunjungan, Konseling, Piket/Tugas, Puasa & Sholat) terdaftar dengan prioritas tinggi.
+     */
+    fun createWaliNotificationChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val isEn = AppLanguageManager.getLanguage(context) == com.example.util.i18n.AppLanguage.ENGLISH
+            val name = if (isEn) "Caregiver Alerts & Schedules" else "Notifikasi Tugas & Info Wali Asuh"
+            val desc = if (isEn) {
+                "Prioritized alerts for Parent Chat, Urgent Shift Handover, Day 15 Haid, Important Info, Visits, Counseling, & Duty Tasks."
+            } else {
+                "Notifikasi prioritas untuk Chat Orang Tua, Operan Shift, Haid Hari ke-15, Info Penting, Kunjungan, Konseling, & Tugas Piket."
+            }
+            val channel = NotificationChannel(CHANNEL_ID_WALI_CARE, name, NotificationManager.IMPORTANCE_HIGH).apply {
+                description = desc
+                enableLights(true)
+                lightColor = Color.parseColor("#0284C7")
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 300, 140, 300)
                 setShowBadge(true)
             }
             val notificationManager: NotificationManager? =
@@ -388,6 +418,132 @@ object NotificationHelper {
             }
         } catch (e: Exception) {
             Log.e("NotificationHelper", "Failed to show parent portal notification", e)
+        }
+    }
+
+    /**
+     * Menampilkan notifikasi bilah atas Android terprioritas untuk Wali Asuh lengkap dengan kategori,
+     * ringkasan isi, dan keterangan tindakan lanjutan.
+     */
+    fun showWaliPortalUpdateNotification(
+        context: Context,
+        schoolName: String,
+        items: List<WaliNotificationItem>,
+        notificationId: Int = 7801
+    ) {
+        if (items.isEmpty()) return
+        try {
+            val isEn = AppLanguageManager.getLanguage(context) == com.example.util.i18n.AppLanguage.ENGLISH
+            createWaliNotificationChannel(context)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val permission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                )
+                if (permission != PackageManager.PERMISSION_GRANTED) {
+                    Log.w("NotificationHelper", "POST_NOTIFICATIONS not granted for wali update")
+                    return
+                }
+            }
+
+            val prioritized = items.sortedWith(
+                compareBy<WaliNotificationItem> { it.priority.rank }
+                    .thenByDescending { it.timestamp }
+            )
+            val topItem = prioritized.first()
+
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(EXTRA_WALI_OPEN_NOTIFS, true)
+                putExtra(EXTRA_WALI_NOTIF_CATEGORY, topItem.category.key)
+            }
+
+            val pendingIntentFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                notificationId,
+                intent,
+                pendingIntentFlags
+            )
+
+            val schoolBadge = if (schoolName.isNotBlank()) "[$schoolName] " else ""
+            val largeIconBitmap = try {
+                android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.logo_sr_care)
+            } catch (_: Exception) {
+                null
+            }
+
+            val accentColor = when (topItem.priority) {
+                WaliNotifPriority.HIGH -> 0xFFDC2626.toInt()
+                WaliNotifPriority.MEDIUM -> 0xFFD97706.toInt()
+                WaliNotifPriority.NORMAL -> 0xFF0284C7.toInt()
+            }
+
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID_WALI_CARE)
+                .setSmallIcon(R.drawable.ic_notification)
+                .apply {
+                    if (largeIconBitmap != null) setLargeIcon(largeIconBitmap)
+                }
+                .setColor(accentColor)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setAutoCancel(true)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setContentIntent(pendingIntent)
+
+            if (prioritized.size == 1) {
+                val priorityLabel = if (isEn) topItem.priority.labelEn else topItem.priority.labelId
+                val title = "$schoolBadge[$priorityLabel] ${if (isEn) topItem.titleEn else topItem.titleId}"
+                val body = if (isEn) topItem.bodyEn else topItem.bodyId
+                val hint = if (isEn) topItem.detailHintEn else topItem.detailHintId
+                val fullText = if (hint.isNotBlank()) "$body\n$hint" else body
+                builder
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(fullText))
+            } else {
+                val highCount = prioritized.count { it.priority == WaliNotifPriority.HIGH }
+                val summaryTitle = if (isEn) {
+                    "$schoolBadge${prioritized.size} New Caregiver Alerts" +
+                        if (highCount > 0) " ($highCount High Priority)" else ""
+                } else {
+                    "$schoolBadge${prioritized.size} Notifikasi Baru Wali Asuh" +
+                        if (highCount > 0) " ($highCount Prioritas Tinggi)" else ""
+                }
+                val summaryLine = prioritized.take(3).joinToString(" • ") { item ->
+                    if (isEn) item.category.labelEn else item.category.labelId
+                }
+                val inboxStyle = NotificationCompat.InboxStyle()
+                    .setBigContentTitle(summaryTitle)
+                    .setSummaryText(if (isEn) "Tap to open Notification Center" else "Ketuk untuk lihat detail & keterangan")
+                prioritized.take(5).forEach { item ->
+                    val prio = if (item.priority == WaliNotifPriority.HIGH) "!" else "•"
+                    val cat = if (isEn) item.category.labelEn else item.category.labelId
+                    val body = if (isEn) item.titleEn else item.titleId
+                    inboxStyle.addLine("$prio [$cat] $body")
+                }
+                if (prioritized.size > 5) {
+                    inboxStyle.addLine(
+                        if (isEn) "+${prioritized.size - 5} more alerts..." else "+${prioritized.size - 5} notifikasi lainnya..."
+                    )
+                }
+                builder
+                    .setContentTitle(summaryTitle)
+                    .setContentText(summaryLine)
+                    .setStyle(inboxStyle)
+                    .setNumber(prioritized.size)
+            }
+
+            with(NotificationManagerCompat.from(context)) {
+                notify(notificationId, builder.build())
+            }
+        } catch (e: Exception) {
+            Log.e("NotificationHelper", "Failed to show wali portal update notification", e)
         }
     }
 

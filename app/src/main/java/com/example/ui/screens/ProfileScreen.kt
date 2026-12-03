@@ -85,8 +85,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.example.util.WaliNotifCategory
+import com.example.util.WaliNotifPriority
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -134,6 +137,7 @@ fun ProfileScreen(
     val availableSchools by viewModel.availableSchoolsForSwitch.collectAsStateWithLifecycle()
     val isSwitchingSchool by viewModel.isSwitchingSchool.collectAsStateWithLifecycle()
     val currentWaliAccount by viewModel.currentWaliAccount.collectAsStateWithLifecycle()
+    val waliSystemAlertsEnabled by viewModel.waliSystemAlertsEnabled.collectAsStateWithLifecycle()
     var showEditAccountDialog by remember { mutableStateOf(false) }
     var showWaliPhotoPreview by remember { mutableStateOf(false) }
 
@@ -486,7 +490,11 @@ fun ProfileScreen(
             item {
                 MenuSettingCard(
                     title = if (isEn) "Notifications" else "Notifikasi",
-                    subtitle = if (isEn) "Manage medical treatment alerts" else "Atur pengingat berobat",
+                    subtitle = if (isEn) {
+                        "Prioritized alerts: parents, shift, haid, announcements & medical"
+                    } else {
+                        "Notifikasi prioritas: chat ortu, shift, haid, info penting & berobat"
+                    },
                     icon = Icons.Default.Notifications,
                     iconBg = Color(0xFFEFF6FF),
                     iconColor = Color(0xFF2563EB),
@@ -1026,45 +1034,109 @@ fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = if (isEn) "Official Notification Settings" else "Pengaturan Notifikasi Resmi",
+                        text = if (isEn) "Prioritized Notification Settings" else "Pengaturan Notifikasi Prioritas",
                         fontWeight = FontWeight.Bold,
                         fontSize = 17.sp
                     )
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-                        shape = RoundedCornerShape(10.dp)
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = if (isEn) "Android Top-Bar Pop-Up Alerts" else "Notifikasi Bilah Atas Android",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (isEn) {
+                                        "Automatically notify on phone bar for new high & medium alerts."
+                                    } else {
+                                        "Munculkan otomatis di bilah atas HP saat ada info atau pesan baru."
+                                    },
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = waliSystemAlertsEnabled,
+                                onCheckedChange = { viewModel.setWaliSystemAlertsEnabled(it) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = WaliPrimary),
+                                modifier = Modifier.testTag("switch_profile_wali_system_notifs")
+                            )
+                        }
+                    }
+
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 360.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
-                                text = if (isEn) "✅ Official Android Notifications: Active" else "✅ Notifikasi Resmi Google Android: Aktif",
-                                fontSize = 12.sp,
+                                text = if (isEn) {
+                                    "Scheduled Medical Alerts: Active (08:00 Departure & D-1/Day-D Checkup)"
+                                } else {
+                                    "Jadwal Pengingat Berobat: Aktif (Berangkat 08:00 WIB & Kontrol H-1 / Hari H)"
+                                },
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = WaliPrimary
                             )
-                            Text(
-                                text = if (isEn) "🔔 Channel: ${s.report.notifChannelName}" else "🔔 Saluran: Laporan Kesehatan Anak Asuh",
-                                fontSize = 12.sp
-                            )
-                            Text(
-                                text = if (isEn) {
-                                    "📌 Alerts appear in your status bar automatically when a sick student report is added."
-                                } else {
-                                    "📌 Notifikasi otomatis muncul di bar atas ponsel saat ada anak asuh sakit baru diinput."
-                                },
-                                fontSize = 12.sp
-                            )
-                            Text(
-                                text = if (isEn) "✅ Departure Reminder: Active (08:00 WIB)" else "✅ Pengingat Berangkat: Aktif (08:00 WIB)",
-                                fontSize = 12.sp
-                            )
-                            Text(
-                                text = if (isEn) "✅ Follow-up Checkup Alerts: Active (D-1 & Day D)" else "✅ Notifikasi Jadwal Kontrol: Aktif (H-1 & Hari H)",
-                                fontSize = 12.sp
-                            )
-                            Text(
-                                text = if (isEn) "✅ WhatsApp Medical Report: Ready" else "✅ Laporan Rekam Medis WhatsApp: Siap",
-                                fontSize = 12.sp
-                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                            WaliNotifPriority.entries.forEach { prio ->
+                                val cats = WaliNotifCategory.entries.filter { it.defaultPriority == prio }
+                                val prioColor = when (prio) {
+                                    WaliNotifPriority.HIGH -> Color(0xFFDC2626)
+                                    WaliNotifPriority.MEDIUM -> Color(0xFFD97706)
+                                    WaliNotifPriority.NORMAL -> Color(0xFF0284C7)
+                                }
+                                Text(
+                                    text = if (isEn) prio.labelEn else prio.labelId,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = prioColor
+                                )
+                                cats.forEach { cat ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "• ${if (isEn) cat.labelEn else cat.labelId}",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = if (isEn) cat.descriptionEn else cat.descriptionId,
+                                            fontSize = 11.sp,
+                                            lineHeight = 14.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
@@ -1077,11 +1149,16 @@ fun ProfileScreen(
                             onClick = {
                                 viewModel.sendTestNotification()
                             },
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Text(if (isEn) "🔔 Send Test Alert" else "🔔 Coba Tes Notifikasi", fontSize = 12.sp)
                         }
-                        Button(onClick = { showNotifDialog = false }, shape = RoundedCornerShape(10.dp)) {
+                        Button(
+                            onClick = { showNotifDialog = false },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
                             Text(s.nav.closeBtn, fontSize = 12.sp)
                         }
                     }

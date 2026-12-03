@@ -87,6 +87,9 @@ import com.example.util.PasswordGenerator
 import com.example.util.SavedLoginAccount
 import com.example.util.SavedLoginAccountsStore
 import com.example.util.WaliGalleryMediaHelper
+import com.example.util.WaliNotificationCenter
+import com.example.util.WaliNotificationItem
+import com.example.util.WaliNotificationSnapshot
 import com.example.util.i18n.AppLanguage
 import com.example.util.i18n.AppLanguageManager
 import kotlinx.coroutines.Dispatchers
@@ -240,6 +243,18 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         ParentNotificationCenter.isBackgroundAlertsEnabled(application)
     )
     val parentBackgroundAlertsEnabled: StateFlow<Boolean> = _parentBackgroundAlertsEnabled.asStateFlow()
+
+    private val _waliNotifications = MutableStateFlow<List<WaliNotificationItem>>(emptyList())
+    val waliNotifications: StateFlow<List<WaliNotificationItem>> = _waliNotifications.asStateFlow()
+
+    val waliUnreadNotificationCount: StateFlow<Int> = _waliNotifications.map { list ->
+        list.count { !it.isRead }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    private val _waliSystemAlertsEnabled = MutableStateFlow(
+        WaliNotificationCenter.isSystemAlertsEnabled(application)
+    )
+    val waliSystemAlertsEnabled: StateFlow<Boolean> = _waliSystemAlertsEnabled.asStateFlow()
 
     // Active Wali Name (Loaded from preferences or active login)
     private val _waliName = MutableStateFlow(
@@ -723,6 +738,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             startMultiTenantForegroundSyncLoop()
         }
         startParentNotificationObserver()
+        startWaliNotificationObserver()
     }
 
     private fun startParentNotificationObserver() {
@@ -818,6 +834,123 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun startWaliNotificationObserver() {
+        viewModelScope.launch {
+            merge(
+                students.map { Unit },
+                activePlans.map { Unit },
+                pendingControlRecords.map { Unit },
+                shiftMessages.map { Unit },
+                activeHaidRecords.map { Unit },
+                infoPentingPosts.map { Unit },
+                _lastInfoPentingReadAt.map { Unit },
+                parentMessages.map { Unit },
+                parentExpectations.map { Unit },
+                visitSessions.map { Unit },
+                visitConfirmations.map { Unit },
+                visitSessionSwaps.map { Unit },
+                schoolScheduleEntries.map { Unit },
+                shiftHandovers.map { Unit },
+                konselingRecords.map { Unit },
+                deletionLogs.map { Unit },
+                _deletionSeenVersion.map { Unit },
+                fastingSessions.map { Unit },
+                sholatRecords.map { Unit },
+                _currentUserRole.map { Unit },
+                _currentUsername.map { Unit },
+                _waliName.map { Unit },
+                _schoolProfile.map { Unit }
+            ).collectLatest {
+                kotlinx.coroutines.delay(450L)
+                if (_currentUserRole.value == UserRole.WALI) {
+                    evaluateWaliNotifications(triggerSystemNotification = !isUnitTestEnvironment())
+                }
+            }
+        }
+    }
+
+    fun evaluateWaliNotifications(triggerSystemNotification: Boolean = true): List<WaliNotificationItem> {
+        val role = _currentUserRole.value
+        if (role == UserRole.NOT_LOGGED_IN || role == UserRole.PARENT || role == UserRole.GURU_NGAJI) {
+            _waliNotifications.value = emptyList()
+            return emptyList()
+        }
+        val activeSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+        val shortName = _schoolProfile.value.shortName
+        val username = _currentUsername.value.orEmpty()
+        val waliDisplay = _waliName.value
+        val seenDelIds = getSeenDeletionLogIds(activeSchool, username, waliDisplay)
+        val snapshot = WaliNotificationSnapshot(
+            schoolId = activeSchool,
+            schoolShortName = shortName,
+            userRole = role,
+            username = username,
+            waliName = waliDisplay,
+            students = students.value,
+            activePlans = activePlans.value,
+            pendingControls = pendingControlRecords.value,
+            shiftMessages = shiftMessages.value,
+            activeHaidRecords = activeHaidRecords.value,
+            infoPentingPosts = infoPentingPosts.value,
+            lastInfoPentingReadAt = _lastInfoPentingReadAt.value,
+            parentMessages = parentMessages.value,
+            parentExpectations = parentExpectations.value,
+            visitSessions = visitSessions.value,
+            visitConfirmations = visitConfirmations.value,
+            visitSessionSwaps = visitSessionSwaps.value,
+            schoolScheduleEntries = schoolScheduleEntries.value,
+            shiftHandovers = shiftHandovers.value,
+            konselingRecords = konselingRecords.value,
+            deletionLogs = deletionLogs.value,
+            seenDeletionLogIds = seenDelIds,
+            fastingSessions = fastingSessions.value,
+            sholatRecords = sholatRecords.value
+        )
+        val items = WaliNotificationCenter.evaluateAndNotify(
+            context = getApplication(),
+            snapshot = snapshot,
+            triggerSystemNotification = triggerSystemNotification
+        )
+        _waliNotifications.value = items
+        return items
+    }
+
+    fun markWaliNotificationRead(key: String) {
+        if (key.isBlank()) return
+        val activeSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+        val username = _currentUsername.value.orEmpty()
+        val waliDisplay = _waliName.value
+        WaliNotificationCenter.markAsRead(
+            context = getApplication(),
+            schoolId = activeSchool,
+            username = username,
+            waliName = waliDisplay,
+            key = key
+        )
+        _waliNotifications.value = _waliNotifications.value.map { item ->
+            if (item.key == key) item.copy(isRead = true) else item
+        }
+    }
+
+    fun markAllWaliNotificationsRead() {
+        val activeSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+        val username = _currentUsername.value.orEmpty()
+        val waliDisplay = _waliName.value
+        _waliNotifications.value = WaliNotificationCenter.markAllAsRead(
+            context = getApplication(),
+            schoolId = activeSchool,
+            username = username,
+            waliName = waliDisplay,
+            items = _waliNotifications.value
+        )
+        markDeletionLogsRead()
+    }
+
+    fun setWaliSystemAlertsEnabled(enabled: Boolean) {
+        WaliNotificationCenter.setSystemAlertsEnabled(getApplication(), enabled)
+        _waliSystemAlertsEnabled.value = enabled
+    }
+
     fun refreshParentPortalQuietly() {
         if (_currentUserRole.value != UserRole.PARENT || _isSyncing.value) return
         if (isUnitTestEnvironment() || !PocketBaseConfig.isConfigured(getApplication())) return
@@ -843,7 +976,15 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 val activeCode = _schoolProfile.value.tenantCode.trim().ifBlank { "SRT1-KDR" }
                 runCatching {
                     runUnifiedSchoolCloudSync(activeCode)
-                    if (role == UserRole.PARENT) {
+                    if (role == UserRole.WALI) {
+                        PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
+                        PocketBaseSyncManager.syncSholatOnlineQuietly(getApplication(), activeCode, repository)
+                        PocketBaseSyncManager.syncShiftHandoversOnlineQuietly(
+                            getApplication(),
+                            activeCode,
+                            repository
+                        )
+                    } else if (role == UserRole.PARENT) {
                         PocketBaseSyncManager.syncWaliGalleryOnlineQuietly(getApplication(), activeCode, repository)
                         PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(getApplication(), activeCode, repository)
                     }
@@ -7652,15 +7793,21 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         val prevRole = _currentUserRole.value
         val prevStudentId = _currentParentStudentId.value
         val prevSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+        val prevUsername = _currentUsername.value.orEmpty()
+        val prevWaliName = _waliName.value
         _currentUserRole.value = UserRole.NOT_LOGGED_IN
         _currentUsername.value = null
         _currentParentStudentId.value = 0L
         _sessionLoginCredentialHint.value = null
         _parentNotifications.value = emptyList()
+        _waliNotifications.value = emptyList()
         isParentInitialLoginSyncPending = false
         authPrefs.edit().clear().apply()
         if (prevRole == UserRole.PARENT && prevStudentId > 0L) {
             ParentNotificationCenter.resetBaseline(getApplication(), prevSchool, prevStudentId)
+        }
+        if (prevRole == UserRole.WALI) {
+            WaliNotificationCenter.resetPushBaseline(getApplication(), prevSchool, prevUsername, prevWaliName)
         }
         ParentSyncNotificationScheduler.cancel(getApplication())
         NotificationHelper.cancelAllNotifications(getApplication())

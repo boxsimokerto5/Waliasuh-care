@@ -10593,6 +10593,248 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("card_plan_801").assertIsDisplayed()
   }
+
+  @Test
+  fun `verify WaliNotificationCenter prioritizes HIGH alerts ahead of MEDIUM and NORMAL with descriptions and read tracking`() {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val schoolId = "SRT1-TEST-NOTIF"
+    val username = "wali.budi"
+    val waliName = "Ustadz Budi"
+    val now = System.currentTimeMillis()
+    val start15DaysAgo = com.example.data.model.HaidDateCalculator.addCalendarDaysStartOfDay(now, -14)
+
+    com.example.util.WaliNotificationCenter.resetPushBaseline(ctx, schoolId, username, waliName)
+
+    val fosterStudent = com.example.data.model.ChildStudent(
+      id = 101L,
+      name = "Siti Aisyah",
+      nis = "31900101",
+      gender = "P",
+      age = 15,
+      dormitory = "Asrama Putri",
+      classGrade = "X-1",
+      schoolId = schoolId,
+      assignedWaliUsername = username,
+      assignedWaliName = waliName
+    )
+    val unreadChat = com.example.data.model.ParentMessage(
+      id = 501L,
+      studentId = 101L,
+      studentName = "Siti Aisyah",
+      parentName = "Ibu Aminah",
+      senderRole = "PARENT",
+      senderName = "Ibu Aminah",
+      messageContent = "Mohon info kondisi ananda hari ini.",
+      isReadByWali = false,
+      schoolId = schoolId,
+      createdAt = now - 60_000L
+    )
+    val urgentShift = com.example.data.model.ShiftMessage(
+      id = 502L,
+      title = "Cek Obat Malam",
+      followUpDate = now,
+      shift = "Shift Malam",
+      targetWali = "Semua Wali Asuh",
+      messageContent = "Berikan paracetamol jam 21.00 WIB",
+      priority = "URGENT",
+      senderName = "Wali Shift Siang",
+      createdAt = now - 30_000L,
+      schoolId = schoolId
+    )
+    val haidDay15 = com.example.data.model.HaidRecord(
+      id = 503L,
+      studentId = 101L,
+      studentName = "Siti Aisyah",
+      studentClass = "X-1",
+      studentDorm = "Asrama Putri",
+      startDate = start15DaysAgo,
+      status = "HAID",
+      schoolId = schoolId,
+      updatedAt = now - 10_000L
+    )
+    val unreadBroadcast = com.example.data.model.InfoPentingPost(
+      id = 504L,
+      schoolId = schoolId,
+      title = "Edaran Lomba Kebersihan",
+      content = "Mohon seluruh asrama menyiapkan area bersih-bersih.",
+      category = "Pengumuman",
+      authorDisplayName = "Superadmin Pusat",
+      createdAt = now - 5_000L
+    )
+    val deletionLog = com.example.data.model.DeletionLog(
+      id = 505L,
+      category = com.example.data.model.DeletionLog.CATEGORY_MENGAJI,
+      studentId = 101L,
+      studentName = "Siti Aisyah",
+      deletedSummary = "Iqro Jilid 3 Hal. 12",
+      deletedBy = "Wali Pagi",
+      schoolId = schoolId,
+      createdAt = now - 2_000L
+    )
+    val fastingToday = com.example.data.model.FastingSession(
+      id = 506L,
+      title = "Puasa Sunnah Kamis",
+      description = "Checklist sahur pukul 03.30 WIB",
+      sessionDate = now,
+      isActive = true,
+      schoolId = schoolId,
+      updatedAt = now - 1_000L
+    )
+
+    val snapshot = com.example.util.WaliNotificationSnapshot(
+      schoolId = schoolId,
+      schoolShortName = "SRT 1",
+      userRole = com.example.ui.UserRole.WALI,
+      username = username,
+      waliName = waliName,
+      students = listOf(fosterStudent),
+      activePlans = emptyList(),
+      pendingControls = emptyList(),
+      shiftMessages = listOf(urgentShift),
+      activeHaidRecords = listOf(haidDay15),
+      infoPentingPosts = listOf(unreadBroadcast),
+      lastInfoPentingReadAt = now - 100_000L,
+      parentMessages = listOf(unreadChat),
+      parentExpectations = emptyList(),
+      visitSessions = emptyList(),
+      visitConfirmations = emptyList(),
+      visitSessionSwaps = emptyList(),
+      schoolScheduleEntries = emptyList(),
+      shiftHandovers = emptyList(),
+      konselingRecords = emptyList(),
+      deletionLogs = listOf(deletionLog),
+      seenDeletionLogIds = emptySet(),
+      fastingSessions = listOf(fastingToday),
+      sholatRecords = emptyList(),
+      nowMillis = now
+    )
+
+    val evaluated = com.example.util.WaliNotificationCenter.evaluateAndNotify(
+      context = ctx,
+      snapshot = snapshot,
+      triggerSystemNotification = false
+    )
+
+    val categories = evaluated.map { it.category }
+    org.junit.Assert.assertTrue(categories.contains(com.example.util.WaliNotifCategory.PARENT_CHAT))
+    org.junit.Assert.assertTrue(categories.contains(com.example.util.WaliNotifCategory.SHIFT_MESSAGE))
+    org.junit.Assert.assertTrue(categories.contains(com.example.util.WaliNotifCategory.HAID_ISTIHADHAH))
+    org.junit.Assert.assertTrue(categories.contains(com.example.util.WaliNotifCategory.INFO_PENTING))
+    org.junit.Assert.assertTrue(categories.contains(com.example.util.WaliNotifCategory.DELETION_LOG))
+    org.junit.Assert.assertTrue(categories.contains(com.example.util.WaliNotifCategory.FASTING_SESSION))
+    org.junit.Assert.assertTrue(categories.contains(com.example.util.WaliNotifCategory.SHOLAT_REMINDER))
+    org.junit.Assert.assertTrue(evaluated.all { it.detailHintId.startsWith("Keterangan:") })
+
+    val ranks = evaluated.map { it.priority.rank }
+    assertEquals(ranks.sorted(), ranks)
+
+    val infoItem = evaluated.first { it.category == com.example.util.WaliNotifCategory.INFO_PENTING }
+    com.example.util.WaliNotificationCenter.markAsRead(ctx, schoolId, username, waliName, infoItem.key)
+    val afterRead = com.example.util.WaliNotificationCenter.evaluateAndNotify(
+      context = ctx,
+      snapshot = snapshot,
+      triggerSystemNotification = false
+    )
+    val infoAfter = afterRead.first { it.key == infoItem.key }
+    org.junit.Assert.assertTrue(infoAfter.isRead)
+    org.junit.Assert.assertFalse(afterRead.first().isRead)
+  }
+
+  @Test
+  fun `verify WaliNotificationSheet filters priorities, expands legend guide, marks read, and triggers tap`() {
+    val indonesianStrings = com.example.util.i18n.AppLanguageManager.stringsFor(
+      com.example.util.i18n.AppLanguage.INDONESIAN
+    )
+    val now = System.currentTimeMillis()
+    val sampleItems = listOf(
+      com.example.util.WaliNotificationItem(
+        key = "CHAT:1",
+        category = com.example.util.WaliNotifCategory.PARENT_CHAT,
+        priority = com.example.util.WaliNotifPriority.HIGH,
+        titleId = "Chat Ortu • Rafi Pratama",
+        titleEn = "Parent Chat • Rafi Pratama",
+        bodyId = "Ibu Sari: Assalamualaikum Ustadz",
+        bodyEn = "Mrs. Sari: Assalamualaikum",
+        detailHintId = "Keterangan: Ketuk untuk membalas pesan orang tua Rafi Pratama.",
+        detailHintEn = "Info: Tap to reply",
+        timestamp = now,
+        studentId = 10L
+      ),
+      com.example.util.WaliNotificationItem(
+        key = "VISIT:2",
+        category = com.example.util.WaliNotifCategory.VISIT_SCHEDULE,
+        priority = com.example.util.WaliNotifPriority.MEDIUM,
+        titleId = "Kunjungan Hari Ini • Gelombang 1",
+        titleEn = "Visit Today • Wave 1",
+        bodyId = "08:00 - 11:00 • Kecamatan: Wates",
+        bodyEn = "08:00 - 11:00 • Wates",
+        detailHintId = "Keterangan: Ketuk untuk membuka Jadwal Kunjungan.",
+        detailHintEn = "Info: Open Visit Schedule",
+        timestamp = now - 1_000L
+      ),
+      com.example.util.WaliNotificationItem(
+        key = "PUASA:3",
+        category = com.example.util.WaliNotifCategory.FASTING_SESSION,
+        priority = com.example.util.WaliNotifPriority.NORMAL,
+        titleId = "Sesi Puasa Hari Ini: Puasa Senin Kamis",
+        titleEn = "Fasting Today",
+        bodyId = "Jangan lupa isi checklist sahur.",
+        bodyEn = "Record sahur attendance.",
+        detailHintId = "Keterangan: Ketuk untuk buka Checklist Puasa.",
+        detailHintEn = "Info: Open Fasting Checklist",
+        timestamp = now - 2_000L
+      )
+    )
+
+    var clickedCategory: com.example.util.WaliNotifCategory? = null
+    var markAllCount = 0
+
+    composeTestRule.setContent {
+      CompositionLocalProvider(com.example.util.i18n.LocalAppStrings provides indonesianStrings) {
+        com.example.ui.dialogs.WaliNotificationSheet(
+          notifications = sampleItems,
+          unreadCount = 3,
+          systemAlertsEnabled = true,
+          hasSystemNotificationPermission = true,
+          onRequestSystemNotificationPermission = {},
+          onToggleSystemAlerts = {},
+          onNotificationClick = { clickedCategory = it.category },
+          onMarkAllRead = { markAllCount++ },
+          onDismiss = {}
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("sheet_wali_notifications").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Semua (3)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Tinggi (1)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Menengah (1)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Rutin (1)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Chat Ortu • Rafi Pratama").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Keterangan: Ketuk untuk membalas pesan orang tua Rafi Pratama.").assertIsDisplayed()
+
+    // Expand notification rules legend
+    composeTestRule.onNodeWithTag("btn_toggle_wali_notif_legend").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Skema Prioritas & Keterangan Notifikasi Wali Asuh:").assertIsDisplayed()
+
+    // Filter Tinggi (1) hides FASTING_SESSION card and shows PARENT_CHAT card
+    composeTestRule.onNodeWithTag("list_wali_notifications")
+      .performScrollToNode(androidx.compose.ui.test.hasTestTag("chip_wali_notif_high"))
+    composeTestRule.onNodeWithTag("chip_wali_notif_high").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("card_wali_notif_fasting_session").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("list_wali_notifications")
+      .performScrollToNode(androidx.compose.ui.test.hasTestTag("card_wali_notif_parent_chat"))
+    composeTestRule.onNodeWithTag("card_wali_notif_parent_chat").assertIsDisplayed().performClick()
+    assertEquals(com.example.util.WaliNotifCategory.PARENT_CHAT, clickedCategory)
+
+    // Mark all read (always accessible in fixed footer)
+    composeTestRule.onNodeWithTag("btn_wali_mark_all_notifs_read").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(1, markAllCount)
+  }
 }
 
 
