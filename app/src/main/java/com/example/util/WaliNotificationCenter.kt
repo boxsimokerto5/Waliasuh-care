@@ -29,6 +29,7 @@ import com.example.data.model.VisitSession
 import com.example.data.model.VisitSessionSwap
 import com.example.data.model.WaliScheduleEntry
 import com.example.data.model.WaliScheduleHelper
+import com.example.data.repository.HealthRepository
 import com.example.ui.UserRole
 import org.json.JSONArray
 import java.util.Calendar
@@ -773,6 +774,73 @@ object WaliNotificationCenter {
         }
 
         return items
+    }
+
+    suspend fun fromRoomSnapshot(
+        context: Context,
+        repository: HealthRepository,
+        schoolId: String,
+        schoolShortName: String,
+        username: String,
+        waliName: String,
+        userRole: UserRole = UserRole.WALI,
+        nowMillis: Long = System.currentTimeMillis()
+    ): WaliNotificationSnapshot {
+        val cleanSchool = schoolId.trim().ifBlank { "SRT1-KDR" }
+        val schoolUpper = cleanSchool.uppercase(Locale.ROOT)
+        val students = repository.getStudentsBySchoolList(cleanSchool)
+        val validStudentIds = students.mapTo(HashSet()) { it.id }
+
+        val allRecords = repository.getAllRecordsList()
+        val activePlans = allRecords.filter { rec ->
+            rec.studentId in validStudentIds &&
+                (rec.status.equals("PLANNED", ignoreCase = true) ||
+                    rec.status.equals("DEPARTED", ignoreCase = true))
+        }.sortedBy { it.planDate }
+
+        val pendingControls = allRecords.filter { rec ->
+            rec.studentId in validStudentIds &&
+                rec.needsControl &&
+                !rec.isControlCompleted
+        }.sortedBy { it.controlDate ?: it.planDate }
+
+        val notifPrefs = context.getSharedPreferences("waliasuh_notif_prefs", Context.MODE_PRIVATE)
+        val lastInfoReadAt = notifPrefs.getLong("info_penting_last_read_at", 0L)
+        val actorToken = username.trim().lowercase(Locale.ROOT).takeIf { it.isNotBlank() }
+            ?: waliName.trim().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_").ifBlank { "wali" }
+        val seenDelKey = "seen_deletion_log_ids_${schoolUpper}_$actorToken"
+        val seenDeletionIds = notifPrefs.getString(seenDelKey, "").orEmpty()
+            .split(",")
+            .mapNotNull { it.trim().toLongOrNull() }
+            .toSet()
+
+        return WaliNotificationSnapshot(
+            schoolId = cleanSchool,
+            schoolShortName = schoolShortName,
+            userRole = userRole,
+            username = username,
+            waliName = waliName,
+            students = students,
+            activePlans = activePlans,
+            pendingControls = pendingControls,
+            shiftMessages = repository.getShiftMessagesBySchoolList(cleanSchool),
+            activeHaidRecords = repository.getHaidRecordsBySchoolList(cleanSchool).filter { it.isActive },
+            infoPentingPosts = repository.getAllInfoPentingPostsIncludingDeletedList().filter { !it.isDeleted },
+            lastInfoPentingReadAt = lastInfoReadAt,
+            parentMessages = repository.getParentMessagesBySchoolList(cleanSchool),
+            parentExpectations = repository.getParentExpectationsBySchoolList(cleanSchool),
+            visitSessions = repository.getVisitSessionsBySchoolList(cleanSchool),
+            visitConfirmations = repository.getVisitConfirmationsBySchoolList(cleanSchool),
+            visitSessionSwaps = repository.getVisitSessionSwapsBySchoolList(cleanSchool),
+            schoolScheduleEntries = repository.getWaliScheduleEntriesBySchoolList(cleanSchool),
+            shiftHandovers = repository.getShiftHandoversBySchoolList(cleanSchool).filter { !it.isDeleted },
+            konselingRecords = repository.getKonselingRecordsBySchoolList(cleanSchool),
+            deletionLogs = repository.getDeletionLogsBySchoolList(cleanSchool),
+            seenDeletionLogIds = seenDeletionIds,
+            fastingSessions = repository.getFastingSessionsBySchoolList(cleanSchool),
+            sholatRecords = repository.getSholatRecordsBySchoolList(cleanSchool),
+            nowMillis = nowMillis
+        )
     }
 
     private fun loadStringSet(raw: String?): Set<String> {

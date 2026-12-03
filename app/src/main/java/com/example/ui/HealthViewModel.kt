@@ -90,6 +90,7 @@ import com.example.util.WaliGalleryMediaHelper
 import com.example.util.WaliNotificationCenter
 import com.example.util.WaliNotificationItem
 import com.example.util.WaliNotificationSnapshot
+import com.example.util.WaliSyncNotificationScheduler
 import com.example.util.i18n.AppLanguage
 import com.example.util.i18n.AppLanguageManager
 import kotlinx.coroutines.Dispatchers
@@ -713,6 +714,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             when (_currentUserRole.value) {
                 UserRole.ADMIN, UserRole.WALI -> {
                     val activeCode = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+                    if (_currentUserRole.value == UserRole.WALI) {
+                        WaliSyncNotificationScheduler.schedule(application)
+                    }
                     viewModelScope.launch {
                         PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
                         runUnifiedSchoolCloudSync(activeCode)
@@ -949,6 +953,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     fun setWaliSystemAlertsEnabled(enabled: Boolean) {
         WaliNotificationCenter.setSystemAlertsEnabled(getApplication(), enabled)
         _waliSystemAlertsEnabled.value = enabled
+        if (enabled && _currentUserRole.value == UserRole.WALI) {
+            WaliSyncNotificationScheduler.schedule(getApplication())
+        } else {
+            WaliSyncNotificationScheduler.cancel(getApplication())
+        }
     }
 
     fun refreshParentPortalQuietly() {
@@ -7173,6 +7182,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 displayName = displayName,
                 roleLabel = "WALI"
             )
+            WaliSyncNotificationScheduler.schedule(getApplication())
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 viewModelScope.launch {
                     PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
@@ -7384,6 +7394,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 displayName = account.name,
                 roleLabel = savedRoleStr
             )
+            if (resolvedRole == UserRole.WALI) {
+                WaliSyncNotificationScheduler.schedule(getApplication())
+            }
 
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 viewModelScope.launch {
@@ -7810,6 +7823,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             WaliNotificationCenter.resetPushBaseline(getApplication(), prevSchool, prevUsername, prevWaliName)
         }
         ParentSyncNotificationScheduler.cancel(getApplication())
+        WaliSyncNotificationScheduler.cancel(getApplication())
         NotificationHelper.cancelAllNotifications(getApplication())
     }
 

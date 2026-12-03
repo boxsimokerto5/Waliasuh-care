@@ -1060,9 +1060,9 @@ fun ProfileScreen(
                                 )
                                 Text(
                                     text = if (isEn) {
-                                        "Automatically notify on phone bar for new high & medium alerts."
+                                        "Syncs periodically in background and displays alerts on your phone status bar."
                                     } else {
-                                        "Munculkan otomatis di bilah atas HP saat ada info atau pesan baru."
+                                        "Cek otomatis berkala di latar belakang & muncul di bilah atas HP walau aplikasi ditutup."
                                     },
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant

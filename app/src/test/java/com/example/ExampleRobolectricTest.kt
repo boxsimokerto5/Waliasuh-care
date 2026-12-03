@@ -10835,6 +10835,94 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
     assertEquals(1, markAllCount)
   }
+
+  @Test
+  fun `verify WaliBackgroundSyncRunner enforces WALI session and evaluates Room notifications`() = kotlinx.coroutines.runBlocking {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val schoolId = "SRT-BG-TEST"
+    val username = "wali.andi"
+    val waliName = "Ustadz Andi"
+    val now = System.currentTimeMillis()
+
+    val authPrefs = ctx.getSharedPreferences("waliasuh_auth_prefs", android.content.Context.MODE_PRIVATE)
+    val schoolPrefs = ctx.getSharedPreferences("waliasuh_school_prefs", android.content.Context.MODE_PRIVATE)
+    authPrefs.edit().clear().apply()
+    schoolPrefs.edit()
+      .putString("tenant_code", schoolId)
+      .putString("short_name", "SRT BG")
+      .apply()
+    com.example.util.WaliNotificationCenter.resetPushBaseline(ctx, schoolId, username, waliName)
+    com.example.util.WaliNotificationCenter.setSystemAlertsEnabled(ctx, true)
+
+    // Seed Room database with a foster student and an unread parent chat message
+    val db = com.example.data.database.AppDatabase.getDatabase(ctx)
+    db.childStudentDao().insert(
+      com.example.data.model.ChildStudent(
+        id = 8801L,
+        name = "Fajar Ramadhan",
+        nis = "31908801",
+        gender = "L",
+        age = 14,
+        dormitory = "Asrama Putra",
+        classGrade = "VIII-B",
+        schoolId = schoolId,
+        assignedWaliUsername = username,
+        assignedWaliName = waliName
+      )
+    )
+    db.parentMessageDao().insert(
+      com.example.data.model.ParentMessage(
+        id = 8802L,
+        studentId = 8801L,
+        studentName = "Fajar Ramadhan",
+        parentName = "Bapak Hasan",
+        senderRole = "PARENT",
+        senderName = "Bapak Hasan",
+        messageContent = "Titip cek suhu badan Fajar ya Ustadz.",
+        isReadByWali = false,
+        schoolId = schoolId,
+        createdAt = now - 30_000L
+      )
+    )
+
+    // 1. Not logged in -> must return empty without evaluating
+    val notLoggedInItems = com.example.util.WaliBackgroundSyncRunner.run(
+      context = ctx,
+      syncRemote = false,
+      nowMillis = now
+    )
+    org.junit.Assert.assertTrue(notLoggedInItems.isEmpty())
+
+    // 2. Logged in as WALI -> evaluates Room snapshot and finds HIGH parent chat
+    authPrefs.edit()
+      .putString("saved_role", "WALI")
+      .putString("saved_username", username)
+      .putString("saved_wali_name", waliName)
+      .apply()
+
+    val waliItems = com.example.util.WaliBackgroundSyncRunner.run(
+      context = ctx,
+      syncRemote = false,
+      nowMillis = now
+    )
+    org.junit.Assert.assertTrue(
+      waliItems.any {
+        it.category == com.example.util.WaliNotifCategory.PARENT_CHAT &&
+          it.priority == com.example.util.WaliNotifPriority.HIGH &&
+          it.studentId == 8801L
+      }
+    )
+
+    // 3. System alerts disabled -> returns empty cleanly
+    com.example.util.WaliNotificationCenter.setSystemAlertsEnabled(ctx, false)
+    val disabledItems = com.example.util.WaliBackgroundSyncRunner.run(
+      context = ctx,
+      syncRemote = false,
+      nowMillis = now
+    )
+    org.junit.Assert.assertTrue(disabledItems.isEmpty())
+    com.example.util.WaliNotificationCenter.setSystemAlertsEnabled(ctx, true)
+  }
 }
 
 

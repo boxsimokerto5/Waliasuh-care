@@ -301,9 +301,9 @@ fun WaliNotificationSheet(
                                 )
                                 Text(
                                     text = if (isEn) {
-                                        "Ring & display alerts in your phone bar when new urgent items arrive."
+                                        "Periodically checks in background (even when closed) and alerts in your phone bar."
                                     } else {
-                                        "Bunyikan notifikasi bilah atas HP saat ada pesan ortu, shift urgent, haid H-15 & info baru."
+                                        "Cek otomatis di latar belakang (walau aplikasi ditutup) dan bunyikan di bilah atas HP."
                                     },
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
