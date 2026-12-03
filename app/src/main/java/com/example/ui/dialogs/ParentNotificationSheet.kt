@@ -225,16 +225,16 @@ fun ParentNotificationSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            text = if (isEn) "Top-Bar & Background Alerts (~15 min)" else "Notifikasi Bilah Atas Android (±15 mnt)",
+                            text = if (isEn) "Real-Time Android Top-Bar Alerts" else "Notifikasi Real-Time Bilah Atas",
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = if (isEn) {
-                                "Automatically check new updates even when the app is closed."
+                                "Instant top-bar alerts whenever your child's data or messages update in real time."
                             } else {
-                                "Cek pembaruan ananda secara berkala meski aplikasi sedang ditutup."
+                                "Munculkan notifikasi langsung secara real-time saat ada pembaruan data atau pesan ananda."
                             },
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -294,16 +294,16 @@ fun WaliNotificationSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text(
-                                    text = if (isEn) "Android Top-Bar Pop-Up Alerts" else "Notifikasi Bilah Atas Android",
+                                    text = if (isEn) "Real-Time Android Pop-Up Alerts" else "Notifikasi Real-Time Bilah Atas",
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = if (isEn) {
-                                        "Ring & check periodically in the background (15m) when new urgent items arrive."
+                                        "Instant top-bar alerts as soon as new parent chats, urgent shifts, H-15 period alerts, or broadcasts arrive."
                                     } else {
-                                        "Bunyikan notifikasi bilah atas otomatis & cek berkala (15 mnt) meski aplikasi ditutup."
+                                        "Notifikasi langsung real-time di bilah atas HP saat ada pesan ortu, shift urgent, haid H-15 & info baru."
                                     },
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant

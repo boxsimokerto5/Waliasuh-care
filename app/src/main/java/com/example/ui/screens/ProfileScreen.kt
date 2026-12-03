@@ -1053,16 +1053,16 @@ fun ProfileScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text(
-                                    text = if (isEn) "Android Top-Bar Pop-Up Alerts" else "Notifikasi Bilah Atas Android",
+                                    text = if (isEn) "Real-Time Android Pop-Up Alerts" else "Notifikasi Real-Time Bilah Atas",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = if (isEn) {
-                                        "Automatically notify & sync in the background (15m) for high & medium alerts."
+                                        "Instant top-bar alerts synced in real time when updates arrive."
                                     } else {
-                                        "Munculkan di bilah atas HP & sinkron berkala (15 mnt) meski aplikasi ditutup."
+                                        "Munculkan langsung secara real-time di bilah atas HP saat ada info atau pesan baru."
                                     },
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant

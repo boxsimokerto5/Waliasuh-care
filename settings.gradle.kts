@@ -19,7 +19,12 @@ dependencyResolutionManagement {
   repositories {
     google()
     mavenCentral()
-    maven { url = uri("https://jfrog.anythinktech.com/artifactory/overseas_sdk") }
+    maven {
+      url = uri("https://jfrog.anythinktech.com/artifactory/overseas_sdk")
+      content {
+        includeGroupByRegex("com\\.anythink.*")
+      }
+    }
   }
 }
 

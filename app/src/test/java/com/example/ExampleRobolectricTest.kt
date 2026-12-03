@@ -10874,32 +10874,70 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `verify WaliBackgroundSyncRunner enforces WALI session and evaluates Room notifications`() = kotlinx.coroutines.runBlocking {
+  fun `verify PocketBaseRealtimeClient parses SSE events, filters tenants, and evaluates Room notifications`() = kotlinx.coroutines.runBlocking {
     val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     val db = com.example.data.database.AppDatabase.getDatabase(app)
     val authPrefs = app.getSharedPreferences("waliasuh_auth_prefs", Context.MODE_PRIVATE)
     val schoolPrefs = app.getSharedPreferences("waliasuh_school_prefs", Context.MODE_PRIVATE)
     val notifPrefs = app.getSharedPreferences("waliasuh_notif_prefs", Context.MODE_PRIVATE)
-    val schoolId = "SRT-BG-WALI"
+    val schoolId = "SRT-RT-WALI"
 
     try {
+      // 1. Parse PocketBase SSE payload & verify tenant isolation
+      val parentMsgEvt = com.example.data.remote.pocketbase.PocketBaseRealtimeClient.parseSsePayload(
+        eventName = "parent_messages/*",
+        rawJson = """{"action":"create","record":{"id":"abc123def456789","local_id":77,"school_id":"$schoolId"}}"""
+      )
+      org.junit.Assert.assertNotNull(parentMsgEvt)
+      assertEquals("parent_messages", parentMsgEvt?.collection)
+      assertEquals("create", parentMsgEvt?.action)
+      assertEquals(77L, parentMsgEvt?.localId)
+      assertEquals(schoolId, parentMsgEvt?.schoolId)
+
+      org.junit.Assert.assertTrue(
+        com.example.data.remote.pocketbase.PocketBaseRealtimeClient.shouldProcessEventForSession(
+          event = parentMsgEvt!!,
+          activeSchoolId = schoolId,
+          isSuperAdmin = false
+        )
+      )
+      org.junit.Assert.assertFalse(
+        com.example.data.remote.pocketbase.PocketBaseRealtimeClient.shouldProcessEventForSession(
+          event = parentMsgEvt.copy(schoolId = "SEKOLAH-LAIN"),
+          activeSchoolId = schoolId,
+          isSuperAdmin = false
+        )
+      )
+      org.junit.Assert.assertTrue(
+        com.example.data.remote.pocketbase.PocketBaseRealtimeClient.shouldProcessEventForSession(
+          event = parentMsgEvt.copy(schoolId = "SEKOLAH-LAIN"),
+          activeSchoolId = schoolId,
+          isSuperAdmin = true
+        )
+      )
+      org.junit.Assert.assertTrue(
+        com.example.data.remote.pocketbase.PocketBaseRealtimeClient.shouldProcessEventForSession(
+          event = com.example.data.remote.pocketbase.PocketBaseRealtimeEvent(
+            collection = "important_info_posts",
+            action = "create",
+            schoolId = "GLOBAL_ALL"
+          ),
+          activeSchoolId = schoolId,
+          isSuperAdmin = false
+        )
+      )
+
+      // 2. Verify Room snapshot notification evaluation on real-time DB writes
       com.example.util.WaliNotificationCenter.setSystemAlertsEnabled(app, true)
-      com.example.util.WaliNotificationCenter.resetPushBaseline(app, schoolId, "wali.bg", "Ustadz BG")
-
-      // 1. Non-WALI role skips background sync cleanly
-      authPrefs.edit().putString("saved_role", "PARENT").commit()
-      val nonWaliItems = com.example.util.WaliBackgroundSyncRunner.run(app, syncRemote = false)
-      org.junit.Assert.assertTrue(nonWaliItems.isEmpty())
-
-      // 2. Seed WALI session + unread parent chat & urgent shift message in Room
+      com.example.util.WaliNotificationCenter.resetPushBaseline(app, schoolId, "wali.rt", "Ustadz RT")
       authPrefs.edit()
         .putString("saved_role", "WALI")
-        .putString("saved_username", "wali.bg")
-        .putString("saved_wali_name", "Ustadz BG")
+        .putString("saved_username", "wali.rt")
+        .putString("saved_wali_name", "Ustadz RT")
         .commit()
       schoolPrefs.edit()
         .putString("tenant_code", schoolId)
-        .putString("short_name", "SRT BG")
+        .putString("short_name", "SRT RT")
         .commit()
       notifPrefs.edit().putLong("info_penting_last_read_at", System.currentTimeMillis() - 100_000L).commit()
 
@@ -10913,8 +10951,8 @@ class ExampleRobolectricTest {
           dormitory = "Asrama Putra",
           classGrade = "VIII-A",
           schoolId = schoolId,
-          assignedWaliUsername = "wali.bg",
-          assignedWaliName = "Ustadz BG"
+          assignedWaliUsername = "wali.rt",
+          assignedWaliName = "Ustadz RT"
         )
       )
       db.parentMessageDao().insert(
@@ -10943,10 +10981,6 @@ class ExampleRobolectricTest {
           schoolId = schoolId
         )
       )
-
-      val runnerItems = com.example.util.WaliBackgroundSyncRunner.run(app, syncRemote = false)
-      org.junit.Assert.assertTrue(runnerItems.any { it.category == com.example.util.WaliNotifCategory.PARENT_CHAT })
-      org.junit.Assert.assertTrue(runnerItems.any { it.category == com.example.util.WaliNotifCategory.SHIFT_MESSAGE })
 
       val repo = com.example.data.repository.HealthRepository(
         db.childStudentDao(),
@@ -10991,9 +11025,9 @@ class ExampleRobolectricTest {
         context = app,
         repository = repo,
         schoolId = schoolId,
-        schoolShortName = "SRT BG",
-        username = "wali.bg",
-        waliName = "Ustadz BG",
+        schoolShortName = "SRT RT",
+        username = "wali.rt",
+        waliName = "Ustadz RT",
         userRole = com.example.ui.UserRole.WALI
       )
       val items = com.example.util.WaliNotificationCenter.evaluateAndNotify(

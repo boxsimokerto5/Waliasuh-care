@@ -76,13 +76,13 @@ import com.example.data.model.PinnedTaskItem
 import com.example.data.remote.pocketbase.PbSchoolProfileDto
 import com.example.data.remote.pocketbase.PocketBaseConfig
 import com.example.data.remote.pocketbase.PocketBaseIdCodec
+import com.example.data.remote.pocketbase.PocketBaseRealtimeClient
 import com.example.data.remote.pocketbase.PocketBaseSyncManager
 import com.example.data.repository.HealthRepository
 import com.example.util.DateUtils
 import com.example.util.NotificationHelper
 import com.example.util.ParentNotificationCenter
 import com.example.util.ParentNotificationItem
-import com.example.util.ParentSyncNotificationScheduler
 import com.example.util.PasswordGenerator
 import com.example.util.SavedLoginAccount
 import com.example.util.SavedLoginAccountsStore
@@ -90,10 +90,10 @@ import com.example.util.WaliGalleryMediaHelper
 import com.example.util.WaliNotificationCenter
 import com.example.util.WaliNotificationItem
 import com.example.util.WaliNotificationSnapshot
-import com.example.util.WaliSyncNotificationScheduler
 import com.example.util.i18n.AppLanguage
 import com.example.util.i18n.AppLanguageManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -102,6 +102,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -711,6 +712,20 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
+    private val realtimeSyncQueue = Channel<String>(Channel.CONFLATED)
+
+    private val realtimeClient = PocketBaseRealtimeClient(
+        context = application,
+        scope = viewModelScope,
+        onConnectedCatchUp = {
+            realtimeSyncQueue.trySend("CATCHUP")
+        },
+        onEventReceived = { evt ->
+            realtimeSyncQueue.trySend(evt.collection.ifBlank { "CATCHUP" })
+        }
+    )
+    val isRealtimeConnected: StateFlow<Boolean> = realtimeClient.isConnected
+
     init {
         viewModelScope.launch {
             sanitizeExistingIdentityDataInRoom()
@@ -718,19 +733,24 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(application)) {
             when (_currentUserRole.value) {
-                UserRole.ADMIN, UserRole.WALI -> {
+                UserRole.ADMIN, UserRole.WALI, UserRole.GURU_NGAJI, UserRole.PETUGAS_KESEHATAN -> {
                     val activeCode = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
-                    if (_currentUserRole.value == UserRole.WALI) {
-                        WaliSyncNotificationScheduler.schedule(application)
-                    }
                     viewModelScope.launch {
                         PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
                         runUnifiedSchoolCloudSync(activeCode)
+                        if (_currentUserRole.value == UserRole.WALI) {
+                            PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
+                            PocketBaseSyncManager.syncSholatOnlineQuietly(getApplication(), activeCode, repository)
+                            PocketBaseSyncManager.syncShiftHandoversOnlineQuietly(
+                                getApplication(),
+                                activeCode,
+                                repository
+                            )
+                        }
                     }
                 }
                 UserRole.PARENT -> {
                     val activeCode = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
-                    ParentSyncNotificationScheduler.schedule(application)
                     viewModelScope.launch {
                         PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
                         runUnifiedSchoolCloudSync(activeCode)
@@ -741,14 +761,20 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 UserRole.SUPERADMIN -> {
                     viewModelScope.launch {
                         PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
+                        PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
                     }
                 }
                 else -> Unit
             }
-            startMultiTenantForegroundSyncLoop()
+            startRealtimeSyncEngine()
         }
         startParentNotificationObserver()
         startWaliNotificationObserver()
+    }
+
+    override fun onCleared() {
+        realtimeClient.stop()
+        super.onCleared()
     }
 
     private fun startParentNotificationObserver() {
@@ -838,9 +864,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         ParentNotificationCenter.setBackgroundAlertsEnabled(getApplication(), enabled)
         _parentBackgroundAlertsEnabled.value = enabled
         if (enabled && _currentUserRole.value == UserRole.PARENT) {
-            ParentSyncNotificationScheduler.schedule(getApplication())
-        } else {
-            ParentSyncNotificationScheduler.cancel(getApplication())
+            realtimeSyncQueue.trySend("CATCHUP")
         }
     }
 
@@ -960,10 +984,15 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         WaliNotificationCenter.setSystemAlertsEnabled(getApplication(), enabled)
         _waliSystemAlertsEnabled.value = enabled
         if (enabled && _currentUserRole.value == UserRole.WALI) {
-            WaliSyncNotificationScheduler.schedule(getApplication())
-        } else {
-            WaliSyncNotificationScheduler.cancel(getApplication())
+            evaluateWaliNotifications(triggerSystemNotification = !isUnitTestEnvironment())
         }
+    }
+
+    fun onAppForegrounded() {
+        if (isUnitTestEnvironment()) return
+        if (_currentUserRole.value == UserRole.NOT_LOGGED_IN) return
+        if (!PocketBaseConfig.isConfigured(getApplication())) return
+        realtimeClient.reconnectIfNeeded()
     }
 
     fun refreshParentPortalQuietly() {
@@ -980,28 +1009,69 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun startMultiTenantForegroundSyncLoop() {
+    private fun startRealtimeSyncEngine() {
         viewModelScope.launch {
-            while (true) {
-                kotlinx.coroutines.delay(45_000L)
+            combine(_currentUserRole, _schoolProfile) { role, profile ->
+                role to profile.tenantCode.trim().ifBlank { "SRT1-KDR" }
+            }.distinctUntilChanged().collect { (role, schoolCode) ->
+                if (role == UserRole.NOT_LOGGED_IN || !PocketBaseConfig.isConfigured(getApplication())) {
+                    realtimeClient.stop()
+                } else {
+                    realtimeClient.start(
+                        schoolId = schoolCode,
+                        isSuperAdmin = role == UserRole.SUPERADMIN
+                    )
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            for (trigger in realtimeSyncQueue) {
+                // Coalesce rapid batch server writes (180ms) before syncing Room; NOT a periodic loop
+                kotlinx.coroutines.delay(180L)
                 val role = _currentUserRole.value
-                if (role != UserRole.ADMIN && role != UserRole.WALI && role != UserRole.PARENT) continue
-                if (_isSyncing.value) continue
+                if (role == UserRole.NOT_LOGGED_IN) continue
                 if (!PocketBaseConfig.isConfigured(getApplication())) continue
+                if (_isSyncing.value) {
+                    kotlinx.coroutines.delay(350L)
+                }
                 val activeCode = _schoolProfile.value.tenantCode.trim().ifBlank { "SRT1-KDR" }
                 runCatching {
-                    runUnifiedSchoolCloudSync(activeCode)
-                    if (role == UserRole.WALI) {
-                        PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
-                        PocketBaseSyncManager.syncSholatOnlineQuietly(getApplication(), activeCode, repository)
-                        PocketBaseSyncManager.syncShiftHandoversOnlineQuietly(
-                            getApplication(),
-                            activeCode,
-                            repository
-                        )
-                    } else if (role == UserRole.PARENT) {
-                        PocketBaseSyncManager.syncWaliGalleryOnlineQuietly(getApplication(), activeCode, repository)
-                        PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(getApplication(), activeCode, repository)
+                    when (role) {
+                        UserRole.SUPERADMIN -> {
+                            PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
+                            PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
+                        }
+                        UserRole.PARENT -> {
+                            runUnifiedSchoolCloudSync(activeCode)
+                            PocketBaseSyncManager.syncWaliGalleryOnlineQuietly(getApplication(), activeCode, repository)
+                            PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(getApplication(), activeCode, repository)
+                        }
+                        else -> {
+                            runUnifiedSchoolCloudSync(activeCode)
+                            if (role == UserRole.WALI) {
+                                PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
+                                PocketBaseSyncManager.syncSholatOnlineQuietly(getApplication(), activeCode, repository)
+                                PocketBaseSyncManager.syncShiftHandoversOnlineQuietly(
+                                    getApplication(),
+                                    activeCode,
+                                    repository
+                                )
+                                if (trigger == "wali_gallery_posts") {
+                                    PocketBaseSyncManager.syncWaliGalleryOnlineQuietly(
+                                        getApplication(),
+                                        activeCode,
+                                        repository
+                                    )
+                                } else if (trigger == "christian_worship_records") {
+                                    PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(
+                                        getApplication(),
+                                        activeCode,
+                                        repository
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -7186,7 +7256,6 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 displayName = displayName,
                 roleLabel = "WALI"
             )
-            WaliSyncNotificationScheduler.schedule(getApplication())
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 viewModelScope.launch {
                     PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
@@ -7398,9 +7467,6 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 displayName = account.name,
                 roleLabel = savedRoleStr
             )
-            if (resolvedRole == UserRole.WALI) {
-                WaliSyncNotificationScheduler.schedule(getApplication())
-            }
 
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 viewModelScope.launch {
@@ -7494,7 +7560,6 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 activeSchoolCode,
                 parentLink.studentId
             )
-            ParentSyncNotificationScheduler.schedule(getApplication())
 
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 isParentInitialLoginSyncPending = true
@@ -7826,8 +7891,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         if (prevRole == UserRole.WALI) {
             WaliNotificationCenter.resetPushBaseline(getApplication(), prevSchool, prevUsername, prevWaliName)
         }
-        ParentSyncNotificationScheduler.cancel(getApplication())
-        WaliSyncNotificationScheduler.cancel(getApplication())
+        realtimeClient.stop()
         NotificationHelper.cancelAllNotifications(getApplication())
     }
 
