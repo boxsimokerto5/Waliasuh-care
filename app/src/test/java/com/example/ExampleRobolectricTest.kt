@@ -10521,5 +10521,78 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
     assertEquals(2, dismissCount)
   }
+
+  @Test
+  fun `verify PlanScreen renders pastel tabs, empty-state shortcut to All Dates, faskes filters, and plan card`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = com.example.ui.HealthViewModel(app)
+    val indonesianStrings = com.example.util.i18n.AppLanguageManager.stringsFor(
+      com.example.util.i18n.AppLanguage.INDONESIAN
+    )
+    val tomorrowMillis = java.util.Calendar.getInstance().apply {
+      add(java.util.Calendar.DAY_OF_YEAR, 1)
+      set(java.util.Calendar.HOUR_OF_DAY, 10)
+    }.timeInMillis
+    val samplePlan = com.example.data.model.MedicalRecord(
+      id = 801L,
+      studentId = 10L,
+      studentName = "Rafi Pratama",
+      studentDormitory = "Asrama Putra",
+      faskes = "Puskesmas Wates",
+      complaint = "Demam dan batuk ringan",
+      planDate = tomorrowMillis,
+      departureTime = "08:00",
+      status = "PLANNED",
+      escortName = "Ustadz Hendra",
+      createdBy = "Wali Kamar"
+    )
+    val sampleStudent = com.example.data.model.ChildStudent(
+      id = 10L,
+      name = "Rafi Pratama",
+      nis = "31900010",
+      gender = "L",
+      age = 14,
+      dormitory = "Asrama Putra",
+      classGrade = "VIII-A",
+      schoolId = "SRT1-KDR"
+    )
+
+    composeTestRule.setContent {
+      CompositionLocalProvider(com.example.util.i18n.LocalAppStrings provides indonesianStrings) {
+        com.example.ui.screens.PlanScreen(
+          viewModel = vm,
+          plans = listOf(samplePlan),
+          pendingControls = emptyList(),
+          students = listOf(sampleStudent)
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Tabs, Faskes filter chips, FAB, and empty-state shortcut are rendered
+    composeTestRule.onNodeWithTag("tab_plan_today").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("tab_plan_all").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("filter_wates_chip").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("filter_plosoklaten_chip").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("fab_create_plan").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Tidak ada jadwal berobat/kontrol hari ini.").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Lihat 1 Jadwal di Semua Tanggal").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+
+    // Plan card appears on Semua Tanggal
+    composeTestRule.onNodeWithTag("card_plan_801").assertIsDisplayed()
+    composeTestRule.onNodeWithText("1. Rafi Pratama").assertIsDisplayed()
+
+    // Filtering by Plosoklaten hides the Wates card, then switching to Wates restores it
+    composeTestRule.onNodeWithTag("filter_plosoklaten_chip").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("card_plan_801").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Belum ada rencana berobat aktif.").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("filter_wates_chip").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("card_plan_801").assertIsDisplayed()
+  }
 }
+
 
