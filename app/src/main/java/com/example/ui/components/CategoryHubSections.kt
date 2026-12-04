@@ -1536,9 +1536,9 @@ internal fun LazyListScope.tabunganCategoryItems(
                     }
                     Text(
                         text = if (isEn) {
-                            "This savings ledger is strictly PRIVATE: only visible to you as the managing Foster Caregiver (and AnakSuperAdmin), never published to other caregivers or school admins even in the same school. Parents only see it if you check their permission."
+                            "This savings ledger is strictly PRIVATE: only visible to you as the managing Foster Caregiver, never published to other caregivers or school admins even in the same school. Parents only see it if you check their permission."
                         } else {
-                            "Catatan tabungan ini bersifat PRIBADI: hanya dapat dilihat oleh Anda sebagai Wali Asuh pemegang titipan (dan AnakSuperAdmin), tidak dipublikasikan ke Wali Asuh maupun admin lain meski satu sekolah."
+                            "Catatan tabungan ini bersifat PRIBADI: hanya dapat dilihat oleh Anda sebagai Wali Asuh pemegang titipan, tidak dipublikasikan ke Wali Asuh maupun admin lain meski satu sekolah."
                         },
                         fontSize = 11.sp,
                         lineHeight = 15.sp,

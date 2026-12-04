@@ -292,7 +292,7 @@ fun InputTabunganDialog(
                                         modifier = Modifier.size(11.dp)
                                     )
                                     Text(
-                                        text = if (isEn) "Private ledger • Caregiver & AnakSuperAdmin" else "Pribadi • Wali Asuh & AnakSuperAdmin",
+                                        text = if (isEn) "Private ledger • Caregiver Only" else "Pribadi • Khusus Wali Asuh",
                                         fontSize = 10.5.sp,
                                         color = Color(0xFFFEF3C7),
                                         fontWeight = FontWeight.SemiBold,
