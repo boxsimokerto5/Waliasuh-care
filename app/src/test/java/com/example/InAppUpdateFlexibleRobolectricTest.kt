@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.example.util.FlexibleUpdatePromptBanner
+import com.example.util.ForceUpdateBlockingOverlay
 import com.example.util.InAppUpdateCoordinator
 import com.example.util.i18n.AppLanguage
 import com.example.util.i18n.AppLanguageManager
@@ -98,5 +99,40 @@ class InAppUpdateFlexibleRobolectricTest {
         composeTestRule.onNodeWithTag("btn_flexible_update_dismiss").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("banner_flexible_in_app_update").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ForceUpdateBlockingOverlay locks UI when immediate update is required and invokes retry and store callbacks`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val coordinator = InAppUpdateCoordinator(app)
+        var retryClicks = 0
+        var playStoreClicks = 0
+
+        composeTestRule.setContent {
+            val state by coordinator.uiState.collectAsState()
+            CompositionLocalProvider(LocalAppStrings provides AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)) {
+                ForceUpdateBlockingOverlay(
+                    state = state,
+                    onRetryUpdateClick = { retryClicks++ },
+                    onOpenPlayStoreClick = { playStoreClicks++ }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("overlay_force_in_app_update").assertDoesNotExist()
+
+        coordinator.setImmediateUpdateRequiredForTest(required = true, versionCode = 2)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("overlay_force_in_app_update").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Pembaruan Wajib Tersedia").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_force_update_now").performClick()
+        composeTestRule.onNodeWithTag("btn_force_update_playstore").performClick()
+        assertEquals(1, retryClicks)
+        assertEquals(1, playStoreClicks)
+
+        coordinator.handleInstallStatus(status = InstallStatus.INSTALLED)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("overlay_force_in_app_update").assertDoesNotExist()
     }
 }

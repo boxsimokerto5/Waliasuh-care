@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.example.util.FlexibleUpdatePromptBanner
+import com.example.util.ForceUpdateBlockingOverlay
 import com.example.util.InAppUpdateCoordinator
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -163,7 +164,7 @@ class MainActivity : ComponentActivity() {
         TopOnAdManager.init(this)
         inAppUpdateCoordinator = InAppUpdateCoordinator(applicationContext).also { coordinator ->
             coordinator.registerListener()
-            coordinator.checkForFlexibleUpdate(flexibleUpdateLauncher)
+            coordinator.checkForImmediateUpdate(flexibleUpdateLauncher)
         }
         val targetScreen = intent?.getStringExtra("EXTRA_NAV_SCREEN")
         applyIntentExtras(intent)
@@ -298,14 +299,27 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        FlexibleUpdatePromptBanner(
+                        if (!flexibleUpdateState.isImmediateUpdateRequired) {
+                            FlexibleUpdatePromptBanner(
+                                state = flexibleUpdateState,
+                                onRestartClick = { inAppUpdateCoordinator.completeUpdate() },
+                                onDismissClick = { inAppUpdateCoordinator.dismissBanner() },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                            )
+                        }
+
+                        ForceUpdateBlockingOverlay(
                             state = flexibleUpdateState,
-                            onRestartClick = { inAppUpdateCoordinator.completeUpdate() },
-                            onDismissClick = { inAppUpdateCoordinator.dismissBanner() },
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                            onRetryUpdateClick = {
+                                inAppUpdateCoordinator.checkForImmediateUpdate(
+                                    updateLauncher = flexibleUpdateLauncher,
+                                    forceRelaunch = true
+                                )
+                            },
+                            onOpenPlayStoreClick = { inAppUpdateCoordinator.openPlayStoreListing() }
                         )
                     }
                 }
@@ -316,7 +330,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (::inAppUpdateCoordinator.isInitialized) {
-            inAppUpdateCoordinator.checkDownloadedUpdateOnResume()
+            inAppUpdateCoordinator.checkUpdateOnResume(flexibleUpdateLauncher)
         }
     }
 
