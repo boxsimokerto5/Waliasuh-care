@@ -9317,7 +9317,7 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("sheet_school_registration").assertExists()
-    composeTestRule.onNodeWithText("Pendaftaran Sekolah Baru").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Pendaftaran Sekolah Rakyat").assertIsDisplayed()
     composeTestRule.onNodeWithTag("reg_school_name").performScrollTo().performTextInput("Sekolah Rakyat Harapan")
     composeTestRule.onNodeWithTag("reg_city").performScrollTo().performTextInput("Kediri")
     composeTestRule.onNodeWithTag("reg_address").performScrollTo().performTextInput("Jl. Melati No. 8")

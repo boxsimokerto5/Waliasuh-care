@@ -108,6 +108,87 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.security.SecureRandom
+
+object SchoolCodeGenerator {
+    private val secureRandom = SecureRandom()
+
+    fun extractCityPrefix(city: String): String {
+        val cleaned = city.trim()
+            .replace(Regex("^(kabupaten\\s+|kota\\s+|administrasi\\s+|kab\\.\\s*|adm\\.\\s*)", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .filter { it.isLetterOrDigit() }
+            .take(3)
+            .uppercase()
+        return cleaned.ifBlank { "REG" }
+    }
+
+    fun generateUnusedSchoolCode(
+        city: String,
+        usedCodes: Set<String>
+    ): String {
+        val prefix = "SRT-${extractCityPrefix(city)}"
+        val normalizedUsed = usedCodes.asSequence()
+            .map { it.trim().uppercase() }
+            .filter { it.isNotBlank() }
+            .toHashSet()
+
+        for (attempt in 0 until 600) {
+            val digits = 1000 + secureRandom.nextInt(9000)
+            val candidate = "$prefix$digits"
+            if (candidate !in normalizedUsed) {
+                return candidate
+            }
+        }
+        val remainingFourDigit = (1000..9999)
+            .map { "$prefix$it" }
+            .filter { it !in normalizedUsed }
+        if (remainingFourDigit.isNotEmpty()) {
+            return remainingFourDigit[secureRandom.nextInt(remainingFourDigit.size)]
+        }
+        while (true) {
+            val digits = 10000 + secureRandom.nextInt(90000)
+            val candidate = "$prefix$digits"
+            if (candidate !in normalizedUsed) return candidate
+        }
+    }
+
+    fun generateUnusedAdminUsername(
+        schoolName: String,
+        usedUsernames: Set<String>
+    ): String {
+        val cleanSchool = schoolName.trim()
+            .lowercase()
+            .filter { it.isLetterOrDigit() }
+            .take(10)
+            .ifBlank { "sekolah" }
+        val prefix = "admin_${cleanSchool}_"
+        val normalizedUsed = usedUsernames.asSequence()
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .toHashSet()
+
+        for (attempt in 0 until 600) {
+            val digits = 1000 + secureRandom.nextInt(9000)
+            val candidate = "$prefix$digits"
+            if (candidate !in normalizedUsed) {
+                return candidate
+            }
+        }
+        val remainingFourDigit = (1000..9999)
+            .map { "$prefix$it" }
+            .filter { it !in normalizedUsed }
+        if (remainingFourDigit.isNotEmpty()) {
+            return remainingFourDigit[secureRandom.nextInt(remainingFourDigit.size)]
+        }
+        while (true) {
+            val digits = 10000 + secureRandom.nextInt(90000)
+            val candidate = "$prefix$digits"
+            if (candidate !in normalizedUsed) return candidate
+        }
+    }
+}
 
 data class SwitchableSchoolOption(
     val tenantCode: String,
@@ -1246,6 +1327,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                         picName = cleanProfile.adminName
                     )
                     repository.updateSchoolRegistration(updatedReg)
+                    PocketBaseConfig.markSchoolRegistrationPendingUpload(getApplication(), updatedReg.id)
                     if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                         PocketBaseSyncManager.uploadSingleSchoolRegistration(getApplication(), updatedReg)
                     }
@@ -7626,10 +7708,16 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             val newId = repository.insertSchoolRegistration(reg)
             val saved = reg.copy(id = newId)
             PocketBaseConfig.clearSchoolRegistrationDeletedTokens(getApplication(), saved)
-            onComplete(saved)
-            if (!isUnitTestEnvironment()) {
-                PocketBaseSyncManager.uploadSingleSchoolRegistration(getApplication(), saved)
+            PocketBaseConfig.markSchoolRegistrationPendingUpload(getApplication(), saved.id)
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                val uploadJob = viewModelScope.launch {
+                    PocketBaseSyncManager.uploadSingleSchoolRegistration(getApplication(), saved)
+                }
+                withTimeoutOrNull(4500L) {
+                    uploadJob.join()
+                }
             }
+            onComplete(saved)
         }
     }
 
@@ -7638,11 +7726,44 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         onApproved: (SchoolRegistration) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val cleanSchool = registration.schoolName.trim().lowercase().replace(" ", "").filter { it.isLetterOrDigit() }.take(10)
-            val cityAbbr = registration.city.trim().replace("Kota", "").replace("Kabupaten", "").replace("Kab.", "").trim().take(3).uppercase()
-            val codeSuffix = (registration.id % 1000L).toString().padStart(2, '0')
-            val schoolCode = "SRT-${cityAbbr.ifBlank { "REG" }}$codeSuffix"
-            val adminUsername = "admin_${cleanSchool.ifBlank { "sekolah" }}_${registration.id % 10000L}"
+            val localRegs = repository.getAllSchoolRegistrationsList()
+            val usedCodes = linkedSetOf("SRT1-KDR")
+            val usedUsernames = linkedSetOf("ekowahyudiadmin", "superadmin", "anaksuperadmin")
+            _schoolProfile.value.tenantCode.trim().uppercase().takeIf { it.isNotBlank() }?.let {
+                usedCodes.add(it)
+            }
+            usedCodes.addAll(
+                _remoteSchoolProfiles.value.keys
+                    .map { it.trim().uppercase() }
+                    .filter { it.isNotBlank() }
+            )
+            usedCodes.addAll(PocketBaseConfig.getDeletedSchoolCodes(getApplication()))
+            localRegs.forEach { existing ->
+                existing.generatedSchoolCode.trim().uppercase().takeIf { it.isNotBlank() }?.let {
+                    usedCodes.add(it)
+                }
+                existing.generatedAdminUsername.trim().lowercase().takeIf { it.isNotBlank() }?.let {
+                    usedUsernames.add(it)
+                }
+            }
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                val remoteUsed = withTimeoutOrNull(3000L) {
+                    PocketBaseSyncManager.fetchUsedSchoolCodesAndUsernames(getApplication())
+                }
+                if (remoteUsed != null) {
+                    usedCodes.addAll(remoteUsed.first)
+                    usedUsernames.addAll(remoteUsed.second)
+                }
+            }
+
+            val schoolCode = SchoolCodeGenerator.generateUnusedSchoolCode(
+                city = registration.city,
+                usedCodes = usedCodes
+            )
+            val adminUsername = SchoolCodeGenerator.generateUnusedAdminUsername(
+                schoolName = registration.schoolName,
+                usedUsernames = usedUsernames
+            )
             val adminPassword = PasswordGenerator.generateRandomPassword()
 
             val updated = registration.copy(
@@ -7653,11 +7774,19 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 generatedAdminPassword = adminPassword,
                 approvedDate = System.currentTimeMillis()
             )
+            PocketBaseConfig.clearSchoolRegistrationDeletedTokens(getApplication(), updated)
+            PocketBaseConfig.clearSchoolCodeDeletedToken(getApplication(), updated.generatedSchoolCode)
+            PocketBaseConfig.markSchoolRegistrationPendingUpload(getApplication(), updated.id)
             repository.updateSchoolRegistration(updated)
-            onApproved(updated)
-            if (!isUnitTestEnvironment()) {
-                PocketBaseSyncManager.uploadSingleSchoolRegistration(getApplication(), updated)
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                val uploadJob = viewModelScope.launch {
+                    PocketBaseSyncManager.uploadSingleSchoolRegistration(getApplication(), updated)
+                }
+                withTimeoutOrNull(3500L) {
+                    uploadJob.join()
+                }
             }
+            onApproved(updated)
         }
     }
 
@@ -7678,6 +7807,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
             )
+            PocketBaseConfig.markSchoolRegistrationPendingUpload(getApplication(), updated.id)
             repository.updateSchoolRegistration(updated)
             onComplete(updated)
             if (!isUnitTestEnvironment()) {
@@ -7692,6 +7822,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         viewModelScope.launch {
             val updated = registration.copy(status = "SUSPENDED")
+            PocketBaseConfig.markSchoolRegistrationPendingUpload(getApplication(), updated.id)
             repository.updateSchoolRegistration(updated)
             onComplete(updated)
             if (!isUnitTestEnvironment()) {
@@ -7706,6 +7837,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         viewModelScope.launch {
             val updated = registration.copy(status = "APPROVED")
+            PocketBaseConfig.clearSchoolRegistrationDeletedTokens(getApplication(), updated)
+            PocketBaseConfig.clearSchoolCodeDeletedToken(getApplication(), updated.generatedSchoolCode)
+            PocketBaseConfig.markSchoolRegistrationPendingUpload(getApplication(), updated.id)
             repository.updateSchoolRegistration(updated)
             onComplete(updated)
             if (!isUnitTestEnvironment()) {
@@ -7719,6 +7853,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
+            PocketBaseConfig.clearSchoolRegistrationPendingUpload(getApplication(), registration.id)
             PocketBaseConfig.markSchoolRegistrationDeleted(getApplication(), registration)
             if (registration.generatedSchoolCode.isNotBlank()) {
                 repository.deleteStudentsBySchool(registration.generatedSchoolCode)
@@ -7786,6 +7921,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     generatedAdminPassword = cleanPass
                 )
                 repository.updateSchoolRegistration(updated)
+                PocketBaseConfig.markSchoolRegistrationPendingUpload(getApplication(), updated.id)
                 _currentUsername.value = lockedUsername
                 _sessionLoginCredentialHint.value = null
                 _savedLoginAccounts.value = SavedLoginAccountsStore.updatePasswordIfSaved(
@@ -7830,6 +7966,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 val insertedId = repository.insertSchoolRegistration(pilotReg)
                 val saved = pilotReg.copy(id = insertedId)
+                PocketBaseConfig.markSchoolRegistrationPendingUpload(getApplication(), saved.id)
                 _currentUsername.value = lockedUsername
                 _sessionLoginCredentialHint.value = null
                 _savedLoginAccounts.value = SavedLoginAccountsStore.updatePasswordIfSaved(

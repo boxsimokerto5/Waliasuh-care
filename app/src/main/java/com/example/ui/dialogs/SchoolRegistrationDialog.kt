@@ -118,6 +118,7 @@ fun SchoolRegistrationDialog(
     var picPhone by remember { mutableStateOf("") }
 
     var submittedRegistration by remember { mutableStateOf<SchoolRegistration?>(null) }
+    var isSubmitting by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     // Palet warna lembut serasi dengan Login & modul utama aplikasi
@@ -949,6 +950,7 @@ fun SchoolRegistrationDialog(
 
                             Button(
                                 onClick = {
+                                    if (isSubmitting) return@Button
                                     if (schoolName.isBlank() || city.isBlank() || address.isBlank() || picName.isBlank() || picPhone.isBlank()) {
                                         errorMessage = if (isEn) {
                                             "Please complete all required fields marked with (*)"
@@ -957,6 +959,8 @@ fun SchoolRegistrationDialog(
                                         }
                                         return@Button
                                     }
+                                    errorMessage = null
+                                    isSubmitting = true
                                     val count = (estimatedWaliText.toIntOrNull() ?: 1).coerceAtLeast(1)
                                     onSubmit(
                                         schoolName.trim(),
@@ -967,6 +971,7 @@ fun SchoolRegistrationDialog(
                                         picEmail.trim(),
                                         picPhone.trim()
                                     ) { saved ->
+                                        isSubmitting = false
                                         submittedRegistration = saved
                                         Toast.makeText(
                                             context,
@@ -979,6 +984,7 @@ fun SchoolRegistrationDialog(
                                         ).show()
                                     }
                                 },
+                                enabled = !isSubmitting,
                                 shape = RoundedCornerShape(14.dp),
                                 contentPadding = PaddingValues(horizontal = 14.dp),
                                 modifier = Modifier
@@ -997,7 +1003,12 @@ fun SchoolRegistrationDialog(
                                 )
                                 Spacer(modifier = Modifier.width(7.dp))
                                 Text(
-                                    text = if (isEn) "Submit Registration" else "Kirim Pengajuan",
+                                    text = when {
+                                        isSubmitting && isEn -> "Sending..."
+                                        isSubmitting -> "Mengirim..."
+                                        isEn -> "Submit Registration"
+                                        else -> "Kirim Pengajuan"
+                                    },
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )

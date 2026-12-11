@@ -688,17 +688,72 @@ object PocketBaseSyncManager {
         }
 
     // --- School Registrations ---
-    suspend fun uploadSingleSchoolRegistration(context: Context, reg: SchoolRegistration) =
+    suspend fun uploadSingleSchoolRegistration(context: Context, reg: SchoolRegistration): Boolean =
         withContext(Dispatchers.IO) {
-            if (!PocketBaseConfig.isConfigured(context)) return@withContext
-            try {
-                val service = PocketBaseClient.getService(context) ?: return@withContext
-                val dto = PbSchoolRegistrationDto.fromDomain(reg)
-                upsertSingleDto(service, "school_registrations", dto.id!!, dto)
+            if (!PocketBaseConfig.isConfigured(context)) {
+                PocketBaseConfig.markSchoolRegistrationPendingUpload(context, reg.id)
+                return@withContext false
+            }
+            return@withContext try {
+                val service = PocketBaseClient.getService(context)
+                if (service == null) {
+                    PocketBaseConfig.markSchoolRegistrationPendingUpload(context, reg.id)
+                    false
+                } else {
+                    val dto = PbSchoolRegistrationDto.fromDomain(reg)
+                    val ok = upsertSingleDto(service, "school_registrations", dto.id!!, dto)
+                    if (ok) {
+                        PocketBaseConfig.clearSchoolRegistrationPendingUpload(context, reg.id)
+                    } else {
+                        PocketBaseConfig.markSchoolRegistrationPendingUpload(context, reg.id)
+                    }
+                    ok
+                }
             } catch (e: Exception) {
-                Log.e(TAG, "Silent error uploadSingleSchoolRegistration ke PocketBase", e)
+                PocketBaseConfig.markSchoolRegistrationPendingUpload(context, reg.id)
+                Log.e(TAG, "Error uploadSingleSchoolRegistration ke PocketBase", e)
+                false
             }
         }
+
+    /**
+     * Mengambil seluruh kode sekolah dan username admin yang sudah terpakai di PocketBase
+     * agar persetujuan sekolah baru selalu mendapat kode acak 4 digit yang benar-benar belum terpakai.
+     */
+    suspend fun fetchUsedSchoolCodesAndUsernames(
+        context: Context
+    ): Pair<Set<String>, Set<String>> = withContext(Dispatchers.IO) {
+        if (!PocketBaseConfig.isConfigured(context)) return@withContext emptySet<String>() to emptySet()
+        val service = PocketBaseClient.getService(context) ?: return@withContext emptySet<String>() to emptySet()
+        val usedCodes = linkedSetOf<String>()
+        val usedUsernames = linkedSetOf<String>()
+        runCatching {
+            val regs = fetchAllPages { page ->
+                service.listSchoolRegistrations(page = page, perPage = 500)
+            }.getOrNull().orEmpty()
+            for (dto in regs) {
+                val code = dto.generatedSchoolCode.orEmpty().trim().uppercase()
+                if (code.isNotBlank()) usedCodes.add(code)
+                val uname = dto.generatedAdminUsername.orEmpty().trim().lowercase()
+                if (uname.isNotBlank()) usedUsernames.add(uname)
+            }
+        }
+        runCatching {
+            val profiles = fetchAllPages { page ->
+                service.listSchoolProfiles(page = page, perPage = 500)
+            }.getOrNull().orEmpty()
+            for (dto in profiles) {
+                val rawSchoolId = dto.schoolId.orEmpty().trim().uppercase()
+                if (rawSchoolId.isNotBlank() &&
+                    rawSchoolId != PbSchoolProfileDto.GLOBAL_DASHBOARD_LAYOUT_SCHOOL_ID &&
+                    rawSchoolId != PbSchoolProfileDto.GLOBAL_DASHBOARD_BANNER_SCHOOL_ID
+                ) {
+                    usedCodes.add(rawSchoolId)
+                }
+            }
+        }
+        usedCodes to usedUsernames
+    }
 
     suspend fun deleteRemoteSchoolRegistration(context: Context, regId: Long) =
         deleteRemoteSchoolRegistration(
@@ -1927,31 +1982,68 @@ object PocketBaseSyncManager {
         if (!PocketBaseConfig.isConfigured(context)) return@withContext
         val service = PocketBaseClient.getService(context) ?: return@withContext
 
+        val activeApprovedCodes = linkedSetOf<String>()
         try {
+            val pendingUploadIds = PocketBaseConfig.getPendingSchoolRegistrationUploadIds(context)
+            val localRegs = repository.getAllSchoolRegistrationsList()
+            val pendingRetriedMap = linkedMapOf<Long, SchoolRegistration>()
+
+            if (pendingUploadIds.isNotEmpty()) {
+                for (localReg in localRegs) {
+                    if (localReg.id in pendingUploadIds &&
+                        !PocketBaseConfig.isSchoolRegistrationDeleted(context, localReg)
+                    ) {
+                        val dto = PbSchoolRegistrationDto.fromDomain(localReg)
+                        val uploaded = runCatching {
+                            upsertSingleDto(service, "school_registrations", dto.id!!, dto)
+                        }.getOrDefault(false)
+                        if (uploaded) {
+                            PocketBaseConfig.clearSchoolRegistrationPendingUpload(context, localReg.id)
+                        }
+                        pendingRetriedMap[localReg.id] = localReg
+                    }
+                }
+            }
+
             val remoteRegsResult = fetchAllPages { page ->
                 service.listSchoolRegistrations(page = page, perPage = 500)
             }
             val remoteDtos = remoteRegsResult.getOrNull().orEmpty()
-            val activeRegs = mutableListOf<SchoolRegistration>()
+            val activeRegsById = linkedMapOf<Long, SchoolRegistration>()
             for (dto in remoteDtos) {
                 val domain = dto.toDomainModel()
                 if (PocketBaseConfig.isSchoolRegistrationDeleted(context, domain)) {
                     dto.id?.takeIf { it.isNotBlank() }?.let { remoteId ->
                         runCatching { service.deleteRecord("school_registrations", remoteId) }
                     }
-                    if (domain.generatedSchoolCode.isNotBlank()) {
-                        runCatching { repository.deleteSchoolRegistrationsByCode(domain.generatedSchoolCode) }
-                    }
                     if (domain.id > 0L) {
                         runCatching { repository.deleteSchoolRegistrationById(domain.id) }
                     }
                 } else {
-                    activeRegs.add(domain)
+                    val effective = pendingRetriedMap[domain.id] ?: domain
+                    activeRegsById[effective.id] = effective
                 }
             }
+            for ((pendingId, pendingReg) in pendingRetriedMap) {
+                if (!activeRegsById.containsKey(pendingId)) {
+                    activeRegsById[pendingId] = pendingReg
+                }
+            }
+
+            val activeRegs = activeRegsById.values.toList()
             if (activeRegs.isNotEmpty()) {
                 repository.insertAllSchoolRegistrations(activeRegs)
             }
+            (activeRegs + localRegs.filter { !PocketBaseConfig.isSchoolRegistrationDeleted(context, it) })
+                .filter {
+                    it.status.equals("APPROVED", ignoreCase = true) &&
+                        it.generatedSchoolCode.isNotBlank()
+                }
+                .forEach { reg ->
+                    val codeUpper = reg.generatedSchoolCode.trim().uppercase()
+                    activeApprovedCodes.add(codeUpper)
+                    PocketBaseConfig.clearSchoolCodeDeletedToken(context, codeUpper)
+                }
         } catch (e: Exception) {
             Log.e(TAG, "Silent error sync school_registrations", e)
         }
@@ -1962,7 +2054,10 @@ object PocketBaseSyncManager {
             }
             val remoteWali = remoteWaliResult.getOrNull()
                 ?.map { it.toDomainModel() }
-                ?.filterNot { PocketBaseConfig.isSchoolCodeDeleted(context, it.schoolId) }
+                ?.filterNot {
+                    val codeUpper = it.schoolId.trim().uppercase()
+                    PocketBaseConfig.isSchoolCodeDeleted(context, codeUpper) && codeUpper !in activeApprovedCodes
+                }
                 .orEmpty()
             if (remoteWali.isNotEmpty()) {
                 repository.insertAllWaliAccounts(remoteWali)
@@ -1995,7 +2090,10 @@ object PocketBaseSyncManager {
             }
             val remoteParents = remoteParentResult.getOrNull()
                 ?.map { it.toDomainModel() }
-                ?.filterNot { PocketBaseConfig.isSchoolCodeDeleted(context, it.schoolId) }
+                ?.filterNot {
+                    val codeUpper = it.schoolId.trim().uppercase()
+                    PocketBaseConfig.isSchoolCodeDeleted(context, codeUpper) && codeUpper !in activeApprovedCodes
+                }
                 .orEmpty()
             val activeParents = mutableListOf<ParentAccessLink>()
             for (link in remoteParents) {
