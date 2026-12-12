@@ -282,6 +282,7 @@ fun DashboardScreen(
     val bibleBookmarks by viewModel.bibleBookmarks.collectAsStateWithLifecycle()
     val bibleNotes by viewModel.bibleNotes.collectAsStateWithLifecycle()
     val sharedJournalNotes by viewModel.sharedJournalNotes.collectAsStateWithLifecycle()
+    val schoolCalendarNotes by viewModel.schoolCalendarNotes.collectAsStateWithLifecycle()
     val isUploadingStudentPhoto by viewModel.isUploadingStudentPhoto.collectAsStateWithLifecycle()
     val waliGalleryPosts by viewModel.waliGalleryPosts.collectAsStateWithLifecycle()
     val isPublishingGalleryPost by viewModel.isPublishingGalleryPost.collectAsStateWithLifecycle()
@@ -320,6 +321,11 @@ fun DashboardScreen(
     LaunchedEffect(modalState.showSharedJournalSheet) {
         if (modalState.showSharedJournalSheet) {
             viewModel.syncSharedJournalNotesOnlineQuietly()
+        }
+    }
+    LaunchedEffect(modalState.showSchoolCalendarSheet) {
+        if (modalState.showSchoolCalendarSheet) {
+            viewModel.syncSchoolCalendarNotesOnlineQuietly()
         }
     }
     LaunchedEffect(currentUserRole) {
@@ -747,6 +753,10 @@ fun DashboardScreen(
                             modalState.absenSholatInitialScope = "ALL"
                             modalState.absenSholatInitialStudent = null
                             modalState.showAbsenSholatSheet = true
+                        },
+                        onOpenCalendar = {
+                            TopOnAdManager.onUserActionClick(context)
+                            modalState.showSchoolCalendarSheet = true
                         }
                     )
                 }
@@ -2374,6 +2384,34 @@ fun DashboardScreen(
             }
         )
     }
+
+    if (modalState.showSchoolCalendarSheet) {
+        com.example.ui.dialogs.SchoolCalendarSheet(
+            schoolProfile = schoolProfile,
+            calendarNotes = schoolCalendarNotes,
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
+            isAdmin = isAdminUser,
+            isAnakSuperAdmin = isAnakSuperAdmin,
+            onSaveNote = { existing, dateKey, dateMillis, category, title, desc, onResult ->
+                viewModel.saveSchoolCalendarNote(
+                    existingNote = existing,
+                    dateKey = dateKey,
+                    dateMillis = dateMillis,
+                    category = category,
+                    title = title,
+                    description = desc,
+                    onResult = onResult
+                )
+            },
+            onDeleteNote = { note, onResult ->
+                viewModel.deleteSchoolCalendarNote(note, onResult)
+            },
+            onDismiss = {
+                modalState.showSchoolCalendarSheet = false
+            }
+        )
+    }
 }
 
 @Composable
@@ -2616,6 +2654,9 @@ private fun DashboardVisitAndParentModalsHost(
 
     modalState.visitStudentForDetail?.let { selected ->
         val detailStudent = students.firstOrNull { it.id == selected.id } ?: selected
+        val canEditDetailStudent = remember(detailStudent, isAdminUser, currentUsername, waliName) {
+            viewModel.canCurrentUserEditStudent(detailStudent)
+        }
         val stRecords = allRecords.filter { it.studentId == detailStudent.id }
         StudentDetailDialog(
             student = detailStudent,
@@ -2645,10 +2686,10 @@ private fun DashboardVisitAndParentModalsHost(
             onDeleteFastingRecord = { rec -> viewModel.deleteFastingRecord(rec) },
             onDeleteSholatRecord = { rec -> viewModel.deleteSholatRecord(rec) },
             isUploadingPhoto = isUploadingStudentPhoto,
-            onUploadStudentPhoto = { target, uri, cb ->
+            onUploadStudentPhoto = if (!canEditDetailStudent) null else { target, uri, cb ->
                 viewModel.uploadStudentProfilePhoto(target, uri, cb)
             },
-            onRemoveStudentPhoto = { target, cb ->
+            onRemoveStudentPhoto = if (!canEditDetailStudent) null else { target, cb ->
                 viewModel.removeStudentProfilePhoto(target, cb)
             },
             onDismiss = { modalState.visitStudentForDetail = null }

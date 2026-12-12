@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
@@ -113,6 +115,7 @@ fun DashboardTopHeroPager(
     onSelectInpatientRecord: (MedicalRecord) -> Unit,
     onOpenInpatientPicker: (String, List<MedicalRecord>) -> Unit,
     onOpenAbsenSholat: () -> Unit,
+    onOpenCalendar: () -> Unit = {},
     modifier: Modifier = Modifier,
     weatherFetcher: (suspend (IndonesiaCitySpec) -> String?)? = null
 ) {
@@ -222,7 +225,8 @@ fun DashboardTopHeroPager(
                     onNavigateToProfile = onNavigateToProfile,
                     onAddPlan = onAddPlan,
                     onSelectInpatientRecord = onSelectInpatientRecord,
-                    onOpenInpatientPicker = onOpenInpatientPicker
+                    onOpenInpatientPicker = onOpenInpatientPicker,
+                    onOpenCalendar = onOpenCalendar
                 )
 
                 1 -> TodayPrayerTimesHeroCard(
@@ -385,7 +389,8 @@ private fun TodayCareHeroCard(
     onNavigateToProfile: () -> Unit,
     onAddPlan: () -> Unit,
     onSelectInpatientRecord: (MedicalRecord) -> Unit,
-    onOpenInpatientPicker: (String, List<MedicalRecord>) -> Unit
+    onOpenInpatientPicker: (String, List<MedicalRecord>) -> Unit,
+    onOpenCalendar: () -> Unit = {}
 ) {
     val heroGradient = if (isDarkSurface) {
         listOf(Color(0xFF064E3B), Color(0xFF065F46), Color(0xFF047857))
@@ -711,23 +716,62 @@ private fun TodayCareHeroCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (isEn) {
-                                "$totalToday/$totalSchoolStudents Students Scheduled"
-                            } else {
-                                "$totalToday/$totalSchoolStudents Siswa Dijadwalkan"
-                            },
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = heroSubtitleColor
-                        )
-                        if (upcomingCount > 0) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
                             Text(
-                                text = if (isEn) "+$upcomingCount upcoming" else "+$upcomingCount mendatang",
+                                text = if (isEn) {
+                                    "$totalToday/$totalSchoolStudents Students Scheduled"
+                                } else {
+                                    "$totalToday/$totalSchoolStudents Siswa Dijadwalkan"
+                                },
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = heroDateText
+                                fontWeight = FontWeight.SemiBold,
+                                color = heroSubtitleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            if (upcomingCount > 0) {
+                                Text(
+                                    text = if (isEn) "+$upcomingCount upcoming" else "+$upcomingCount mendatang",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = heroDateText,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            onClick = onOpenCalendar,
+                            shape = RoundedCornerShape(9.dp),
+                            color = if (isDarkSurface) Color(0xFF022C22).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.94f),
+                            border = BorderStroke(1.dp, heroBorderColor),
+                            shadowElevation = 1.dp,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 32.dp)
+                                .testTag("btn_dashboard_care_calendar")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarMonth,
+                                    contentDescription = if (isEn) "Open School Calendar" else "Buka Kalender Sekolah",
+                                    tint = heroDateText,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (isEn) "Calendar" else "Kalender",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = heroDateText,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }

@@ -43,6 +43,7 @@ import com.example.util.i18n.AppLanguage
 import com.example.util.i18n.AppLanguageManager
 import com.example.util.i18n.LocalAppStrings
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -825,4 +826,181 @@ class TandemWaliRobolectricTest {
         assertTrue("tandem_walis_json" in linkCols)
         assertTrue("share_with_tandem" in konselingCols)
     }
+
+    @Test
+    fun `verify StudentsScreen and StudentDetailDialog edit buttons only appear for claimed students under Wali role and all students under Admin`(): Unit = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(app)
+        val schoolId = "SCH-CLAIM-EDIT"
+        clearSchoolData(db, schoolId)
+
+        val waliA = WaliAccount(
+            id = 9301L,
+            name = "Ustadz Andi",
+            username = "andi_wali",
+            password = "pw1",
+            dormitory = "Asrama Putra",
+            phone = "08111111111",
+            schoolId = schoolId
+        )
+        val waliB = WaliAccount(
+            id = 9302L,
+            name = "Ustadz Budi",
+            username = "budi_wali",
+            password = "pw2",
+            dormitory = "Asrama Putra",
+            phone = "08222222222",
+            schoolId = schoolId
+        )
+        db.waliAccountDao().insertAll(listOf(waliA, waliB))
+
+        val now = System.currentTimeMillis()
+        val tandemJson = TandemWaliHelper.serializeMembers(
+            listOf(TandemWaliMember(username = waliA.username, name = waliA.name, addedAt = now))
+        )
+
+        val claimedByA = ChildStudent(
+            id = 9311L,
+            name = "Ahmad Klaim A",
+            nis = "9311",
+            gender = "L",
+            age = 13,
+            dormitory = "Asrama Putra",
+            classGrade = "VII-A",
+            assignedWaliUsername = waliA.username,
+            assignedWaliName = waliA.name,
+            schoolId = schoolId
+        )
+        val tandemWithA = ChildStudent(
+            id = 9312L,
+            name = "Bagus Tandem A",
+            nis = "9312",
+            gender = "L",
+            age = 13,
+            dormitory = "Asrama Putra",
+            classGrade = "VII-B",
+            assignedWaliUsername = waliB.username,
+            assignedWaliName = waliB.name,
+            tandemWalisJson = tandemJson,
+            schoolId = schoolId
+        )
+        val claimedByOther = ChildStudent(
+            id = 9313L,
+            name = "Candra Milik B",
+            nis = "9313",
+            gender = "L",
+            age = 14,
+            dormitory = "Asrama Putra",
+            classGrade = "VIII-A",
+            assignedWaliUsername = waliB.username,
+            assignedWaliName = waliB.name,
+            schoolId = schoolId
+        )
+        val unclaimed = ChildStudent(
+            id = 9314L,
+            name = "Dedi Belum Diklaim",
+            nis = "9314",
+            gender = "L",
+            age = 14,
+            dormitory = "Asrama Putra",
+            classGrade = "VIII-B",
+            schoolId = schoolId
+        )
+        val testStudents = listOf(claimedByA, tandemWithA, claimedByOther, unclaimed)
+        testStudents.forEach { db.childStudentDao().insert(it) }
+
+        val vm = HealthViewModel(app)
+        vm.updateSchoolProfile(SchoolProfile(tenantCode = schoolId, schoolName = "Sekolah Uji Klaim"))
+        val loginRes = vm.executeLogin(waliA.username, waliA.password)
+        assertTrue(loginRes is LoginResult.SuccessWali)
+
+        assertTrue(vm.canCurrentUserEditStudent(claimedByA))
+        assertTrue(vm.canCurrentUserEditStudent(tandemWithA))
+        assertFalse(vm.canCurrentUserEditStudent(claimedByOther))
+        assertFalse(vm.canCurrentUserEditStudent(unclaimed))
+
+        // Wali creating a new student auto-claims ownership so they can edit it immediately
+        vm.addStudent(
+            name = "Eko Baru Wali",
+            nis = "9315",
+            gender = "L",
+            age = 12,
+            dormitory = "Asrama Putra",
+            classGrade = "VII-C",
+            allergies = "",
+            bloodType = "O",
+            emergencyContact = "",
+            specialNotes = ""
+        )
+        var createdStudent: ChildStudent? = null
+        for (i in 1..25) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            createdStudent = db.childStudentDao().getStudentsBySchool(schoolId).first()
+                .firstOrNull { it.name == "Eko Baru Wali" }
+            if (createdStudent != null) break
+            delay(30)
+        }
+        assertNotNull(createdStudent)
+        assertEquals(waliA.username, createdStudent!!.assignedWaliUsername)
+        assertTrue(vm.canCurrentUserEditStudent(createdStudent))
+
+        val indonesianStrings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides indonesianStrings) {
+                com.example.ui.screens.StudentsScreen(
+                    viewModel = vm,
+                    students = testStudents,
+                    records = emptyList(),
+                    searchQuery = ""
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Claimed (primary + tandem) show edit button; other-wali and unclaimed do not
+        composeTestRule.onNodeWithTag("btn_edit_student_${claimedByA.id}").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_edit_student_${tandemWithA.id}").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_edit_student_${claimedByOther.id}").assertDoesNotExist()
+        composeTestRule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("card_student_${unclaimed.id}"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("card_student_${unclaimed.id}").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_edit_student_${unclaimed.id}").assertDoesNotExist()
+
+        // Opening detail dialog for another Wali's student hides edit buttons & photo edit icon
+        composeTestRule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("card_student_${claimedByOther.id}"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("card_student_${claimedByOther.id}").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("student_detail_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_edit_student_detail").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("btn_edit_student_profile").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("btn_student_large_photo_manage").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Tutup").performClick()
+        composeTestRule.waitForIdle()
+
+        // Opening detail dialog for claimed student shows edit buttons
+        composeTestRule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("card_student_${claimedByA.id}"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("card_student_${claimedByA.id}").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("btn_edit_student_detail").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Tutup").performClick()
+        composeTestRule.waitForIdle()
+
+        // Switching to Admin unlocks edit buttons for all students including unclaimed & other-wali
+        vm.switchRoleToAdmin()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("card_student_${claimedByOther.id}"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("btn_edit_student_${claimedByOther.id}").assertIsDisplayed()
+        composeTestRule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("card_student_${unclaimed.id}"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("btn_edit_student_${unclaimed.id}").assertIsDisplayed()
+    }
 }
+

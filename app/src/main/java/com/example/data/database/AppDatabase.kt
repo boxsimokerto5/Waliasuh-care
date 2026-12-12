@@ -42,6 +42,7 @@ import com.example.data.dao.InfoPentingReactionDao
 import com.example.data.dao.SholatRecordDao
 import com.example.data.dao.SharedJournalNoteDao
 import com.example.data.dao.ShiftHandoverDao
+import com.example.data.dao.SchoolCalendarNoteDao
 import com.example.data.dao.ChatMediaLocalSaveDao
 import com.example.data.dao.BibleBookmarkDao
 import com.example.data.dao.BibleNoteDao
@@ -71,6 +72,7 @@ import com.example.data.model.ParentExpectation
 import com.example.data.model.ParentMessage
 import com.example.data.model.SharedJournalNote
 import com.example.data.model.ShiftHandoverReport
+import com.example.data.model.SchoolCalendarNote
 import com.example.data.model.SholatRecord
 import com.example.data.model.TabunganLog
 import com.example.data.model.TabunganTransaction
@@ -120,9 +122,10 @@ import com.example.data.model.WaliShiftCode
         BibleBookmark::class,
         BibleNote::class,
         SharedJournalNote::class,
-        ShiftHandoverReport::class
+        ShiftHandoverReport::class,
+        SchoolCalendarNote::class
     ],
-    version = 44,
+    version = 45,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -162,6 +165,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bibleNoteDao(): BibleNoteDao
     abstract fun sharedJournalNoteDao(): SharedJournalNoteDao
     abstract fun shiftHandoverDao(): ShiftHandoverDao
+    abstract fun schoolCalendarNoteDao(): SchoolCalendarNoteDao
 
     companion object {
         @Volatile
@@ -1205,6 +1209,29 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_44_45 = object : androidx.room.migration.Migration(44, 45) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS school_calendar_notes (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        schoolId TEXT NOT NULL DEFAULT 'SRT1-KDR',
+                        dateKey TEXT NOT NULL DEFAULT '',
+                        dateMillis INTEGER NOT NULL DEFAULT 0,
+                        category TEXT NOT NULL DEFAULT 'AGENDA_SEKOLAH',
+                        title TEXT NOT NULL DEFAULT '',
+                        description TEXT NOT NULL DEFAULT '',
+                        authorUsername TEXT NOT NULL DEFAULT '',
+                        authorName TEXT NOT NULL DEFAULT 'Wali Asuh',
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val appContext = context.applicationContext
@@ -1249,7 +1276,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_40_41,
                         MIGRATION_41_42,
                         MIGRATION_42_43,
-                        MIGRATION_43_44
+                        MIGRATION_43_44,
+                        MIGRATION_44_45
                     )
                     .addCallback(DatabaseCallback(appContext))
                     .fallbackToDestructiveMigration()

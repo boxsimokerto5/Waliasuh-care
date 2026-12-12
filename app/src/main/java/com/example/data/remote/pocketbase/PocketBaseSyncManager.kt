@@ -37,6 +37,7 @@ import com.example.data.model.ParentExpectation
 import com.example.data.model.ParentMessage
 import com.example.data.model.SchoolProfile
 import com.example.data.model.SchoolRegistration
+import com.example.data.model.SchoolCalendarNote
 import com.example.data.model.SharedJournalHelper
 import com.example.data.model.SharedJournalNote
 import com.example.data.model.ShiftHandoverHelper
@@ -1955,6 +1956,7 @@ object PocketBaseSyncManager {
             runCatching { deleteCollectionByFilter(service, "bible_notes", filter) }
             runCatching { deleteCollectionByFilter(service, "shared_journal_notes", filter) }
             runCatching { deleteCollectionByFilter(service, "shift_handovers", filter) }
+            runCatching { deleteCollectionByFilter(service, "school_calendar_notes", filter) }
             runCatching { deleteCollectionByFilter(service, "parent_access_links", filter) }
             runCatching { deleteCollectionByFilter(service, "fasting_records", filter) }
             runCatching { deleteCollectionByFilter(service, "fasting_sessions", filter) }
@@ -3540,6 +3542,11 @@ object PocketBaseSyncManager {
             // 16. Sinkronkan Laporan & Draft Serah Terima Shift (shift_handovers)
             runCatching {
                 syncShiftHandoversMerged(service, cleanSchoolId, filter, repository)
+            }
+
+            // 17. Sinkronkan Catatan & Agenda Kalender Sekolah (school_calendar_notes)
+            runCatching {
+                syncSchoolCalendarNotesMerged(service, cleanSchoolId, filter, repository)
             }
 
             PocketBaseConfig.setLastSyncTime(context, System.currentTimeMillis())
@@ -5638,5 +5645,105 @@ object PocketBaseSyncManager {
         val filter = buildSchoolFilter(cleanSchoolId)
         runCatching { syncWaliScheduleEntriesMerged(service, cleanSchoolId, filter, repository) }
         runCatching { syncShiftHandoversMerged(service, cleanSchoolId, filter, repository) }
+    }
+
+    // --- Catatan & Agenda Kalender Sekolah (Sinkron Lintas Perangkat per Sekolah) ---
+
+    suspend fun uploadSingleSchoolCalendarNote(context: Context, note: SchoolCalendarNote): Boolean =
+        withContext(Dispatchers.IO) {
+            if (!PocketBaseConfig.isConfigured(context)) return@withContext false
+            try {
+                val service = PocketBaseClient.getService(context) ?: return@withContext false
+                val probe = service.listSchoolCalendarNotes(page = 1, perPage = 1, filter = buildSchoolFilter(note.schoolId))
+                if (probe.code() == 404) {
+                    val mirrorDto = PbSchoolCalendarNoteDto.toMirrorJournalDto(note)
+                    return@withContext upsertSingleDto(service, "shared_journal_notes", mirrorDto.id!!, mirrorDto)
+                }
+                val dto = PbSchoolCalendarNoteDto.fromDomain(note)
+                upsertSingleDto(service, "school_calendar_notes", dto.id!!, dto)
+            } catch (e: Exception) {
+                Log.e(TAG, "Silent error uploadSingleSchoolCalendarNote ke PocketBase", e)
+                false
+            }
+        }
+
+    private suspend fun syncSchoolCalendarNotesMerged(
+        service: PocketBaseService,
+        schoolId: String,
+        filter: String,
+        repository: HealthRepository
+    ) {
+        val localAll = repository.getAllSchoolCalendarNotesIncludingDeletedList()
+            .filter { it.schoolId.equals(schoolId, ignoreCase = true) }
+
+        val firstResp = service.listSchoolCalendarNotes(page = 1, perPage = 500, filter = filter)
+        val useMirrorFallback = firstResp.code() == 404
+
+        val remoteList: List<SchoolCalendarNote> = if (useMirrorFallback) {
+            val notes = fetchAllPages { page ->
+                service.listSharedJournalNotes(page = page, perPage = 500, filter = filter)
+            }.getOrNull() ?: return
+            notes.mapNotNull { PbSchoolCalendarNoteDto.fromMirrorJournalDto(it, schoolId) }
+        } else {
+            if (!firstResp.isSuccessful) return
+            val allDtos = mutableListOf<PbSchoolCalendarNoteDto>()
+            val firstBody = firstResp.body() ?: return
+            allDtos.addAll(firstBody.items)
+            if (firstBody.totalPages > 1) {
+                var page = 2
+                while (page <= firstBody.totalPages) {
+                    val pageResp = service.listSchoolCalendarNotes(page = page, perPage = 500, filter = filter)
+                    if (!pageResp.isSuccessful) break
+                    val pageBody = pageResp.body() ?: break
+                    allDtos.addAll(pageBody.items)
+                    if (pageBody.items.isEmpty()) break
+                    page++
+                }
+            }
+            allDtos.map { it.toDomainModel(schoolId) }
+        }
+
+        val localById = localAll.associateBy { it.id }
+        val remoteById = remoteList.associateBy { it.id }
+
+        val toInsertLocal = remoteList.filter { rem ->
+            val loc = localById[rem.id]
+            loc == null || rem.updatedAt >= loc.updatedAt
+        }
+        if (toInsertLocal.isNotEmpty()) {
+            repository.insertAllSchoolCalendarNotes(toInsertLocal)
+        }
+
+        val toPushRemote = localAll.filter { loc ->
+            val rem = remoteById[loc.id]
+            rem == null || loc.updatedAt > rem.updatedAt
+        }
+        if (toPushRemote.isNotEmpty()) {
+            if (useMirrorFallback) {
+                val pairs = toPushRemote.map { item ->
+                    val dto = PbSchoolCalendarNoteDto.toMirrorJournalDto(item)
+                    dto.id!! to dto
+                }
+                upsertBatchOrFallback(service, "shared_journal_notes", pairs)
+            } else {
+                val pairs = toPushRemote.map { item ->
+                    val dto = PbSchoolCalendarNoteDto.fromDomain(item)
+                    dto.id!! to dto
+                }
+                upsertBatchOrFallback(service, "school_calendar_notes", pairs)
+            }
+        }
+    }
+
+    suspend fun syncSchoolCalendarNotesOnlineQuietly(
+        context: Context,
+        schoolId: String,
+        repository: HealthRepository
+    ) = withContext(Dispatchers.IO) {
+        if (!PocketBaseConfig.isConfigured(context)) return@withContext
+        val service = PocketBaseClient.getService(context) ?: return@withContext
+        val cleanSchoolId = schoolId.trim().ifBlank { "SRT1-KDR" }
+        val filter = buildSchoolFilter(cleanSchoolId)
+        runCatching { syncSchoolCalendarNotesMerged(service, cleanSchoolId, filter, repository) }
     }
 }

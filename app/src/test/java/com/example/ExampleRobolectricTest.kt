@@ -629,7 +629,7 @@ class ExampleRobolectricTest {
     val schema = com.example.data.remote.pocketbase.PocketBaseSchemaProvider.POCKETBASE_SCHEMA_SUMMARY
     val jsonSchema = org.json.JSONArray(com.example.data.remote.pocketbase.PocketBaseSchemaProvider.POCKETBASE_COLLECTIONS_JSON)
     val sshScript = com.example.data.remote.pocketbase.PocketBaseSchemaProvider.POCKETBASE_SSH_SYNC_SCRIPT
-    assertEquals(34, jsonSchema.length())
+    assertEquals(36, jsonSchema.length())
     org.junit.Assert.assertTrue(sshScript.contains("/api/collections"))
     org.junit.Assert.assertTrue(sshScript.contains("is_sahur_checked"))
     org.junit.Assert.assertTrue(sshScript.contains("fluency_status"))
@@ -664,7 +664,8 @@ class ExampleRobolectricTest {
       "important_info_posts",
       "important_info_reactions",
       "important_info_comments",
-      "shared_journal_notes"
+      "shared_journal_notes",
+      "school_calendar_notes"
     )
     expectedCollections.forEach { col ->
       org.junit.Assert.assertTrue(
@@ -673,7 +674,7 @@ class ExampleRobolectricTest {
       )
       org.junit.Assert.assertTrue("Missing $col in schema summary", schema.contains(col))
     }
-    assertEquals(34, com.example.data.remote.pocketbase.PocketBaseSchemaProvider.COLLECTIONS.size)
+    assertEquals(36, com.example.data.remote.pocketbase.PocketBaseSchemaProvider.COLLECTIONS.size)
 
     // Pastikan tidak ada nama SQLite index yang kembar antar tabel (penyebab Failed to import collections)
     val indexNameRegex = Regex("""CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?[`"']?([A-Za-z0-9_]+)[`"']?""", RegexOption.IGNORE_CASE)
@@ -2429,6 +2430,7 @@ class ExampleRobolectricTest {
   fun `verify DashboardScreen opens slide-from-right CategoryHubOverlay and closes with top-left button`() {
     val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     val vm = com.example.ui.HealthViewModel(app)
+    vm.switchRoleToAdmin()
     val indonesianStrings = com.example.util.i18n.AppLanguageManager.stringsFor(
       com.example.util.i18n.AppLanguage.INDONESIAN
     )

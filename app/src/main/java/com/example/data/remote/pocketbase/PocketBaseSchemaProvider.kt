@@ -1037,6 +1037,26 @@ object PocketBaseSchemaProvider {
                 PbFieldDef("updated_at", "number")
             ),
             indexes = listOf("CREATE INDEX idx_sh_school ON shift_handovers (school_id, updated_at)")
+        ),
+        PocketBaseCollectionMeta(
+            collectionName = "school_calendar_notes",
+            description = "Catatan agenda & kegiatan kalender akademik sekolah per tanggal (sinkron lintas perangkat)",
+            multiTenantField = "school_id",
+            fields = listOf(
+                PbFieldDef("local_id", "number"),
+                PbFieldDef("school_id", "text"),
+                PbFieldDef("date_key", "text"),
+                PbFieldDef("date_millis", "number"),
+                PbFieldDef("category", "text"),
+                PbFieldDef("title", "text"),
+                PbFieldDef("description", "text"),
+                PbFieldDef("author_username", "text"),
+                PbFieldDef("author_name", "text"),
+                PbFieldDef("is_deleted", "bool"),
+                PbFieldDef("created_at", "number"),
+                PbFieldDef("updated_at", "number")
+            ),
+            indexes = listOf("CREATE INDEX idx_scn_school_date ON school_calendar_notes (school_id, date_key, updated_at)")
         )
     )
 

@@ -337,6 +337,15 @@ interface PocketBaseService {
         @Query("sort") sort: String? = "-report_date_millis,-updated_at"
     ): Response<PbListResponse<PbShiftHandoverDto>>
 
+    // --- Catatan & Agenda Kalender Sekolah ---
+    @GET("api/collections/school_calendar_notes/records")
+    suspend fun listSchoolCalendarNotes(
+        @Query("page") page: Int = 1,
+        @Query("perPage") perPage: Int = 500,
+        @Query("filter") filter: String? = null,
+        @Query("sort") sort: String? = "date_key,-updated_at"
+    ): Response<PbListResponse<PbSchoolCalendarNoteDto>>
+
     // --- Generic Record IDs & CRUD ---
     @GET("api/collections/{collection}/records")
     suspend fun listRecordIds(

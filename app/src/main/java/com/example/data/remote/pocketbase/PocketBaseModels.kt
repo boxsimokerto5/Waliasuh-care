@@ -28,6 +28,8 @@ import com.example.data.model.ParentExpectation
 import com.example.data.model.ParentMessage
 import com.example.data.model.SchoolProfile
 import com.example.data.model.SchoolRegistration
+import com.example.data.model.SchoolCalendarHelper
+import com.example.data.model.SchoolCalendarNote
 import com.example.data.model.SharedJournalHelper
 import com.example.data.model.SharedJournalNote
 import com.example.data.model.ShiftHandoverHelper
@@ -3091,6 +3093,134 @@ data class PbShiftHandoverDto(
         }
     }
 }
+
+@JsonClass(generateAdapter = true)
+data class PbSchoolCalendarNoteDto(
+    @Json(name = "id") val id: String? = null,
+    @Json(name = "local_id") val localId: Long? = null,
+    @Json(name = "school_id") val schoolId: String? = null,
+    @Json(name = "date_key") val dateKey: String? = null,
+    @Json(name = "date_millis") val dateMillis: Long? = null,
+    @Json(name = "category") val category: String? = null,
+    @Json(name = "title") val title: String? = null,
+    @Json(name = "description") val description: String? = null,
+    @Json(name = "author_username") val authorUsername: String? = null,
+    @Json(name = "author_name") val authorName: String? = null,
+    @Json(name = "is_deleted") val isDeleted: Boolean? = null,
+    @Json(name = "created_at") val createdAt: Long? = null,
+    @Json(name = "updated_at") val updatedAt: Long? = null
+) {
+    fun toDomainModel(fallbackSchoolId: String = "SRT1-KDR"): SchoolCalendarNote {
+        val now = System.currentTimeMillis()
+        val resolvedSchool = schoolId?.takeIf { it.isNotBlank() } ?: fallbackSchoolId
+        return SchoolCalendarNote(
+            id = PocketBaseIdCodec.resolveLocalId(localId, id),
+            schoolId = resolvedSchool,
+            dateKey = dateKey.orEmpty().trim(),
+            dateMillis = dateMillis ?: 0L,
+            category = SchoolCalendarHelper.normalizeCategory(category),
+            title = title.orEmpty(),
+            description = description.orEmpty(),
+            authorUsername = authorUsername.orEmpty().trim(),
+            authorName = authorName?.takeIf { it.isNotBlank() } ?: "Wali Asuh",
+            isDeleted = isDeleted ?: false,
+            createdAt = createdAt?.takeIf { it > 0L } ?: now,
+            updatedAt = updatedAt?.takeIf { it > 0L } ?: now
+        )
+    }
+
+    companion object {
+        fun safeId(model: SchoolCalendarNote): Long =
+            if (model.id > 0L) model.id else PocketBaseIdCodec.stablePositiveHash(
+                "school_cal:${model.schoolId}:${model.dateKey}:${model.createdAt}:${model.title.hashCode()}"
+            )
+
+        fun fromDomain(model: SchoolCalendarNote): PbSchoolCalendarNoteDto {
+            val safeId = safeId(model)
+            return PbSchoolCalendarNoteDto(
+                id = PocketBaseIdCodec.toPbId(safeId),
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                dateKey = model.dateKey.trim(),
+                dateMillis = model.dateMillis,
+                category = SchoolCalendarHelper.normalizeCategory(model.category),
+                title = model.title,
+                description = model.description,
+                authorUsername = model.authorUsername,
+                authorName = model.authorName,
+                isDeleted = model.isDeleted,
+                createdAt = model.createdAt,
+                updatedAt = model.updatedAt
+            )
+        }
+
+        fun toMirrorJournalDto(model: SchoolCalendarNote): PbSharedJournalNoteDto {
+            val safeId = safeId(model)
+            val envelope = org.json.JSONObject()
+                .put("localId", safeId)
+                .put("schoolId", model.schoolId.ifBlank { "SRT1-KDR" })
+                .put("dateKey", model.dateKey.trim())
+                .put("dateMillis", model.dateMillis)
+                .put("category", SchoolCalendarHelper.normalizeCategory(model.category))
+                .put("title", model.title)
+                .put("description", model.description)
+                .put("authorUsername", model.authorUsername)
+                .put("authorName", model.authorName)
+                .put("isDeleted", model.isDeleted)
+                .put("createdAt", model.createdAt)
+                .put("updatedAt", model.updatedAt)
+                .toString()
+            return PbSharedJournalNoteDto(
+                id = PocketBaseIdCodec.toPbId(safeId),
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                category = SharedJournalHelper.CATEGORY_SCHOOL_CALENDAR_MIRROR,
+                title = model.title,
+                content = envelope,
+                checklistJson = "",
+                imageUrlsJson = "",
+                isPinned = false,
+                authorUsername = model.authorUsername,
+                authorName = model.authorName,
+                isDeleted = model.isDeleted,
+                createdAt = model.createdAt,
+                updatedAt = model.updatedAt
+            )
+        }
+
+        fun fromMirrorJournalDto(
+            note: PbSharedJournalNoteDto,
+            fallbackSchoolId: String = "SRT1-KDR"
+        ): SchoolCalendarNote? {
+            if (!note.category.equals(SharedJournalHelper.CATEGORY_SCHOOL_CALENDAR_MIRROR, ignoreCase = true)) {
+                return null
+            }
+            val raw = note.content.orEmpty()
+            if (raw.isBlank()) return null
+            return runCatching {
+                val obj = org.json.JSONObject(raw)
+                val now = System.currentTimeMillis()
+                val resolvedSchool = obj.optString("schoolId", note.schoolId.orEmpty())
+                    .ifBlank { fallbackSchoolId }
+                SchoolCalendarNote(
+                    id = PocketBaseIdCodec.resolveLocalId(note.localId ?: obj.optLong("localId", 0L), note.id),
+                    schoolId = resolvedSchool,
+                    dateKey = obj.optString("dateKey", "").trim(),
+                    dateMillis = obj.optLong("dateMillis", 0L),
+                    category = SchoolCalendarHelper.normalizeCategory(obj.optString("category", "")),
+                    title = obj.optString("title", note.title.orEmpty()),
+                    description = obj.optString("description", ""),
+                    authorUsername = obj.optString("authorUsername", note.authorUsername.orEmpty()),
+                    authorName = obj.optString("authorName", note.authorName.orEmpty()).ifBlank { "Wali Asuh" },
+                    isDeleted = note.isDeleted ?: obj.optBoolean("isDeleted", false),
+                    createdAt = note.createdAt?.takeIf { it > 0L } ?: obj.optLong("createdAt", now),
+                    updatedAt = note.updatedAt?.takeIf { it > 0L } ?: obj.optLong("updatedAt", now)
+                )
+            }.getOrNull()
+        }
+    }
+}
+
 
 
 

@@ -26,6 +26,7 @@ import com.example.data.dao.VisitSessionDao
 import com.example.data.dao.VisitSessionSwapDao
 import com.example.data.dao.SharedJournalNoteDao
 import com.example.data.dao.ShiftHandoverDao
+import com.example.data.dao.SchoolCalendarNoteDao
 import com.example.data.dao.ParentAccessLinkDao
 import com.example.data.dao.ParentExpectationDao
 import com.example.data.dao.ParentMessageDao
@@ -64,6 +65,7 @@ import com.example.data.model.ChristianWorshipRecord
 import com.example.data.model.ParentMessage
 import com.example.data.model.SharedJournalNote
 import com.example.data.model.ShiftHandoverReport
+import com.example.data.model.SchoolCalendarNote
 import com.example.data.model.SholatRecord
 import com.example.data.model.TabunganLog
 import com.example.data.model.TabunganTransaction
@@ -112,7 +114,8 @@ class HealthRepository(
     private val visitConfirmationDao: VisitConfirmationDao? = null,
     private val visitSessionSwapDao: VisitSessionSwapDao? = null,
     private val sharedJournalNoteDao: SharedJournalNoteDao? = null,
-    private val shiftHandoverDao: ShiftHandoverDao? = null
+    private val shiftHandoverDao: ShiftHandoverDao? = null,
+    private val schoolCalendarNoteDao: SchoolCalendarNoteDao? = null
 ) {
     val allStudents: Flow<List<ChildStudent>> = studentDao.getAllStudents()
     val allRecords: Flow<List<MedicalRecord>> = recordDao.getAllRecords()
@@ -173,6 +176,8 @@ class HealthRepository(
         sharedJournalNoteDao?.getAllActiveNotes() ?: emptyFlow()
     val allShiftHandovers: Flow<List<ShiftHandoverReport>> =
         shiftHandoverDao?.getAllActiveReports() ?: emptyFlow()
+    val allSchoolCalendarNotes: Flow<List<SchoolCalendarNote>> =
+        schoolCalendarNoteDao?.getAllActiveNotes() ?: emptyFlow()
 
     suspend fun insertWaliAccount(account: WaliAccount): Long =
         waliAccountDao.insert(account)
@@ -1139,5 +1144,34 @@ class HealthRepository(
 
     suspend fun deleteShiftHandoversBySchool(schoolId: String) {
         shiftHandoverDao?.deleteBySchool(schoolId)
+    }
+
+    // --- Kalender Akademik & Catatan Agenda Sekolah ---
+    suspend fun insertSchoolCalendarNote(note: SchoolCalendarNote): Long =
+        schoolCalendarNoteDao?.insert(note) ?: 0L
+
+    suspend fun insertAllSchoolCalendarNotes(notes: List<SchoolCalendarNote>) {
+        schoolCalendarNoteDao?.insertAll(notes)
+    }
+
+    suspend fun updateSchoolCalendarNote(note: SchoolCalendarNote) {
+        schoolCalendarNoteDao?.update(note)
+    }
+
+    suspend fun getSchoolCalendarNoteById(id: Long): SchoolCalendarNote? =
+        schoolCalendarNoteDao?.getById(id)
+
+    suspend fun getAllSchoolCalendarNotesIncludingDeletedList(): List<SchoolCalendarNote> =
+        schoolCalendarNoteDao?.getAllNotesIncludingDeletedList() ?: emptyList()
+
+    suspend fun getSchoolCalendarNotesBySchoolList(schoolId: String): List<SchoolCalendarNote> =
+        schoolCalendarNoteDao?.getNotesBySchoolList(schoolId) ?: emptyList()
+
+    suspend fun deleteSchoolCalendarNoteById(id: Long) {
+        schoolCalendarNoteDao?.deleteById(id)
+    }
+
+    suspend fun deleteSchoolCalendarNotesBySchool(schoolId: String) {
+        schoolCalendarNoteDao?.deleteBySchool(schoolId)
     }
 }

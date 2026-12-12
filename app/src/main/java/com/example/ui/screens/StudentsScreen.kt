@@ -85,7 +85,13 @@ fun StudentsScreen(
     val schoolProfile by viewModel.schoolProfile.collectAsStateWithLifecycle()
     val waliName by viewModel.waliName.collectAsStateWithLifecycle()
     val currentUserRole by viewModel.currentUserRole.collectAsStateWithLifecycle()
+    val currentUsername by viewModel.currentUsername.collectAsStateWithLifecycle()
     val isPetugasKesehatan = currentUserRole == com.example.ui.UserRole.PETUGAS_KESEHATAN || medicalOnlyMode
+    val canEditStudent: (ChildStudent) -> Boolean = remember(currentUserRole, currentUsername, waliName, medicalOnlyMode) {
+        { target ->
+            !medicalOnlyMode && viewModel.canCurrentUserEditStudent(target)
+        }
+    }
     val mengajiRecords by viewModel.mengajiRecords.collectAsStateWithLifecycle()
     val christianWorshipRecords by viewModel.christianWorshipRecords.collectAsStateWithLifecycle()
     val isSavingChristianWorship by viewModel.isSavingChristianWorship.collectAsStateWithLifecycle()
@@ -269,11 +275,12 @@ fun StudentsScreen(
                             val latestMengaji = remember(mengajiRecords, student) {
                                 MengajiHelper.latestRecordForStudent(mengajiRecords, student)
                             }
+                            val canEditRow = canEditStudent(student)
                             CompactStudentCardItem(
                                 student = student,
                                 treatmentCount = studentRecordsCount,
                                 latestMengajiLabel = if (medicalOnlyMode) null else latestMengaji?.let { MengajiHelper.formatCompactPosition(it) },
-                                onEditClick = if (medicalOnlyMode) {
+                                onEditClick = if (!canEditRow) {
                                     null
                                 } else {
                                     {
@@ -366,6 +373,7 @@ fun StudentsScreen(
 
     selectedStudentForDetail?.let { selected ->
         val student = students.firstOrNull { it.id == selected.id } ?: selected
+        val canEditDetail = canEditStudent(student)
         val studentHistory = records.filter { it.studentId == student.id }
         val studentMengaji = MengajiHelper.recordsForStudent(mengajiRecords, student)
         StudentDetailDialog(
@@ -397,7 +405,7 @@ fun StudentsScreen(
                 selectedStudentForDetail = null
                 studentForKartuMengaji = target
             },
-            onEditStudent = if (medicalOnlyMode) null else { toEdit ->
+            onEditStudent = if (!canEditDetail) null else { toEdit ->
                 selectedStudentForDetail = null
                 studentToEdit = toEdit
             },
@@ -407,10 +415,10 @@ fun StudentsScreen(
             onDeleteFastingRecord = if (medicalOnlyMode) null else { rec -> viewModel.deleteFastingRecord(rec) },
             onDeleteSholatRecord = if (medicalOnlyMode) null else { rec -> viewModel.deleteSholatRecord(rec) },
             isUploadingPhoto = isUploadingStudentPhoto,
-            onUploadStudentPhoto = if (medicalOnlyMode) null else { target, uri, cb ->
+            onUploadStudentPhoto = if (!canEditDetail) null else { target, uri, cb ->
                 viewModel.uploadStudentProfilePhoto(target, uri, cb)
             },
-            onRemoveStudentPhoto = if (medicalOnlyMode) null else { target, cb ->
+            onRemoveStudentPhoto = if (!canEditDetail) null else { target, cb ->
                 viewModel.removeStudentProfilePhoto(target, cb)
             },
             onDismiss = { selectedStudentForDetail = null }

@@ -145,6 +145,9 @@ class DashboardModalState {
     var showChristianReportSheet by mutableStateOf(false)
     var christianReportInitialTab by mutableIntStateOf(0)
     var showSundayChurchSheet by mutableStateOf(false)
+
+    // Modul Kalender Sekolah & Jawa (Libur Nasional, Pasaran/Hijriyah & Agenda Sekolah)
+    var showSchoolCalendarSheet by mutableStateOf(false)
 }
 
 @Composable

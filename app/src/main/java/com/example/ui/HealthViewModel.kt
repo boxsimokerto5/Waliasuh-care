@@ -40,6 +40,8 @@ import com.example.data.model.ParentMessage
 import com.example.data.model.ParentMessageHelper
 import com.example.data.model.SchoolProfile
 import com.example.data.model.SchoolRegistration
+import com.example.data.model.SchoolCalendarHelper
+import com.example.data.model.SchoolCalendarNote
 import com.example.data.model.JournalImageAttachment
 import com.example.data.model.SharedJournalHelper
 import com.example.data.model.SharedJournalNote
@@ -269,7 +271,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             db.visitConfirmationDao(),
             db.visitSessionSwapDao(),
             db.sharedJournalNoteDao(),
-            db.shiftHandoverDao()
+            db.shiftHandoverDao(),
+            db.schoolCalendarNoteDao()
         )
     }
 
@@ -2711,6 +2714,17 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         val role = _currentUserRole.value
         if (role == UserRole.ADMIN || role == UserRole.SUPERADMIN) return true
         return isStudentClaimedByCurrentWali(student)
+    }
+
+    fun canCurrentUserEditStudent(student: ChildStudent): Boolean {
+        return when (_currentUserRole.value) {
+            UserRole.ADMIN, UserRole.SUPERADMIN -> true
+            UserRole.WALI -> isStudentClaimedByCurrentWali(student)
+            UserRole.PETUGAS_KESEHATAN,
+            UserRole.PARENT,
+            UserRole.GURU_NGAJI,
+            UserRole.NOT_LOGGED_IN -> false
+        }
     }
 
     val incomingTandemRequestBundles: StateFlow<List<IncomingTandemRequestBundle>> = combine(
@@ -6851,6 +6865,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             val resolvedJenjang = jenjang.trim().ifBlank {
                 com.example.util.StudentCsvParser.deriveJenjang(classGrade)
             }
+            val isWaliCreator = _currentUserRole.value == UserRole.WALI
+            val (actorUsername, actorDisplayName) = currentActorIdentity()
             val student = ChildStudent(
                 id = PocketBaseSyncManager.generateCloudSafeId(),
                 name = name.trim(),
@@ -6873,6 +6889,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 roomNumber = roomNumber.trim(),
                 jenjang = resolvedJenjang,
                 parentPhone = com.example.util.StudentCsvParser.cleanPhoneNumber(parentPhone),
+                assignedWaliUsername = if (isWaliCreator) actorUsername else "",
+                assignedWaliName = if (isWaliCreator) actorDisplayName else "",
                 schoolId = activeSchool
             )
             val newId = repository.insertStudent(student)
@@ -6886,6 +6904,10 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateStudent(student: ChildStudent, onComplete: () -> Unit = {}) {
         viewModelScope.launch {
+            val existingStudent = repository.getStudentById(student.id) ?: student
+            if (_currentUserRole.value == UserRole.WALI && !isStudentClaimedByCurrentWali(existingStudent)) {
+                return@launch
+            }
             val cleanParentPhone = com.example.util.StudentCsvParser.cleanPhoneNumber(student.parentPhone)
             val sanitizedStudent = student.copy(
                 name = student.name.trim(),
@@ -6943,6 +6965,17 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             val context = getApplication<Application>()
             val isEn = AppLanguageManager.getStrings(context).isEnglish
             val latestStudent = repository.getStudentById(student.id) ?: student
+            if (_currentUserRole.value == UserRole.WALI && !isStudentClaimedByCurrentWali(latestStudent)) {
+                onResult(
+                    false,
+                    if (isEn) {
+                        "You can only edit profile photos of your claimed students."
+                    } else {
+                        "Hanya bisa mengubah foto profil anak asuh yang sudah Anda klaim."
+                    }
+                )
+                return@launch
+            }
             _isUploadingStudentPhoto.value = true
             try {
                 val resolvedPair: Pair<String, String>? = if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(context)) {
@@ -7030,6 +7063,17 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             val context = getApplication<Application>()
             val isEn = AppLanguageManager.getStrings(context).isEnglish
             val latestStudent = repository.getStudentById(student.id) ?: student
+            if (_currentUserRole.value == UserRole.WALI && !isStudentClaimedByCurrentWali(latestStudent)) {
+                onResult(
+                    false,
+                    if (isEn) {
+                        "You can only remove profile photos of your claimed students."
+                    } else {
+                        "Hanya bisa menghapus foto profil anak asuh yang sudah Anda klaim."
+                    }
+                )
+                return@launch
+            }
             val updatedStudent = latestStudent.copy(
                 photoUrl = "",
                 photoFallbackUrl = ""
@@ -8755,6 +8799,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 repository.deleteShiftMessagesBySchool(targetSchoolId)
                 repository.deleteSharedJournalNotesBySchool(targetSchoolId)
                 repository.deleteShiftHandoversBySchool(targetSchoolId)
+                repository.deleteSchoolCalendarNotesBySchool(targetSchoolId)
                 repository.deleteStudentsBySchool(targetSchoolId)
                 repository.deleteWaliAccountsBySchool(targetSchoolId)
             }
@@ -11052,6 +11097,159 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
     }
+
+    // --- Kalender Akademik & Agenda Sekolah (Libur Nasional + Kalender Jawa/Hijriyah + Catatan Sekolah) ---
+
+    val schoolCalendarNotes: StateFlow<List<SchoolCalendarNote>> = combine(
+        repository.allSchoolCalendarNotes,
+        _schoolProfile
+    ) { list, profile ->
+        val activeSchool = profile.tenantCode.trim().ifBlank { "SRT1-KDR" }
+        list.filter { item ->
+            !item.isDeleted && item.schoolId.equals(activeSchool, ignoreCase = true)
+        }.sortedWith(
+            compareBy<SchoolCalendarNote> { it.dateKey }
+                .thenByDescending { it.updatedAt }
+                .thenByDescending { it.createdAt }
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun syncSchoolCalendarNotesOnlineQuietly() {
+        val schoolId = _schoolProfile.value.tenantCode.trim().ifBlank { "SRT1-KDR" }
+        viewModelScope.launch {
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.syncSchoolCalendarNotesOnlineQuietly(
+                    context = getApplication(),
+                    schoolId = schoolId,
+                    repository = repository
+                )
+            }
+        }
+    }
+
+    fun saveSchoolCalendarNote(
+        existingNote: SchoolCalendarNote? = null,
+        dateKey: String,
+        dateMillis: Long,
+        category: String = SchoolCalendarHelper.CATEGORY_AGENDA_SEKOLAH,
+        title: String,
+        description: String,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        val cleanDateKey = dateKey.trim()
+        val cleanTitle = title.trim()
+        val cleanDescription = description.trim()
+        if (cleanDateKey.isBlank()) {
+            onResult(
+                false,
+                if (isEn) "Please choose a calendar date." else "Pilih tanggal kalender terlebih dahulu."
+            )
+            return
+        }
+        if (cleanTitle.isBlank() && cleanDescription.isBlank()) {
+            onResult(
+                false,
+                if (isEn) "Please enter a title or note description."
+                else "Isi judul atau keterangan agenda/catatan terlebih dahulu."
+            )
+            return
+        }
+
+        val effectiveTitle = cleanTitle.ifBlank { cleanDescription.take(48) }
+        val effectiveDescription = cleanDescription.ifBlank { cleanTitle }
+        val schoolId = _schoolProfile.value.tenantCode.trim().ifBlank { "SRT1-KDR" }
+        val authorUser = _currentUsername.value?.trim().orEmpty()
+        val authorDisplay = _waliName.value.trim().ifBlank {
+            if (_currentUserRole.value == UserRole.ADMIN) _schoolProfile.value.adminName.ifBlank { "Admin Sekolah" }
+            else "Wali Asuh"
+        }
+        val normalizedCategory = SchoolCalendarHelper.normalizeCategory(category)
+
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val saved = if (existingNote != null) {
+                val updated = existingNote.copy(
+                    dateKey = cleanDateKey,
+                    dateMillis = dateMillis,
+                    category = normalizedCategory,
+                    title = effectiveTitle,
+                    description = effectiveDescription,
+                    isDeleted = false,
+                    updatedAt = maxOf(now, existingNote.updatedAt + 1L)
+                )
+                repository.updateSchoolCalendarNote(updated)
+                updated
+            } else {
+                val deterministicId = PocketBaseIdCodec.stablePositiveHash(
+                    "school_cal:$schoolId:$cleanDateKey:$authorUser:$now:${effectiveTitle.hashCode()}"
+                )
+                val inserted = SchoolCalendarNote(
+                    id = deterministicId,
+                    schoolId = schoolId,
+                    dateKey = cleanDateKey,
+                    dateMillis = dateMillis,
+                    category = normalizedCategory,
+                    title = effectiveTitle,
+                    description = effectiveDescription,
+                    authorUsername = authorUser,
+                    authorName = authorDisplay,
+                    isDeleted = false,
+                    createdAt = now,
+                    updatedAt = now
+                )
+                repository.insertSchoolCalendarNote(inserted)
+                inserted
+            }
+
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSingleSchoolCalendarNote(getApplication(), saved)
+            }
+            onResult(
+                true,
+                if (isEn) "Calendar agenda saved!" else "Agenda & catatan kalender tersimpan!"
+            )
+        }
+    }
+
+    fun deleteSchoolCalendarNote(
+        note: SchoolCalendarNote,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        val isAdminUser = _currentUserRole.value == UserRole.ADMIN || _currentUserRole.value == UserRole.SUPERADMIN
+        if (!SchoolCalendarHelper.canManageNote(
+                note = note,
+                currentUsername = _currentUsername.value,
+                currentWaliName = _waliName.value,
+                isAdmin = isAdminUser,
+                isAnakSuperAdmin = isAnakSuperAdmin.value
+            )
+        ) {
+            onResult(
+                false,
+                if (isEn) "Only the author or Admin can delete this agenda."
+                else "Hanya pembuat catatan atau Admin yang dapat menghapus agenda ini."
+            )
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val deleted = note.copy(
+                isDeleted = true,
+                updatedAt = maxOf(now, note.updatedAt + 1L)
+            )
+            repository.updateSchoolCalendarNote(deleted)
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSingleSchoolCalendarNote(getApplication(), deleted)
+            }
+            onResult(
+                true,
+                if (isEn) "Calendar note deleted." else "Catatan kalender dihapus."
+            )
+        }
+    }
 }
+
 
 

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import android.widget.Toast
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AssignmentTurnedIn
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
@@ -61,6 +63,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -82,6 +86,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -119,6 +124,7 @@ import com.example.ui.theme.WaliPrimary
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 import java.util.Calendar
+import java.util.TimeZone
 
 /**
  * Menghitung catatan rekam medis anak asuh pada bulan berjalan.
@@ -2185,10 +2191,43 @@ fun MedicalRecordDetailSheet(
         var updPrescription by remember(record.id) { mutableStateOf(record.prescription) }
         var dischargeNeedsControl by remember(record.id) { mutableStateOf(record.needsControl) }
         var dischargeNotes by remember { mutableStateOf("") }
-        val calIn3Days = remember { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 3) }.timeInMillis }
-        val calIn7Days = remember { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 7) }.timeInMillis }
+        val calIn3Days = remember {
+            Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, 3)
+                set(Calendar.HOUR_OF_DAY, 8)
+                set(Calendar.MINUTE, 30)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        }
+        val calIn5Days = remember {
+            Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, 5)
+                set(Calendar.HOUR_OF_DAY, 8)
+                set(Calendar.MINUTE, 30)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        }
+        val calIn7Days = remember {
+            Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, 7)
+                set(Calendar.HOUR_OF_DAY, 8)
+                set(Calendar.MINUTE, 30)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        }
         var selectedCtrlMillis by remember(record.id) {
             mutableStateOf(record.controlDate ?: calIn3Days)
+        }
+        var showDischargeControlDatePicker by remember { mutableStateOf(false) }
+
+        fun isSameControlDay(firstMillis: Long, secondMillis: Long): Boolean {
+            val c1 = Calendar.getInstance().apply { timeInMillis = firstMillis }
+            val c2 = Calendar.getInstance().apply { timeInMillis = secondMillis }
+            return c1.get(Calendar.YEAR) == c2.get(Calendar.YEAR) &&
+                c1.get(Calendar.DAY_OF_YEAR) == c2.get(Calendar.DAY_OF_YEAR)
         }
 
         AlertDialog(
@@ -2239,21 +2278,116 @@ fun MedicalRecordDetailSheet(
                         )
                         Switch(
                             checked = dischargeNeedsControl,
-                            onCheckedChange = { dischargeNeedsControl = it }
+                            onCheckedChange = { dischargeNeedsControl = it },
+                            modifier = Modifier.testTag("discharge_switch_needs_control")
                         )
                     }
                     if (dischargeNeedsControl) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val isPreset3 = isSameControlDay(selectedCtrlMillis, calIn3Days)
+                        val isPreset5 = isSameControlDay(selectedCtrlMillis, calIn5Days)
+                        val isPreset7 = isSameControlDay(selectedCtrlMillis, calIn7Days)
+                        val isCustomDate = !isPreset3 && !isPreset5 && !isPreset7
+
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             FilterChip(
-                                selected = selectedCtrlMillis == calIn3Days,
+                                selected = isPreset3,
                                 onClick = { selectedCtrlMillis = calIn3Days },
-                                label = { Text(s.medical.medDischargeIn3Days, fontSize = 11.sp) }
+                                label = { Text(s.medical.medDischargeIn3Days, fontSize = 11.sp) },
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .testTag("discharge_chip_control_3d")
                             )
                             FilterChip(
-                                selected = selectedCtrlMillis == calIn7Days,
-                                onClick = { selectedCtrlMillis = calIn7Days },
-                                label = { Text(s.medical.medDischargeIn7Days, fontSize = 11.sp) }
+                                selected = isPreset5,
+                                onClick = { selectedCtrlMillis = calIn5Days },
+                                label = { Text(if (isEn) "+5 Days" else "+5 Hari", fontSize = 11.sp) },
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .testTag("discharge_chip_control_5d")
                             )
+                            FilterChip(
+                                selected = isPreset7,
+                                onClick = { selectedCtrlMillis = calIn7Days },
+                                label = { Text(s.medical.medDischargeIn7Days, fontSize = 11.sp) },
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .testTag("discharge_chip_control_7d")
+                            )
+                            FilterChip(
+                                selected = isCustomDate,
+                                onClick = { showDischargeControlDatePicker = true },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.CalendarMonth,
+                                        contentDescription = if (isEn) "Pick control date" else "Pilih tanggal kontrol",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = if (isEn) "Pick Date" else "Pilih Tanggal",
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isCustomDate) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .testTag("discharge_btn_pick_control_date")
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showDischargeControlDatePicker = true }
+                                .testTag("discharge_card_control_date_picker")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CalendarMonth,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (isEn) {
+                                            "Control Date: ${DateUtils.formatFullDate(selectedCtrlMillis)}"
+                                        } else {
+                                            "Tanggal Kontrol: ${DateUtils.formatFullDate(selectedCtrlMillis)}"
+                                        },
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isEn) "Change" else "Ubah",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                     OutlinedTextField(
@@ -2294,6 +2428,70 @@ fun MedicalRecordDetailSheet(
                 }
             }
         )
+
+        if (showDischargeControlDatePicker) {
+            val initialUtcMillis = remember(selectedCtrlMillis) {
+                val cal = Calendar.getInstance().apply { timeInMillis = selectedCtrlMillis }
+                val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                    clear()
+                    set(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH))
+                }
+                utcCal.timeInMillis
+            }
+            val datePickerState = rememberDatePickerState(
+                initialSelectedDateMillis = initialUtcMillis
+            )
+            DatePickerDialog(
+                onDismissRequest = { showDischargeControlDatePicker = false },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            datePickerState.selectedDateMillis?.let { utcMillis ->
+                                val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                                    timeInMillis = utcMillis
+                                }
+                                val localCal = Calendar.getInstance().apply {
+                                    set(Calendar.YEAR, utcCal.get(Calendar.YEAR))
+                                    set(Calendar.MONTH, utcCal.get(Calendar.MONTH))
+                                    set(Calendar.DAY_OF_MONTH, utcCal.get(Calendar.DAY_OF_MONTH))
+                                    set(Calendar.HOUR_OF_DAY, 8)
+                                    set(Calendar.MINUTE, 30)
+                                    set(Calendar.SECOND, 0)
+                                    set(Calendar.MILLISECOND, 0)
+                                }
+                                selectedCtrlMillis = localCal.timeInMillis
+                            }
+                            showDischargeControlDatePicker = false
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("discharge_btn_confirm_control_date_picker")
+                    ) {
+                        Text(if (isEn) "Select Date" else "Pilih Tanggal")
+                    }
+                },
+                dismissButton = {
+                    OutlinedButton(
+                        onClick = { showDischargeControlDatePicker = false },
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(s.nav.cancelBtn)
+                    }
+                }
+            ) {
+                DatePicker(
+                    state = datePickerState,
+                    title = {
+                        Text(
+                            text = if (isEn) "Select Follow-up Control Date" else "Pilih Tanggal Kontrol Kembali",
+                            modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 8.dp),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                )
+            }
+        }
     }
 }
 
