@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -723,6 +724,7 @@ private fun waliCategoryVisual(category: WaliNotifCategory): Pair<ImageVector, C
         WaliNotifCategory.HAID_ISTIHADHAH -> Icons.Default.Favorite to Color(0xFFDB2777)
         WaliNotifCategory.INFO_PENTING -> Icons.Default.Campaign to Color(0xFF0F766E)
         WaliNotifCategory.MEDICAL_URGENT -> Icons.Default.LocalHospital to Color(0xFFDC2626)
+        WaliNotifCategory.PELANGGARAN_SLA -> Icons.Default.Warning to Color(0xFFDC2626)
         WaliNotifCategory.VISIT_SCHEDULE -> Icons.Default.EventAvailable to Color(0xFF0D9488)
         WaliNotifCategory.TASK_PIN_HANDOVER -> Icons.Default.AssignmentTurnedIn to Color(0xFF2563EB)
         WaliNotifCategory.KONSELING_FOLLOWUP -> Icons.Default.Psychology to Color(0xFF7C3AED)

@@ -51,8 +51,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
@@ -71,6 +73,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -107,6 +110,11 @@ import com.example.data.model.HaidRecord
 import com.example.data.model.MedicalRecord
 import com.example.data.model.MengajiHelper
 import com.example.data.model.MengajiRecord
+import com.example.data.model.PedomanPelanggaranCatalog
+import com.example.data.model.PedomanRiskCategory
+import com.example.data.model.PelanggaranHelper
+import com.example.data.model.PelanggaranLog
+import com.example.data.model.PelanggaranRecord
 import com.example.data.model.SchoolProfile
 import com.example.data.model.SholatDisciplineTag
 import com.example.data.model.SholatHelper
@@ -114,12 +122,14 @@ import com.example.data.model.SholatRecord
 import com.example.data.model.SholatStatus
 import com.example.data.model.SholatWaktu
 import com.example.data.model.StudentReligionHelper
+import com.example.ui.UserRole
 import com.example.ui.components.ControlBadge
 import com.example.ui.components.FaskesBadge
 import com.example.ui.components.StudentAvatar
 import com.example.ui.components.StudentLargeProfilePhoto
 import com.example.util.DateUtils
 import com.example.util.PdfReportGenerator
+import com.example.util.PelanggaranPdfHelper
 import com.example.util.StudentClassifier
 import com.example.util.StudentCsvParser
 import com.example.util.i18n.LocalAppStrings
@@ -131,7 +141,8 @@ enum class StudentDetailTab {
     IBADAH_KRISTEN,
     SHOLAT,
     BEROBAT,
-    PUASA
+    PUASA,
+    PELANGGARAN
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -146,6 +157,11 @@ fun StudentDetailDialog(
     fastingRecords: List<FastingRecord> = emptyList(),
     sholatRecords: List<SholatRecord> = emptyList(),
     haidRecords: List<HaidRecord> = emptyList(),
+    pelanggaranRecords: List<PelanggaranRecord> = emptyList(),
+    pelanggaranLogs: List<PelanggaranLog> = emptyList(),
+    currentUsername: String? = null,
+    isAdminUser: Boolean = false,
+    userRole: UserRole = UserRole.WALI,
     initialTab: StudentDetailTab = StudentDetailTab.BIODATA,
     allowedTabs: List<StudentDetailTab> = StudentDetailTab.entries,
     allowCardQr: Boolean = true,
@@ -160,6 +176,11 @@ fun StudentDetailDialog(
     onDeleteMedicalRecord: ((MedicalRecord) -> Unit)? = null,
     onDeleteFastingRecord: ((FastingRecord) -> Unit)? = null,
     onDeleteSholatRecord: ((SholatRecord) -> Unit)? = null,
+    onInputPelanggaran: ((ChildStudent) -> Unit)? = null,
+    onOpenPelanggaranFollowUp: ((PelanggaranRecord) -> Unit)? = null,
+    onDeletePelanggaranRecord: ((PelanggaranRecord) -> Unit)? = null,
+    onLinkPelanggaranToKonseling: ((PelanggaranRecord) -> Unit)? = null,
+    onExportBeritaAcaraPdf: ((PelanggaranRecord) -> Unit)? = null,
     isUploadingPhoto: Boolean = false,
     onUploadStudentPhoto: ((ChildStudent, Uri, (Boolean, String) -> Unit) -> Unit)? = null,
     onRemoveStudentPhoto: ((ChildStudent, (Boolean, String) -> Unit) -> Unit)? = null,
@@ -208,6 +229,7 @@ fun StudentDetailDialog(
     var pendingDeleteMedical by remember { mutableStateOf<MedicalRecord?>(null) }
     var pendingDeleteFasting by remember { mutableStateOf<FastingRecord?>(null) }
     var pendingDeleteSholat by remember { mutableStateOf<SholatRecord?>(null) }
+    var pendingDeletePelanggaran by remember { mutableStateOf<PelanggaranRecord?>(null) }
     val orderedMengajiRecords = remember(mengajiRecords, student) {
         MengajiHelper.recordsForStudent(mengajiRecords, student)
     }
@@ -216,6 +238,18 @@ fun StudentDetailDialog(
     }
     val orderedSholatRecords = remember(sholatRecords, student) {
         SholatHelper.recordsForStudent(sholatRecords, student)
+    }
+    val orderedPelanggaranRecords = remember(pelanggaranRecords, student) {
+        PelanggaranHelper.recordsForStudent(pelanggaranRecords, student)
+    }
+    val pelanggaranSummary = remember(pelanggaranRecords, student) {
+        PelanggaranHelper.computeStudentSummary(pelanggaranRecords, student)
+    }
+    val studentPelanggaranLogs = remember(pelanggaranLogs, student) {
+        pelanggaranLogs.filter {
+            (student.id > 0L && it.studentId == student.id) ||
+                it.studentName.equals(student.name, ignoreCase = true)
+        }.sortedByDescending { it.createdAt }
     }
     val currentSholatMonthKey = remember { SholatHelper.todayDateKey().substring(0, 7) }
     val sholatAnalytics = remember(student, orderedSholatRecords, currentSholatMonthKey) {
@@ -267,6 +301,7 @@ fun StudentDetailDialog(
     val sholatTeal = Color(0xFF0F766E)
     val medicalSky = Color(0xFF0369A1)
     val fastingAmber = Color(0xFFB45309)
+    val pelanggaranCrimson = Color(0xFFB91C1C)
 
     fun copyValue(label: String, value: String) {
         if (value.isBlank() || value == "-") return
@@ -392,6 +427,15 @@ fun StudentDetailDialog(
                                             text = if (isEn) "✝ Christian" else "✝ Agama Kristen",
                                             bgColor = Color(0xFFE0E7FF),
                                             textColor = Color(0xFF3730A3)
+                                        )
+                                    }
+                                }
+                                if (StudentDetailTab.PELANGGARAN in effectiveAllowedTabs && pelanggaranSummary.totalPoints > 0) {
+                                    Box(modifier = Modifier.testTag("tag_student_detail_pelanggaran_points")) {
+                                        StudentChipBadge(
+                                            text = "${pelanggaranSummary.totalPoints} Poin",
+                                            bgColor = Color(pelanggaranSummary.thresholdBand.bgHex),
+                                            textColor = Color(pelanggaranSummary.thresholdBand.accentHex)
                                         )
                                     }
                                 }
@@ -578,6 +622,17 @@ fun StudentDetailDialog(
                             countBadge = orderedFastingRecords.size,
                             modifier = Modifier.testTag("tab_student_detail_puasa"),
                             onClick = { selectedTab = StudentDetailTab.PUASA }
+                        )
+                    }
+                    if (StudentDetailTab.PELANGGARAN in effectiveAllowedTabs) {
+                        SlimCategoryTabPill(
+                            label = if (isEn) "Conduct" else "Pelanggaran",
+                            icon = Icons.Default.Warning,
+                            selected = selectedTab == StudentDetailTab.PELANGGARAN,
+                            accentColor = pelanggaranCrimson,
+                            countBadge = orderedPelanggaranRecords.size,
+                            modifier = Modifier.testTag("tab_student_detail_pelanggaran"),
+                            onClick = { selectedTab = StudentDetailTab.PELANGGARAN }
                         )
                     }
                 }
@@ -1997,6 +2052,433 @@ fun StudentDetailDialog(
                                     }
                                 }
                             }
+
+                            StudentDetailTab.PELANGGARAN -> {
+                                val band = pelanggaranSummary.thresholdBand
+                                val progressFraction = (pelanggaranSummary.totalPoints.toFloat() / 100f).coerceIn(0f, 1f)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Warning,
+                                            contentDescription = null,
+                                            tint = pelanggaranCrimson,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isEn) {
+                                                "Discipline Record (${orderedPelanggaranRecords.size})"
+                                            } else {
+                                                "Riwayat Pelanggaran (${orderedPelanggaranRecords.size})"
+                                            },
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (onInputPelanggaran != null) {
+                                        FilledTonalButton(
+                                            onClick = { onInputPelanggaran(student) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            modifier = Modifier
+                                                .height(34.dp)
+                                                .testTag("btn_student_input_pelanggaran")
+                                        ) {
+                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = pelanggaranCrimson)
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(if (isEn) "Log Case" else "Catat", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = pelanggaranCrimson)
+                                        }
+                                    }
+                                }
+
+                                // Kartu Meter Poin Kumulatif & Ambang Pembinaan
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Color(band.bgHex)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, Color(band.accentHex).copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("card_student_pelanggaran_meter")
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = if (isEn) band.titleEn else band.titleId,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = Color(band.accentHex)
+                                                )
+                                                Text(
+                                                    text = band.pointRangeLabel,
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(band.accentHex)
+                                            ) {
+                                                Text(
+                                                    text = "${pelanggaranSummary.totalPoints} / 100",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = Color.White,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+
+                                        LinearProgressIndicator(
+                                            progress = { progressFraction },
+                                            color = Color(band.accentHex),
+                                            trackColor = Color.White.copy(alpha = 0.7f),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(8.dp)
+                                                .clip(RoundedCornerShape(50))
+                                        )
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            FastingStatMiniPill(
+                                                label = if (isEn) "Minor" else "Ringan",
+                                                count = pelanggaranSummary.ringanCount,
+                                                bgColor = Color(0xFFDCFCE7),
+                                                textColor = Color(0xFF166534),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            FastingStatMiniPill(
+                                                label = if (isEn) "Mod" else "Sedang",
+                                                count = pelanggaranSummary.sedangCount,
+                                                bgColor = Color(0xFFFEF3C7),
+                                                textColor = Color(0xFF92400E),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            FastingStatMiniPill(
+                                                label = if (isEn) "Severe" else "Berat",
+                                                count = pelanggaranSummary.beratCount,
+                                                bgColor = Color(0xFFFEE2E2),
+                                                textColor = Color(0xFFB91C1C),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            FastingStatMiniPill(
+                                                label = if (isEn) "Verbal" else "Teguran",
+                                                count = pelanggaranSummary.verbalWarningsCount,
+                                                bgColor = Color(0xFFE0E7FF),
+                                                textColor = Color(0xFF3730A3),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+
+                                        Text(
+                                            text = if (isEn) band.guidanceEn else band.guidanceId,
+                                            fontSize = 11.sp,
+                                            color = Color(0xFF334155)
+                                        )
+                                        Text(
+                                            text = if (isEn) {
+                                                "Verbal warnings logged: ${pelanggaranSummary.verbalWarningsCount}/3 before written escalation."
+                                            } else {
+                                                "Teguran Lisan tercatat: ${pelanggaranSummary.verbalWarningsCount}/3 sebelum eskalasi peringatan tertulis."
+                                            },
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(band.accentHex)
+                                        )
+                                    }
+                                }
+
+                                if (orderedPelanggaranRecords.isEmpty()) {
+                                    EmptyTabStateCard(
+                                        icon = Icons.Default.CheckCircle,
+                                        accentColor = emeraldPrimary,
+                                        title = if (isEn) "Clean Conduct History" else "Belum Ada Riwayat Pelanggaran",
+                                        subtitle = if (isEn) {
+                                            "This student currently has 0 violation points and no disciplinary cases."
+                                        } else {
+                                            "Anak asuh ini saat ini memiliki 0 poin pelanggaran dan belum ada catatan kasus."
+                                        },
+                                        modifier = Modifier.testTag("empty_student_pelanggaran_state")
+                                    )
+                                } else {
+                                    orderedPelanggaranRecords.forEach { rec ->
+                                        val cat = PedomanRiskCategory.fromCode(rec.riskCategory)
+                                        val canView = PelanggaranHelper.canViewSensitiveDetails(
+                                            record = rec,
+                                            currentUsername = currentUsername,
+                                            currentWaliName = waliName,
+                                            isAdmin = isAdminUser,
+                                            userRole = userRole
+                                        )
+                                        val slaText = PelanggaranHelper.formatSlaCountdown(rec, isEn = isEn)
+                                        val isOverdue = PelanggaranHelper.isSlaOverdue(rec)
+                                        Card(
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .border(
+                                                    1.dp,
+                                                    if (isOverdue) Color(0xFFFCA5A5) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                                    RoundedCornerShape(10.dp)
+                                                )
+                                                .testTag("student_pelanggaran_item_${rec.id}")
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        StudentChipBadge(
+                                                            text = "${rec.ruleCode} • +${rec.points}",
+                                                            bgColor = Color(cat.bgHex),
+                                                            textColor = Color(cat.accentHex)
+                                                        )
+                                                        StudentChipBadge(
+                                                            text = PelanggaranHelper.statusLabel(rec.followUpStatus, isEn),
+                                                            bgColor = if (rec.followUpStatus == PelanggaranHelper.STATUS_SELESAI) {
+                                                                Color(0xFFDCFCE7)
+                                                            } else if (isOverdue) {
+                                                                Color(0xFFFEE2E2)
+                                                            } else {
+                                                                Color(0xFFF1F5F9)
+                                                            },
+                                                            textColor = if (rec.followUpStatus == PelanggaranHelper.STATUS_SELESAI) {
+                                                                Color(0xFF15803D)
+                                                            } else if (isOverdue) {
+                                                                Color(0xFFB91C1C)
+                                                            } else {
+                                                                Color(0xFF334155)
+                                                            }
+                                                        )
+                                                    }
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(
+                                                            text = DateUtils.formatShortDate(rec.incidentDate, s.language),
+                                                            fontSize = 10.5.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                        if (onDeletePelanggaranRecord != null) {
+                                                            IconButton(
+                                                                onClick = { pendingDeletePelanggaran = rec },
+                                                                modifier = Modifier.testTag("btn_delete_pelanggaran_${rec.id}")
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.DeleteOutline,
+                                                                    contentDescription = if (isEn) "Delete violation" else "Hapus catatan pelanggaran",
+                                                                    tint = MaterialTheme.colorScheme.error,
+                                                                    modifier = Modifier.size(19.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                if (!canView) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Lock,
+                                                            contentDescription = null,
+                                                            tint = Color(0xFF64748B),
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                        Text(
+                                                            text = if (isEn) {
+                                                                "Confidential case details restricted to reporter & Satgas."
+                                                            } else {
+                                                                "Detail kasus bersifat rahasia (khusus pelapor & Satgas SR)."
+                                                            },
+                                                            fontSize = 11.sp,
+                                                            color = Color(0xFF64748B)
+                                                        )
+                                                    }
+                                                } else {
+                                                    Text(
+                                                        text = rec.title.ifBlank {
+                                                            PedomanPelanggaranCatalog.findRule(rec.ruleCode)?.description ?: rec.ruleCode
+                                                        },
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    if (rec.chronology.isNotBlank()) {
+                                                        Text(
+                                                            text = rec.chronology,
+                                                            fontSize = 11.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    if (rec.initialHandlingNote.isNotBlank()) {
+                                                        Text(
+                                                            text = if (isEn) "Handling: ${rec.initialHandlingNote}" else "Penanganan Awal: ${rec.initialHandlingNote}",
+                                                            fontSize = 10.5.sp,
+                                                            color = Color(0xFF0F766E),
+                                                            fontWeight = FontWeight.Medium
+                                                        )
+                                                    }
+                                                    if (rec.followUpActions.isNotBlank()) {
+                                                        Text(
+                                                            text = if (isEn) "Follow-up: ${rec.followUpActions}" else "Sanksi/Tindak Lanjut: ${rec.followUpActions}",
+                                                            fontSize = 10.5.sp,
+                                                            color = Color(0xFFB45309),
+                                                            fontWeight = FontWeight.Medium
+                                                        )
+                                                    }
+                                                }
+
+                                                if (slaText.isNotBlank()) {
+                                                    Text(
+                                                        text = slaText,
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isOverdue) Color(0xFFDC2626) else Color(0xFFB45309)
+                                                    )
+                                                }
+
+                                                if (canView) {
+                                                    FlowRow(
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                if (onExportBeritaAcaraPdf != null) {
+                                                                    onExportBeritaAcaraPdf(rec)
+                                                                } else {
+                                                                    val file = PelanggaranPdfHelper.generateBeritaAcaraPelanggaranPdf(
+                                                                        context = context,
+                                                                        record = rec,
+                                                                        cumulativePoints = pelanggaranSummary.totalPoints,
+                                                                        thresholdBand = pelanggaranSummary.thresholdBand,
+                                                                        reporterName = rec.reportedByName.ifBlank { waliName },
+                                                                        schoolProfile = schoolProfile
+                                                                    )
+                                                                    if (file != null) {
+                                                                        PdfReportGenerator.shareDocumentPdf(
+                                                                            context = context,
+                                                                            pdfFile = file,
+                                                                            subject = "Berita Acara ${rec.ruleCode} — ${student.name}",
+                                                                            text = "Terlampir Berita Acara Penanganan Pelanggaran ${student.name}."
+                                                                        )
+                                                                    }
+                                                                }
+                                                            },
+                                                            shape = RoundedCornerShape(8.dp),
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                            modifier = Modifier
+                                                                .height(30.dp)
+                                                                .testTag("btn_student_pelanggaran_ba_${rec.id}")
+                                                        ) {
+                                                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(13.dp), tint = pelanggaranCrimson)
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Text(if (isEn) "Berita Acara PDF" else "Berita Acara", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = pelanggaranCrimson)
+                                                        }
+
+                                                        if (onOpenPelanggaranFollowUp != null && rec.followUpStatus != PelanggaranHelper.STATUS_SELESAI) {
+                                                            OutlinedButton(
+                                                                onClick = { onOpenPelanggaranFollowUp(rec) },
+                                                                shape = RoundedCornerShape(8.dp),
+                                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                                modifier = Modifier.height(30.dp)
+                                                            ) {
+                                                                Text(if (isEn) "Follow-Up" else "Tindak Lanjut", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                                            }
+                                                        }
+
+                                                        if (onLinkPelanggaranToKonseling != null && rec.linkedKonselingId <= 0L) {
+                                                            OutlinedButton(
+                                                                onClick = { onLinkPelanggaranToKonseling(rec) },
+                                                                shape = RoundedCornerShape(8.dp),
+                                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                                modifier = Modifier.height(30.dp)
+                                                            ) {
+                                                                Icon(Icons.Default.Forum, contentDescription = null, modifier = Modifier.size(13.dp))
+                                                                Spacer(modifier = Modifier.width(4.dp))
+                                                                Text(if (isEn) "Link Counseling" else "Tautkan Konseling", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (studentPelanggaranLogs.isNotEmpty()) {
+                                    Text(
+                                        text = if (isEn) "Case Audit Log (${studentPelanggaranLogs.size})" else "Jejak Audit Pembinaan (${studentPelanggaranLogs.size})",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                    studentPelanggaranLogs.take(10).forEach { log ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${log.actionType} • ${log.ruleCode}",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = log.summary.ifBlank { log.actorName },
+                                                    fontSize = 10.5.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Text(
+                                                text = DateUtils.formatShortDate(log.createdAt, s.language),
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -2299,6 +2781,53 @@ fun StudentDetailDialog(
             dismissButton = {
                 TextButton(
                     onClick = { pendingDeleteChristianWorship = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(if (isEn) "Cancel" else "Batal")
+                }
+            }
+        )
+    }
+
+    pendingDeletePelanggaran?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeletePelanggaran = null },
+            title = {
+                Text(
+                    text = if (isEn) "Delete Violation Case?" else "Hapus Catatan Pelanggaran?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                val descText = target.title.ifBlank {
+                    PedomanPelanggaranCatalog.findRule(target.ruleCode)?.description ?: target.ruleCode
+                }
+                Text(
+                    text = if (isEn) {
+                        "Are you sure you want to delete ${target.ruleCode} ($descText) for ${student.name}?"
+                    } else {
+                        "Yakin ingin menghapus catatan pelanggaran ${target.ruleCode} ($descText) milik ${student.name}?"
+                    },
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeletePelanggaranRecord?.invoke(target)
+                        pendingDeletePelanggaran = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_confirm_delete_student_pelanggaran")
+                ) {
+                    Text(if (isEn) "Delete" else "Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDeletePelanggaran = null },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text(if (isEn) "Cancel" else "Batal")

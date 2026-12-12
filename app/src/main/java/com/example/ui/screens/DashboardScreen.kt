@@ -98,6 +98,7 @@ import com.example.data.model.DashboardBannerItem
 import com.example.data.model.DashboardIconKey
 import com.example.data.model.KonselingHelper
 import com.example.data.model.MedicalRecord
+import com.example.data.model.PelanggaranHelper
 import com.example.data.model.ShiftMessage
 import com.example.data.model.SholatHelper
 import com.example.data.model.SholatWaktu
@@ -108,6 +109,7 @@ import com.example.data.model.WaliScheduleEntry
 import com.example.data.model.WaliScheduleHelper
 import com.example.data.model.WaliShiftCode
 import com.example.ui.HealthViewModel
+import com.example.ui.UserRole
 import com.example.ui.components.CategoryHubOverlay
 import com.example.ui.components.DashboardBannerCarousel
 import com.example.ui.components.DashboardCategoryHub
@@ -254,6 +256,8 @@ fun DashboardScreen(
     val tabunganLogs by viewModel.tabunganLogs.collectAsStateWithLifecycle()
     val konselingRecords by viewModel.konselingRecords.collectAsStateWithLifecycle()
     val konselingLogs by viewModel.konselingLogs.collectAsStateWithLifecycle()
+    val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
+    val pelanggaranLogs by viewModel.pelanggaranLogs.collectAsStateWithLifecycle()
     val incomingTandemBundles by viewModel.incomingTandemRequestBundles.collectAsStateWithLifecycle()
     val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
     val schoolScheduleEntries by viewModel.schoolScheduleEntries.collectAsStateWithLifecycle()
@@ -426,6 +430,9 @@ fun DashboardScreen(
     }
     val konselingStats = remember(konselingRecords) {
         KonselingHelper.computeAggregateStats(konselingRecords)
+    }
+    val pelanggaranStats = remember(pelanggaranRecords) {
+        PelanggaranHelper.computeSchoolStats(pelanggaranRecords)
     }
     val myFosterStudents = remember(students, waliName, currentUsername) {
         students.filter { viewModel.isStudentClaimedByCurrentWali(it) }
@@ -623,6 +630,9 @@ fun DashboardScreen(
                         modalState.christianInputDefaultType = ChristianWorshipRecord.TYPE_DOA_PAGI
                         modalState.christianInputTargetStudent = null
                         modalState.showInputChristianWorshipDialog = true
+                    }
+                    DashboardBannerFeatureTarget.FEATURE_PELANGGARAN_HUB -> {
+                        modalState.activeCategoryHub = DashboardCategoryHub.PELANGGARAN
                     }
                     null -> modalState.showPuskesmasInfoSheet = true
                 }
@@ -975,6 +985,8 @@ fun DashboardScreen(
                             tabunganHoldersCount = tabunganTotals.holdersCount,
                             konselingFollowUpCount = konselingStats.followUpCount,
                             konselingTotalCount = konselingStats.totalEntries,
+                            pelanggaranActiveCount = pelanggaranStats.activeCases,
+                            pelanggaranUrgentSlaCount = pelanggaranStats.overdueSlaCount,
                             unreadInfoPentingCount = unreadInfoPentingCount,
                             bibleSavedCount = bibleBookmarks.size + bibleNotes.size,
                             sharedJournalCount = sharedJournalNotes.size,
@@ -1528,6 +1540,36 @@ fun DashboardScreen(
                 onOpenSundayChurch = {
                     TopOnAdManager.onUserActionClick(context)
                     modalState.showSundayChurchSheet = true
+                },
+                pelanggaranRecords = pelanggaranRecords,
+                currentUserRole = currentUserRole,
+                onOpenInputPelanggaran = { targetStudent, preselectedCode ->
+                    TopOnAdManager.onUserActionClick(context)
+                    modalState.pelanggaranRecordToEdit = null
+                    modalState.pelanggaranInputTargetStudent = targetStudent
+                    modalState.pelanggaranPreselectedRuleCode = preselectedCode
+                    modalState.showPelanggaranInputDialog = true
+                },
+                onOpenPelanggaranRekamAnak = { filter ->
+                    TopOnAdManager.onUserActionClick(context)
+                    modalState.pelanggaranRekamFilter = filter
+                    modalState.showPelanggaranRekamAnakSheet = true
+                },
+                onOpenPelanggaranTindakLanjut = {
+                    TopOnAdManager.onUserActionClick(context)
+                    modalState.showPelanggaranTindakLanjutSheet = true
+                },
+                onOpenPelanggaranPedoman = {
+                    TopOnAdManager.onUserActionClick(context)
+                    modalState.showPelanggaranPedomanSheet = true
+                },
+                onOpenPelanggaranRekap = {
+                    TopOnAdManager.onUserActionClick(context)
+                    modalState.showPelanggaranRekapSheet = true
+                },
+                onOpenPelanggaranStudentDetail = { student ->
+                    TopOnAdManager.onUserActionClick(context)
+                    modalState.pelanggaranStudentForDetail = student
                 }
             )
         }
@@ -2249,6 +2291,7 @@ fun DashboardScreen(
         waliName = waliName,
         currentUsername = currentUsername,
         isAdminUser = isAdminUser,
+        currentUserRole = currentUserRole,
         isAnakSuperAdmin = isAnakSuperAdmin,
         schoolProfile = schoolProfile,
         students = students,
@@ -2260,6 +2303,8 @@ fun DashboardScreen(
         sholatRecords = sholatRecords,
         activeHaidRecords = activeHaidRecords,
         suciRecords = suciRecords,
+        pelanggaranRecords = pelanggaranRecords,
+        pelanggaranLogs = pelanggaranLogs,
         showLayoutEditorSheet = showLayoutEditorSheet,
         onDismissLayoutEditor = { showLayoutEditorSheet = false },
         showBannerEditorSheet = showBannerEditorSheet,
@@ -2293,6 +2338,25 @@ fun DashboardScreen(
         suciRecords = suciRecords,
         readyKonselingSummaryPdf = readyKonselingSummaryPdf,
         onClearReadyKonselingSummaryPdf = { readyKonselingSummaryPdf = null }
+    )
+
+    DashboardPelanggaranModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        waliName = waliName,
+        currentUsername = currentUsername,
+        currentUserRole = currentUserRole,
+        isAdminUser = isAdminUser,
+        schoolProfile = schoolProfile,
+        students = students,
+        allRecords = allRecords,
+        mengajiRecords = mengajiRecords,
+        christianWorshipRecords = christianWorshipRecords,
+        fastingRecords = fastingRecords,
+        sholatRecords = sholatRecords,
+        haidRecords = activeHaidRecords + suciRecords,
+        pelanggaranRecords = pelanggaranRecords,
+        pelanggaranLogs = pelanggaranLogs
     )
 
     DashboardJadwalAndInfoModalsHost(
@@ -2421,6 +2485,7 @@ private fun DashboardVisitAndParentModalsHost(
     waliName: String,
     currentUsername: String?,
     isAdminUser: Boolean,
+    currentUserRole: UserRole = UserRole.WALI,
     isAnakSuperAdmin: Boolean,
     schoolProfile: com.example.data.model.SchoolProfile,
     students: List<ChildStudent>,
@@ -2432,6 +2497,8 @@ private fun DashboardVisitAndParentModalsHost(
     sholatRecords: List<com.example.data.model.SholatRecord>,
     activeHaidRecords: List<com.example.data.model.HaidRecord>,
     suciRecords: List<com.example.data.model.HaidRecord>,
+    pelanggaranRecords: List<com.example.data.model.PelanggaranRecord> = emptyList(),
+    pelanggaranLogs: List<com.example.data.model.PelanggaranLog> = emptyList(),
     showLayoutEditorSheet: Boolean,
     onDismissLayoutEditor: () -> Unit,
     showBannerEditorSheet: Boolean,
@@ -2668,6 +2735,11 @@ private fun DashboardVisitAndParentModalsHost(
             fastingRecords = fastingRecords,
             sholatRecords = sholatRecords,
             haidRecords = activeHaidRecords + suciRecords,
+            pelanggaranRecords = pelanggaranRecords,
+            pelanggaranLogs = pelanggaranLogs,
+            currentUsername = currentUsername,
+            isAdminUser = isAdminUser,
+            userRole = currentUserRole,
             onInputChristianWorship = { target ->
                 modalState.visitStudentForDetail = null
                 modalState.christianInputTargetStudent = target
@@ -2680,11 +2752,31 @@ private fun DashboardVisitAndParentModalsHost(
                 modalState.absenSholatInitialStudent = target
                 modalState.showAbsenSholatSheet = true
             },
+            onInputPelanggaran = { target ->
+                modalState.visitStudentForDetail = null
+                modalState.pelanggaranRecordToEdit = null
+                modalState.pelanggaranInputTargetStudent = target
+                modalState.showPelanggaranInputDialog = true
+            },
+            onOpenPelanggaranFollowUp = { _ ->
+                modalState.visitStudentForDetail = null
+                modalState.showPelanggaranTindakLanjutSheet = true
+            },
             onDeleteMengajiRecord = { rec -> viewModel.deleteMengajiRecord(rec) },
             onDeleteChristianWorshipRecord = { rec -> viewModel.deleteChristianWorshipRecord(rec) },
             onDeleteMedicalRecord = { rec -> viewModel.deleteRecord(rec) },
             onDeleteFastingRecord = { rec -> viewModel.deleteFastingRecord(rec) },
             onDeleteSholatRecord = { rec -> viewModel.deleteSholatRecord(rec) },
+            onDeletePelanggaranRecord = { rec ->
+                viewModel.deletePelanggaranRecord(rec) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onLinkPelanggaranToKonseling = { rec ->
+                viewModel.linkPelanggaranToKonseling(rec) { _, msg, _ ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
             isUploadingPhoto = isUploadingStudentPhoto,
             onUploadStudentPhoto = if (!canEditDetailStudent) null else { target, uri, cb ->
                 viewModel.uploadStudentProfilePhoto(target, uri, cb)

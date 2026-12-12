@@ -472,6 +472,7 @@ private fun WaliAsuhCareAppContent(
     }
     val sholatRecords by viewModel.sholatRecords.collectAsStateWithLifecycle()
     val christianWorshipRecords by viewModel.christianWorshipRecords.collectAsStateWithLifecycle()
+    val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
     val waliGalleryPosts by viewModel.waliGalleryPosts.collectAsStateWithLifecycle()
     val deletionLogs by viewModel.deletionLogs.collectAsStateWithLifecycle()
     val unreadDeletionLogsCount by viewModel.unreadDeletionLogsCount.collectAsStateWithLifecycle()
@@ -1262,6 +1263,36 @@ private fun WaliAsuhCareAppContent(
                 onOpenSundayChurch = {
                     TopOnAdManager.onUserActionClick(context)
                     dashboardModalState.showSundayChurchSheet = true
+                },
+                pelanggaranRecords = pelanggaranRecords,
+                currentUserRole = currentUserRole,
+                onOpenInputPelanggaran = { targetStudent, preselectedCode ->
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.pelanggaranRecordToEdit = null
+                    dashboardModalState.pelanggaranInputTargetStudent = targetStudent
+                    dashboardModalState.pelanggaranPreselectedRuleCode = preselectedCode
+                    dashboardModalState.showPelanggaranInputDialog = true
+                },
+                onOpenPelanggaranRekamAnak = { filter ->
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.pelanggaranRekamFilter = filter
+                    dashboardModalState.showPelanggaranRekamAnakSheet = true
+                },
+                onOpenPelanggaranTindakLanjut = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showPelanggaranTindakLanjutSheet = true
+                },
+                onOpenPelanggaranPedoman = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showPelanggaranPedomanSheet = true
+                },
+                onOpenPelanggaranRekap = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showPelanggaranRekapSheet = true
+                },
+                onOpenPelanggaranStudentDetail = { student ->
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.pelanggaranStudentForDetail = student
                 }
             )
         }
@@ -1482,6 +1513,17 @@ private fun WaliAsuhCareAppContent(
                         currentScreen = WaliNavScreen.DASHBOARD
                         dashboardModalState.absenSholatInitialTab = 0
                         dashboardModalState.showAbsenSholatSheet = true
+                    }
+                    com.example.util.WaliNotifCategory.PELANGGARAN_SLA -> {
+                        currentScreen = WaliNavScreen.DASHBOARD
+                        val targetStudent = item.studentId?.let { sid ->
+                            students.firstOrNull { it.id == sid }
+                        }
+                        if (targetStudent != null) {
+                            dashboardModalState.pelanggaranStudentForDetail = targetStudent
+                        } else {
+                            dashboardModalState.showPelanggaranTindakLanjutSheet = true
+                        }
                     }
                 }
             },

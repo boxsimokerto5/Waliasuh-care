@@ -26,6 +26,8 @@ import com.example.data.dao.VisitSessionDao
 import com.example.data.dao.VisitSessionSwapDao
 import com.example.data.dao.SharedJournalNoteDao
 import com.example.data.dao.ShiftHandoverDao
+import com.example.data.dao.PelanggaranLogDao
+import com.example.data.dao.PelanggaranRecordDao
 import com.example.data.dao.SchoolCalendarNoteDao
 import com.example.data.dao.ParentAccessLinkDao
 import com.example.data.dao.ParentExpectationDao
@@ -63,6 +65,8 @@ import com.example.data.model.ChatMediaLocalSave
 import com.example.data.model.ChristianWorshipLocalSave
 import com.example.data.model.ChristianWorshipRecord
 import com.example.data.model.ParentMessage
+import com.example.data.model.PelanggaranLog
+import com.example.data.model.PelanggaranRecord
 import com.example.data.model.SharedJournalNote
 import com.example.data.model.ShiftHandoverReport
 import com.example.data.model.SchoolCalendarNote
@@ -115,7 +119,9 @@ class HealthRepository(
     private val visitSessionSwapDao: VisitSessionSwapDao? = null,
     private val sharedJournalNoteDao: SharedJournalNoteDao? = null,
     private val shiftHandoverDao: ShiftHandoverDao? = null,
-    private val schoolCalendarNoteDao: SchoolCalendarNoteDao? = null
+    private val schoolCalendarNoteDao: SchoolCalendarNoteDao? = null,
+    private val pelanggaranRecordDao: PelanggaranRecordDao? = null,
+    private val pelanggaranLogDao: PelanggaranLogDao? = null
 ) {
     val allStudents: Flow<List<ChildStudent>> = studentDao.getAllStudents()
     val allRecords: Flow<List<MedicalRecord>> = recordDao.getAllRecords()
@@ -148,6 +154,10 @@ class HealthRepository(
         tabunganTransactionDao?.getAllTransactions() ?: emptyFlow()
     val allTabunganLogs: Flow<List<TabunganLog>> =
         tabunganLogDao?.getAllLogs() ?: emptyFlow()
+    val allPelanggaranRecords: Flow<List<PelanggaranRecord>> =
+        pelanggaranRecordDao?.getAllRecords() ?: emptyFlow()
+    val allPelanggaranLogs: Flow<List<PelanggaranLog>> =
+        pelanggaranLogDao?.getAllLogs() ?: emptyFlow()
     val allKonselingRecords: Flow<List<KonselingRecord>> =
         konselingRecordDao?.getAllRecords() ?: emptyFlow()
     val allKonselingLogs: Flow<List<KonselingLog>> =
@@ -1173,5 +1183,48 @@ class HealthRepository(
 
     suspend fun deleteSchoolCalendarNotesBySchool(schoolId: String) {
         schoolCalendarNoteDao?.deleteBySchool(schoolId)
+    }
+
+    // --- Catatan Pelanggaran & Pembinaan Siswa (52 Pasal Pedoman SR) ---
+    suspend fun insertPelanggaranRecord(record: PelanggaranRecord): Long =
+        pelanggaranRecordDao?.insert(record) ?: 0L
+
+    suspend fun insertAllPelanggaranRecords(records: List<PelanggaranRecord>) {
+        pelanggaranRecordDao?.insertAll(records)
+    }
+
+    suspend fun updatePelanggaranRecord(record: PelanggaranRecord) {
+        pelanggaranRecordDao?.update(record)
+    }
+
+    suspend fun getPelanggaranRecordById(id: Long): PelanggaranRecord? =
+        pelanggaranRecordDao?.getById(id)
+
+    suspend fun getAllPelanggaranRecordsIncludingDeletedList(): List<PelanggaranRecord> =
+        pelanggaranRecordDao?.getAllRecordsIncludingDeletedList() ?: emptyList()
+
+    suspend fun getPelanggaranRecordsBySchoolList(schoolId: String): List<PelanggaranRecord> =
+        pelanggaranRecordDao?.getRecordsBySchoolList(schoolId) ?: emptyList()
+
+    suspend fun deletePelanggaranRecordById(id: Long) {
+        pelanggaranRecordDao?.deleteById(id)
+    }
+
+    suspend fun deletePelanggaranRecordsBySchool(schoolId: String) {
+        pelanggaranRecordDao?.deleteBySchool(schoolId)
+    }
+
+    suspend fun insertPelanggaranLog(log: PelanggaranLog): Long =
+        pelanggaranLogDao?.insert(log) ?: 0L
+
+    suspend fun insertAllPelanggaranLogs(logs: List<PelanggaranLog>) {
+        pelanggaranLogDao?.insertAll(logs)
+    }
+
+    suspend fun getPelanggaranLogsBySchoolList(schoolId: String): List<PelanggaranLog> =
+        pelanggaranLogDao?.getLogsBySchoolList(schoolId) ?: emptyList()
+
+    suspend fun deletePelanggaranLogsBySchool(schoolId: String) {
+        pelanggaranLogDao?.deleteBySchool(schoolId)
     }
 }

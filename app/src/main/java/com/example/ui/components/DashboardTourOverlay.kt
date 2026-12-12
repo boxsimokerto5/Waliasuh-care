@@ -96,6 +96,7 @@ enum class TourTargetId {
     ICON_SHOLAT,
     ICON_TABUNGAN,
     ICON_KONSELING,
+    ICON_PELANGGARAN,
     ICON_JADWAL_WALI,
     ICON_INFO_PENTING,
     ICON_JURNAL_ATURAN,
@@ -116,6 +117,7 @@ fun DashboardIconKey.toTourTargetId(): TourTargetId = when (this) {
     DashboardIconKey.SHOLAT -> TourTargetId.ICON_SHOLAT
     DashboardIconKey.TABUNGAN -> TourTargetId.ICON_TABUNGAN
     DashboardIconKey.KONSELING -> TourTargetId.ICON_KONSELING
+    DashboardIconKey.PELANGGARAN -> TourTargetId.ICON_PELANGGARAN
     DashboardIconKey.JADWAL_WALI -> TourTargetId.ICON_JADWAL_WALI
     DashboardIconKey.KLAIM_ANAK_ASUH -> TourTargetId.ICON_KLAIM_ANAK_ASUH
     DashboardIconKey.INFO_PENTING -> TourTargetId.ICON_INFO_PENTING
@@ -387,6 +389,19 @@ fun buildDashboardTourSteps(isEn: Boolean): List<DashboardTourStep> {
             accentColor = Color(0xFFD97706),
             iconRes = R.drawable.img_menu_jurnal_aturan,
             dashboardIconKey = DashboardIconKey.JURNAL_ATURAN
+        ),
+        DashboardTourStep(
+            targetId = TourTargetId.ICON_PELANGGARAN,
+            chapter = if (isEn) "Discipline" else "Pelanggaran",
+            title = if (isEn) "Violations & Positive Discipline" else "Catatan Pelanggaran & Disiplin",
+            description = if (isEn) {
+                "Record student violations using the 52 official articles, track SLA deadlines & cumulative points, and print official PDF reports."
+            } else {
+                "Catat kasus pelanggaran sesuai 52 pasal pedoman, pantau batas SLA & poin anak asuh, serta cetak Berita Acara PDF resmi."
+            },
+            accentColor = Color(0xFFB91C1C),
+            iconRes = R.drawable.img_menu_tindakan,
+            dashboardIconKey = DashboardIconKey.PELANGGARAN
         ),
         DashboardTourStep(
             targetId = TourTargetId.TOUR_REPLAY_BUTTON,

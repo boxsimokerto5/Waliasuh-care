@@ -4374,7 +4374,8 @@ class ExampleRobolectricTest {
       com.example.data.model.DashboardIconKey.INFO_PENTING,
       com.example.data.model.DashboardIconKey.SHOLAT,
       com.example.data.model.DashboardIconKey.KRISTEN,
-      com.example.data.model.DashboardIconKey.JURNAL_ATURAN
+      com.example.data.model.DashboardIconKey.JURNAL_ATURAN,
+      com.example.data.model.DashboardIconKey.PELANGGARAN
     )
     var saveOk = false
     vm.saveDashboardIconOrder(customOrder) { success, _ -> saveOk = success }
@@ -4427,7 +4428,8 @@ class ExampleRobolectricTest {
       com.example.data.model.DashboardIconKey.INFO_PENTING,
       com.example.data.model.DashboardIconKey.SHOLAT,
       com.example.data.model.DashboardIconKey.KRISTEN,
-      com.example.data.model.DashboardIconKey.JURNAL_ATURAN
+      com.example.data.model.DashboardIconKey.JURNAL_ATURAN,
+      com.example.data.model.DashboardIconKey.PELANGGARAN
     )
     vm.applyRemoteDashboardIconOrder(cloudOrder, System.currentTimeMillis() + 60_000L)
     org.junit.Assert.assertEquals(cloudOrder, vm.dashboardIconOrder.value)
@@ -8574,7 +8576,7 @@ class ExampleRobolectricTest {
       com.example.util.i18n.AppLanguage.INDONESIAN
     )
     val initialOrder = com.example.data.model.DashboardIconKey.DEFAULT_ORDER
-    org.junit.Assert.assertEquals(16, initialOrder.size)
+    org.junit.Assert.assertEquals(17, initialOrder.size)
     var savedOrder: List<com.example.data.model.DashboardIconKey>? = null
 
     composeTestRule.setContent {

@@ -98,6 +98,8 @@ fun StudentsScreen(
     val fastingRecords by viewModel.fastingRecords.collectAsStateWithLifecycle()
     val sholatRecords by viewModel.sholatRecords.collectAsStateWithLifecycle()
     val haidRecords by viewModel.allHaidRecords.collectAsStateWithLifecycle()
+    val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
+    val pelanggaranLogs by viewModel.pelanggaranLogs.collectAsStateWithLifecycle()
     val isUploadingStudentPhoto by viewModel.isUploadingStudentPhoto.collectAsStateWithLifecycle()
     var showAddStudentDialog by remember { mutableStateOf(false) }
     var showCardGeneratorSheet by remember { mutableStateOf(false) }
@@ -106,6 +108,7 @@ fun StudentsScreen(
     var studentForMengajiInput by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForChristianWorshipInput by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForKartuMengaji by remember { mutableStateOf<ChildStudent?>(null) }
+    var studentForPelanggaranInput by remember { mutableStateOf<ChildStudent?>(null) }
 
     val filteredStudents = students.filter { student ->
         if (searchQuery.isBlank()) true
@@ -386,6 +389,11 @@ fun StudentsScreen(
             fastingRecords = if (medicalOnlyMode) emptyList() else fastingRecords,
             sholatRecords = if (medicalOnlyMode) emptyList() else sholatRecords,
             haidRecords = if (medicalOnlyMode) emptyList() else haidRecords,
+            pelanggaranRecords = if (medicalOnlyMode) emptyList() else pelanggaranRecords,
+            pelanggaranLogs = if (medicalOnlyMode) emptyList() else pelanggaranLogs,
+            currentUsername = currentUsername,
+            isAdminUser = currentUserRole == com.example.ui.UserRole.ADMIN || currentUserRole == com.example.ui.UserRole.SUPERADMIN,
+            userRole = currentUserRole,
             allowedTabs = if (medicalOnlyMode) {
                 listOf(com.example.ui.dialogs.StudentDetailTab.BIODATA, com.example.ui.dialogs.StudentDetailTab.BEROBAT)
             } else {
@@ -414,6 +422,20 @@ fun StudentsScreen(
             onDeleteMedicalRecord = { rec -> viewModel.deleteRecord(rec) },
             onDeleteFastingRecord = if (medicalOnlyMode) null else { rec -> viewModel.deleteFastingRecord(rec) },
             onDeleteSholatRecord = if (medicalOnlyMode) null else { rec -> viewModel.deleteSholatRecord(rec) },
+            onInputPelanggaran = if (medicalOnlyMode) null else { target ->
+                selectedStudentForDetail = null
+                studentForPelanggaranInput = target
+            },
+            onDeletePelanggaranRecord = if (medicalOnlyMode) null else { rec ->
+                viewModel.deletePelanggaranRecord(rec) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onLinkPelanggaranToKonseling = if (medicalOnlyMode) null else { rec ->
+                viewModel.linkPelanggaranToKonseling(rec) { _, msg, _ ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
             isUploadingPhoto = isUploadingStudentPhoto,
             onUploadStudentPhoto = if (!canEditDetail) null else { target, uri, cb ->
                 viewModel.uploadStudentProfilePhoto(target, uri, cb)
@@ -422,6 +444,36 @@ fun StudentsScreen(
                 viewModel.removeStudentProfilePhoto(target, cb)
             },
             onDismiss = { selectedStudentForDetail = null }
+        )
+    }
+
+    studentForPelanggaranInput?.let { target ->
+        com.example.ui.dialogs.PelanggaranInputSheet(
+            students = students,
+            existingRecords = pelanggaranRecords,
+            initialStudent = target,
+            onDismiss = { studentForPelanggaranInput = null },
+            onSave = { st, ruleCode, title, chronology, location, witnesses, evidenceUri, initialHandling, followUp, incidentDate, isConf, escalateNow, parentNotified, existing ->
+                viewModel.savePelanggaranRecord(
+                    student = st,
+                    ruleCode = ruleCode,
+                    title = title,
+                    chronology = chronology,
+                    location = location,
+                    witnesses = witnesses,
+                    evidenceLocalUri = evidenceUri,
+                    initialHandlingNote = initialHandling,
+                    followUpActions = followUp,
+                    incidentDate = incidentDate,
+                    isConfidential = isConf,
+                    escalateNow = escalateNow,
+                    parentNotified = parentNotified,
+                    existingRecord = existing
+                ) { ok, msg, _ ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    if (ok) studentForPelanggaranInput = null
+                }
+            }
         )
     }
 

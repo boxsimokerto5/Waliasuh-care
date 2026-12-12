@@ -126,6 +126,12 @@ fun dashboardIconUiMeta(key: DashboardIconKey, isEn: Boolean): DashboardIconUiMe
             imageRes = R.drawable.img_menu_konseling,
             tileBg = Color(0xFFEDE9FE)
         )
+        DashboardIconKey.PELANGGARAN -> DashboardIconUiMeta(
+            key = key,
+            title = if (isEn) "Violations" else "Pelanggaran",
+            imageRes = R.drawable.img_menu_tindakan,
+            tileBg = Color(0xFFFEE2E2)
+        )
         DashboardIconKey.JADWAL_WALI -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Duty Roster" else "Jadwal",
@@ -250,6 +256,8 @@ fun QuickMenuTiles(
     tabunganHoldersCount: Int = 0,
     konselingFollowUpCount: Int = 0,
     konselingTotalCount: Int = 0,
+    pelanggaranActiveCount: Int = 0,
+    pelanggaranUrgentSlaCount: Int = 0,
     unreadInfoPentingCount: Int = 0,
     bibleSavedCount: Int = 0,
     sharedJournalCount: Int = 0,
@@ -428,6 +436,25 @@ fun QuickMenuTiles(
                     badgeBg = if (konselingFollowUpCount > 0) Color(0xFF7C3AED) else Color(0xFF6D28D9),
                     testTag = "category_konseling",
                     onClick = { onOpenCategoryHub(DashboardCategoryHub.KONSELING) }
+                )
+            }
+            DashboardIconKey.PELANGGARAN -> {
+                val pelanggaranBadge = when {
+                    pelanggaranUrgentSlaCount > 0 -> "$pelanggaranUrgentSlaCount SLA"
+                    pelanggaranActiveCount > 0 -> "$pelanggaranActiveCount ${if (isEn) "Cases" else "Kasus"}"
+                    else -> if (isEn) "52 Rules" else "52 Pasal"
+                }
+                val pelanggaranBadgeBg = when {
+                    pelanggaranUrgentSlaCount > 0 -> Color(0xFFDC2626)
+                    pelanggaranActiveCount > 0 -> Color(0xFFEA580C)
+                    else -> Color(0xFFB91C1C)
+                }
+                GridTileSpec(
+                    meta = meta,
+                    badgeText = pelanggaranBadge,
+                    badgeBg = pelanggaranBadgeBg,
+                    testTag = "category_pelanggaran",
+                    onClick = { onOpenCategoryHub(DashboardCategoryHub.PELANGGARAN) }
                 )
             }
             DashboardIconKey.JADWAL_WALI -> {

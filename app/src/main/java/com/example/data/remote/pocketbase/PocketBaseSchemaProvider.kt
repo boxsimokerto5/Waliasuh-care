@@ -33,7 +33,7 @@ data class PocketBaseCollectionMeta(
 )
 
 object PocketBaseSchemaProvider {
-    const val SCHEMA_VERSION = "PocketBase v0.52.0 • 30 Koleksi Multi-Tenant + Serah Terima Shift (2026.11)"
+    const val SCHEMA_VERSION = "PocketBase v0.53.0 • 32 Koleksi Multi-Tenant + Catatan Pelanggaran (2026.12)"
 
     val COLLECTIONS = listOf(
         PocketBaseCollectionMeta(
@@ -1057,6 +1057,73 @@ object PocketBaseSchemaProvider {
                 PbFieldDef("updated_at", "number")
             ),
             indexes = listOf("CREATE INDEX idx_scn_school_date ON school_calendar_notes (school_id, date_key, updated_at)")
+        ),
+        PocketBaseCollectionMeta(
+            collectionName = "pelanggaran_records",
+            description = "Catatan pelanggaran siswa & tindak lanjut sesuai Pedoman 52 Pasal (multi-tenant per sekolah)",
+            multiTenantField = "school_id",
+            fields = listOf(
+                PbFieldDef("local_id", "number"),
+                PbFieldDef("school_id", "text"),
+                PbFieldDef("student_id", "number"),
+                PbFieldDef("student_name", "text"),
+                PbFieldDef("student_nis", "text"),
+                PbFieldDef("student_nik", "text"),
+                PbFieldDef("student_class", "text"),
+                PbFieldDef("student_dorm", "text"),
+                PbFieldDef("student_jenjang", "text"),
+                PbFieldDef("rule_code", "text"),
+                PbFieldDef("risk_category", "text"),
+                PbFieldDef("points", "number"),
+                PbFieldDef("title", "text"),
+                PbFieldDef("chronology", "text"),
+                PbFieldDef("location", "text"),
+                PbFieldDef("witnesses", "text"),
+                PbFieldDef("evidence_local_uri", "text"),
+                PbFieldDef("evidence_url", "text"),
+                PbFieldDef("incident_date", "number"),
+                PbFieldDef("sla_deadline_at", "number"),
+                PbFieldDef("initial_handling_note", "text"),
+                PbFieldDef("follow_up_actions", "text"),
+                PbFieldDef("follow_up_status", "text"),
+                PbFieldDef("verbal_warning_order", "number"),
+                PbFieldDef("parent_notified", "bool"),
+                PbFieldDef("parent_notified_at", "number"),
+                PbFieldDef("linked_konseling_id", "number"),
+                PbFieldDef("is_confidential", "bool"),
+                PbFieldDef("escalated_to_satgas_pusat", "bool"),
+                PbFieldDef("escalated_at", "number"),
+                PbFieldDef("resolved_at", "number"),
+                PbFieldDef("resolved_by", "text"),
+                PbFieldDef("reported_by_name", "text"),
+                PbFieldDef("reported_by_username", "text"),
+                PbFieldDef("assigned_wali_username", "text"),
+                PbFieldDef("is_deleted", "bool"),
+                PbFieldDef("created_at", "number"),
+                PbFieldDef("updated_at", "number")
+            ),
+            indexes = listOf("CREATE INDEX idx_pr_school_student ON pelanggaran_records (school_id, student_id, updated_at)")
+        ),
+        PocketBaseCollectionMeta(
+            collectionName = "pelanggaran_logs",
+            description = "Log audit kronologis pelanggaran & tindak lanjut siswa per sekolah",
+            multiTenantField = "school_id",
+            fields = listOf(
+                PbFieldDef("local_id", "number"),
+                PbFieldDef("school_id", "text"),
+                PbFieldDef("record_id", "number"),
+                PbFieldDef("student_id", "number"),
+                PbFieldDef("student_name", "text"),
+                PbFieldDef("student_class", "text"),
+                PbFieldDef("action_type", "text"),
+                PbFieldDef("rule_code", "text"),
+                PbFieldDef("points_delta", "number"),
+                PbFieldDef("summary", "text"),
+                PbFieldDef("actor_name", "text"),
+                PbFieldDef("actor_username", "text"),
+                PbFieldDef("created_at", "number")
+            ),
+            indexes = listOf("CREATE INDEX idx_pl_school_record ON pelanggaran_logs (school_id, record_id, created_at)")
         )
     )
 

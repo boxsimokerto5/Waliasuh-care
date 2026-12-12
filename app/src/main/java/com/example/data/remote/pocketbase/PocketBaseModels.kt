@@ -26,6 +26,10 @@ import com.example.data.model.MengajiRecord
 import com.example.data.model.ParentAccessLink
 import com.example.data.model.ParentExpectation
 import com.example.data.model.ParentMessage
+import com.example.data.model.PedomanRiskCategory
+import com.example.data.model.PelanggaranHelper
+import com.example.data.model.PelanggaranLog
+import com.example.data.model.PelanggaranRecord
 import com.example.data.model.SchoolProfile
 import com.example.data.model.SchoolRegistration
 import com.example.data.model.SchoolCalendarHelper
@@ -3220,6 +3224,394 @@ data class PbSchoolCalendarNoteDto(
         }
     }
 }
+
+@JsonClass(generateAdapter = true)
+data class PbPelanggaranRecordDto(
+    @Json(name = "id") val id: String? = null,
+    @Json(name = "local_id") val localId: Long? = null,
+    @Json(name = "school_id") val schoolId: String? = null,
+    @Json(name = "student_id") val studentId: Long? = null,
+    @Json(name = "student_name") val studentName: String? = null,
+    @Json(name = "student_nis") val studentNis: String? = null,
+    @Json(name = "student_nik") val studentNik: String? = null,
+    @Json(name = "student_class") val studentClass: String? = null,
+    @Json(name = "student_dorm") val studentDorm: String? = null,
+    @Json(name = "student_jenjang") val studentJenjang: String? = null,
+    @Json(name = "rule_code") val ruleCode: String? = null,
+    @Json(name = "risk_category") val riskCategory: String? = null,
+    @Json(name = "points") val points: Int? = null,
+    @Json(name = "title") val title: String? = null,
+    @Json(name = "chronology") val chronology: String? = null,
+    @Json(name = "location") val location: String? = null,
+    @Json(name = "witnesses") val witnesses: String? = null,
+    @Json(name = "evidence_local_uri") val evidenceLocalUri: String? = null,
+    @Json(name = "evidence_url") val evidenceUrl: String? = null,
+    @Json(name = "incident_date") val incidentDate: Long? = null,
+    @Json(name = "sla_deadline_at") val slaDeadlineAt: Long? = null,
+    @Json(name = "initial_handling_note") val initialHandlingNote: String? = null,
+    @Json(name = "follow_up_actions") val followUpActions: String? = null,
+    @Json(name = "follow_up_status") val followUpStatus: String? = null,
+    @Json(name = "verbal_warning_order") val verbalWarningOrder: Int? = null,
+    @Json(name = "parent_notified") val parentNotified: Boolean? = null,
+    @Json(name = "parent_notified_at") val parentNotifiedAt: Long? = null,
+    @Json(name = "linked_konseling_id") val linkedKonselingId: Long? = null,
+    @Json(name = "is_confidential") val isConfidential: Boolean? = null,
+    @Json(name = "escalated_to_satgas_pusat") val escalatedToSatgasPusat: Boolean? = null,
+    @Json(name = "escalated_at") val escalatedAt: Long? = null,
+    @Json(name = "resolved_at") val resolvedAt: Long? = null,
+    @Json(name = "resolved_by") val resolvedBy: String? = null,
+    @Json(name = "reported_by_name") val reportedByName: String? = null,
+    @Json(name = "reported_by_username") val reportedByUsername: String? = null,
+    @Json(name = "assigned_wali_username") val assignedWaliUsername: String? = null,
+    @Json(name = "is_deleted") val isDeleted: Boolean? = null,
+    @Json(name = "created_at") val createdAt: Long? = null,
+    @Json(name = "updated_at") val updatedAt: Long? = null
+) {
+    fun toDomainModel(fallbackSchoolId: String = "SRT1-KDR"): PelanggaranRecord {
+        val now = System.currentTimeMillis()
+        val resolvedSchool = schoolId?.takeIf { it.isNotBlank() } ?: fallbackSchoolId
+        return PelanggaranRecord(
+            id = PocketBaseIdCodec.resolveLocalId(localId, id),
+            schoolId = resolvedSchool,
+            studentId = studentId ?: 0L,
+            studentName = studentName.orEmpty(),
+            studentNis = studentNis.orEmpty(),
+            studentNik = studentNik.orEmpty(),
+            studentClass = studentClass.orEmpty(),
+            studentDorm = studentDorm.orEmpty(),
+            studentJenjang = studentJenjang.orEmpty(),
+            ruleCode = ruleCode?.takeIf { it.isNotBlank() } ?: "R-01",
+            riskCategory = PedomanRiskCategory.fromCode(riskCategory).code,
+            points = points ?: 0,
+            title = title.orEmpty(),
+            chronology = chronology.orEmpty(),
+            location = location?.takeIf { it.isNotBlank() } ?: "Kelas",
+            witnesses = witnesses.orEmpty(),
+            evidenceLocalUri = evidenceLocalUri.orEmpty(),
+            evidenceUrl = evidenceUrl.orEmpty(),
+            incidentDate = incidentDate ?: 0L,
+            slaDeadlineAt = slaDeadlineAt ?: 0L,
+            initialHandlingNote = initialHandlingNote.orEmpty(),
+            followUpActions = followUpActions.orEmpty(),
+            followUpStatus = followUpStatus?.takeIf { it.isNotBlank() } ?: PelanggaranHelper.STATUS_BARU,
+            verbalWarningOrder = verbalWarningOrder ?: 0,
+            parentNotified = parentNotified ?: false,
+            parentNotifiedAt = parentNotifiedAt ?: 0L,
+            linkedKonselingId = linkedKonselingId ?: 0L,
+            isConfidential = isConfidential ?: false,
+            escalatedToSatgasPusat = escalatedToSatgasPusat ?: false,
+            escalatedAt = escalatedAt ?: 0L,
+            resolvedAt = resolvedAt ?: 0L,
+            resolvedBy = resolvedBy.orEmpty(),
+            reportedByName = reportedByName?.takeIf { it.isNotBlank() } ?: "Wali Asuh",
+            reportedByUsername = reportedByUsername.orEmpty(),
+            assignedWaliUsername = assignedWaliUsername.orEmpty(),
+            isDeleted = isDeleted ?: false,
+            createdAt = createdAt?.takeIf { it > 0L } ?: now,
+            updatedAt = updatedAt?.takeIf { it > 0L } ?: now
+        )
+    }
+
+    companion object {
+        fun safeId(model: PelanggaranRecord): Long =
+            if (model.id > 0L) model.id else PocketBaseIdCodec.stablePositiveHash(
+                "pelanggaran_rec:${model.schoolId}:${model.studentId}:${model.ruleCode}:${model.createdAt}"
+            )
+
+        fun fromDomain(model: PelanggaranRecord): PbPelanggaranRecordDto {
+            val safeId = safeId(model)
+            return PbPelanggaranRecordDto(
+                id = PocketBaseIdCodec.toPbId(safeId),
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                studentId = model.studentId,
+                studentName = model.studentName,
+                studentNis = model.studentNis,
+                studentNik = model.studentNik,
+                studentClass = model.studentClass,
+                studentDorm = model.studentDorm,
+                studentJenjang = model.studentJenjang,
+                ruleCode = model.ruleCode,
+                riskCategory = model.riskCategory,
+                points = model.points,
+                title = model.title,
+                chronology = model.chronology,
+                location = model.location,
+                witnesses = model.witnesses,
+                evidenceLocalUri = model.evidenceLocalUri,
+                evidenceUrl = model.evidenceUrl,
+                incidentDate = model.incidentDate,
+                slaDeadlineAt = model.slaDeadlineAt,
+                initialHandlingNote = model.initialHandlingNote,
+                followUpActions = model.followUpActions,
+                followUpStatus = model.followUpStatus,
+                verbalWarningOrder = model.verbalWarningOrder,
+                parentNotified = model.parentNotified,
+                parentNotifiedAt = model.parentNotifiedAt,
+                linkedKonselingId = model.linkedKonselingId,
+                isConfidential = model.isConfidential,
+                escalatedToSatgasPusat = model.escalatedToSatgasPusat,
+                escalatedAt = model.escalatedAt,
+                resolvedAt = model.resolvedAt,
+                resolvedBy = model.resolvedBy,
+                reportedByName = model.reportedByName,
+                reportedByUsername = model.reportedByUsername,
+                assignedWaliUsername = model.assignedWaliUsername,
+                isDeleted = model.isDeleted,
+                createdAt = model.createdAt,
+                updatedAt = model.updatedAt
+            )
+        }
+
+        fun toMirrorJournalDto(model: PelanggaranRecord): PbSharedJournalNoteDto {
+            val safeId = safeId(model)
+            val envelope = org.json.JSONObject()
+                .put("localId", safeId)
+                .put("schoolId", model.schoolId.ifBlank { "SRT1-KDR" })
+                .put("studentId", model.studentId)
+                .put("studentName", model.studentName)
+                .put("studentNis", model.studentNis)
+                .put("studentNik", model.studentNik)
+                .put("studentClass", model.studentClass)
+                .put("studentDorm", model.studentDorm)
+                .put("studentJenjang", model.studentJenjang)
+                .put("ruleCode", model.ruleCode)
+                .put("riskCategory", model.riskCategory)
+                .put("points", model.points)
+                .put("title", model.title)
+                .put("chronology", model.chronology)
+                .put("location", model.location)
+                .put("witnesses", model.witnesses)
+                .put("evidenceLocalUri", model.evidenceLocalUri)
+                .put("evidenceUrl", model.evidenceUrl)
+                .put("incidentDate", model.incidentDate)
+                .put("slaDeadlineAt", model.slaDeadlineAt)
+                .put("initialHandlingNote", model.initialHandlingNote)
+                .put("followUpActions", model.followUpActions)
+                .put("followUpStatus", model.followUpStatus)
+                .put("verbalWarningOrder", model.verbalWarningOrder)
+                .put("parentNotified", model.parentNotified)
+                .put("parentNotifiedAt", model.parentNotifiedAt)
+                .put("linkedKonselingId", model.linkedKonselingId)
+                .put("isConfidential", model.isConfidential)
+                .put("escalatedToSatgasPusat", model.escalatedToSatgasPusat)
+                .put("escalatedAt", model.escalatedAt)
+                .put("resolvedAt", model.resolvedAt)
+                .put("resolvedBy", model.resolvedBy)
+                .put("reportedByName", model.reportedByName)
+                .put("reportedByUsername", model.reportedByUsername)
+                .put("assignedWaliUsername", model.assignedWaliUsername)
+                .put("isDeleted", model.isDeleted)
+                .put("createdAt", model.createdAt)
+                .put("updatedAt", model.updatedAt)
+                .toString()
+            return PbSharedJournalNoteDto(
+                id = PocketBaseIdCodec.toPbId(safeId),
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                category = SharedJournalHelper.CATEGORY_PELANGGARAN_RECORD_MIRROR,
+                title = "${model.ruleCode} • ${model.studentName}",
+                content = envelope,
+                checklistJson = "",
+                imageUrlsJson = "",
+                isPinned = false,
+                authorUsername = model.reportedByUsername,
+                authorName = model.reportedByName,
+                isDeleted = model.isDeleted,
+                createdAt = model.createdAt,
+                updatedAt = model.updatedAt
+            )
+        }
+
+        fun fromMirrorJournalDto(
+            note: PbSharedJournalNoteDto,
+            fallbackSchoolId: String = "SRT1-KDR"
+        ): PelanggaranRecord? {
+            if (!note.category.equals(SharedJournalHelper.CATEGORY_PELANGGARAN_RECORD_MIRROR, ignoreCase = true)) {
+                return null
+            }
+            val raw = note.content.orEmpty()
+            if (raw.isBlank()) return null
+            return runCatching {
+                val obj = org.json.JSONObject(raw)
+                val now = System.currentTimeMillis()
+                val resolvedSchool = obj.optString("schoolId", note.schoolId.orEmpty()).ifBlank { fallbackSchoolId }
+                PelanggaranRecord(
+                    id = PocketBaseIdCodec.resolveLocalId(note.localId ?: obj.optLong("localId", 0L), note.id),
+                    schoolId = resolvedSchool,
+                    studentId = obj.optLong("studentId", 0L),
+                    studentName = obj.optString("studentName", ""),
+                    studentNis = obj.optString("studentNis", ""),
+                    studentNik = obj.optString("studentNik", ""),
+                    studentClass = obj.optString("studentClass", ""),
+                    studentDorm = obj.optString("studentDorm", ""),
+                    studentJenjang = obj.optString("studentJenjang", ""),
+                    ruleCode = obj.optString("ruleCode", "R-01").ifBlank { "R-01" },
+                    riskCategory = PedomanRiskCategory.fromCode(obj.optString("riskCategory", "RINGAN")).code,
+                    points = obj.optInt("points", 0),
+                    title = obj.optString("title", ""),
+                    chronology = obj.optString("chronology", ""),
+                    location = obj.optString("location", "Kelas").ifBlank { "Kelas" },
+                    witnesses = obj.optString("witnesses", ""),
+                    evidenceLocalUri = obj.optString("evidenceLocalUri", ""),
+                    evidenceUrl = obj.optString("evidenceUrl", ""),
+                    incidentDate = obj.optLong("incidentDate", 0L),
+                    slaDeadlineAt = obj.optLong("slaDeadlineAt", 0L),
+                    initialHandlingNote = obj.optString("initialHandlingNote", ""),
+                    followUpActions = obj.optString("followUpActions", ""),
+                    followUpStatus = obj.optString("followUpStatus", PelanggaranHelper.STATUS_BARU),
+                    verbalWarningOrder = obj.optInt("verbalWarningOrder", 0),
+                    parentNotified = obj.optBoolean("parentNotified", false),
+                    parentNotifiedAt = obj.optLong("parentNotifiedAt", 0L),
+                    linkedKonselingId = obj.optLong("linkedKonselingId", 0L),
+                    isConfidential = obj.optBoolean("isConfidential", false),
+                    escalatedToSatgasPusat = obj.optBoolean("escalatedToSatgasPusat", false),
+                    escalatedAt = obj.optLong("escalatedAt", 0L),
+                    resolvedAt = obj.optLong("resolvedAt", 0L),
+                    resolvedBy = obj.optString("resolvedBy", ""),
+                    reportedByName = obj.optString("reportedByName", note.authorName.orEmpty()).ifBlank { "Wali Asuh" },
+                    reportedByUsername = obj.optString("reportedByUsername", note.authorUsername.orEmpty()),
+                    assignedWaliUsername = obj.optString("assignedWaliUsername", ""),
+                    isDeleted = note.isDeleted ?: obj.optBoolean("isDeleted", false),
+                    createdAt = note.createdAt?.takeIf { it > 0L } ?: obj.optLong("createdAt", now),
+                    updatedAt = note.updatedAt?.takeIf { it > 0L } ?: obj.optLong("updatedAt", now)
+                )
+            }.getOrNull()
+        }
+    }
+}
+
+@JsonClass(generateAdapter = true)
+data class PbPelanggaranLogDto(
+    @Json(name = "id") val id: String? = null,
+    @Json(name = "local_id") val localId: Long? = null,
+    @Json(name = "school_id") val schoolId: String? = null,
+    @Json(name = "record_id") val recordId: Long? = null,
+    @Json(name = "student_id") val studentId: Long? = null,
+    @Json(name = "student_name") val studentName: String? = null,
+    @Json(name = "student_class") val studentClass: String? = null,
+    @Json(name = "action_type") val actionType: String? = null,
+    @Json(name = "rule_code") val ruleCode: String? = null,
+    @Json(name = "points_delta") val pointsDelta: Int? = null,
+    @Json(name = "summary") val summary: String? = null,
+    @Json(name = "actor_name") val actorName: String? = null,
+    @Json(name = "actor_username") val actorUsername: String? = null,
+    @Json(name = "created_at") val createdAt: Long? = null
+) {
+    fun toDomainModel(fallbackSchoolId: String = "SRT1-KDR"): PelanggaranLog {
+        val now = System.currentTimeMillis()
+        val resolvedSchool = schoolId?.takeIf { it.isNotBlank() } ?: fallbackSchoolId
+        return PelanggaranLog(
+            id = PocketBaseIdCodec.resolveLocalId(localId, id),
+            schoolId = resolvedSchool,
+            recordId = recordId ?: 0L,
+            studentId = studentId ?: 0L,
+            studentName = studentName.orEmpty(),
+            studentClass = studentClass.orEmpty(),
+            actionType = actionType?.takeIf { it.isNotBlank() } ?: PelanggaranHelper.LOG_INPUT,
+            ruleCode = ruleCode.orEmpty(),
+            pointsDelta = pointsDelta ?: 0,
+            summary = summary.orEmpty(),
+            actorName = actorName?.takeIf { it.isNotBlank() } ?: "Wali Asuh",
+            actorUsername = actorUsername.orEmpty(),
+            createdAt = createdAt?.takeIf { it > 0L } ?: now
+        )
+    }
+
+    companion object {
+        fun safeId(model: PelanggaranLog): Long =
+            if (model.id > 0L) model.id else PocketBaseIdCodec.stablePositiveHash(
+                "pelanggaran_log:${model.schoolId}:${model.recordId}:${model.actionType}:${model.createdAt}"
+            )
+
+        fun fromDomain(model: PelanggaranLog): PbPelanggaranLogDto {
+            val safeId = safeId(model)
+            return PbPelanggaranLogDto(
+                id = PocketBaseIdCodec.toPbId(safeId),
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                recordId = model.recordId,
+                studentId = model.studentId,
+                studentName = model.studentName,
+                studentClass = model.studentClass,
+                actionType = model.actionType,
+                ruleCode = model.ruleCode,
+                pointsDelta = model.pointsDelta,
+                summary = model.summary,
+                actorName = model.actorName,
+                actorUsername = model.actorUsername,
+                createdAt = model.createdAt
+            )
+        }
+
+        fun toMirrorJournalDto(model: PelanggaranLog): PbSharedJournalNoteDto {
+            val safeId = safeId(model)
+            val envelope = org.json.JSONObject()
+                .put("localId", safeId)
+                .put("schoolId", model.schoolId.ifBlank { "SRT1-KDR" })
+                .put("recordId", model.recordId)
+                .put("studentId", model.studentId)
+                .put("studentName", model.studentName)
+                .put("studentClass", model.studentClass)
+                .put("actionType", model.actionType)
+                .put("ruleCode", model.ruleCode)
+                .put("pointsDelta", model.pointsDelta)
+                .put("summary", model.summary)
+                .put("actorName", model.actorName)
+                .put("actorUsername", model.actorUsername)
+                .put("createdAt", model.createdAt)
+                .toString()
+            return PbSharedJournalNoteDto(
+                id = PocketBaseIdCodec.toPbId(safeId),
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                category = SharedJournalHelper.CATEGORY_PELANGGARAN_LOG_MIRROR,
+                title = "${model.actionType} • ${model.studentName}",
+                content = envelope,
+                checklistJson = "",
+                imageUrlsJson = "",
+                isPinned = false,
+                authorUsername = model.actorUsername,
+                authorName = model.actorName,
+                isDeleted = false,
+                createdAt = model.createdAt,
+                updatedAt = model.createdAt
+            )
+        }
+
+        fun fromMirrorJournalDto(
+            note: PbSharedJournalNoteDto,
+            fallbackSchoolId: String = "SRT1-KDR"
+        ): PelanggaranLog? {
+            if (!note.category.equals(SharedJournalHelper.CATEGORY_PELANGGARAN_LOG_MIRROR, ignoreCase = true)) {
+                return null
+            }
+            val raw = note.content.orEmpty()
+            if (raw.isBlank()) return null
+            return runCatching {
+                val obj = org.json.JSONObject(raw)
+                val now = System.currentTimeMillis()
+                val resolvedSchool = obj.optString("schoolId", note.schoolId.orEmpty()).ifBlank { fallbackSchoolId }
+                PelanggaranLog(
+                    id = PocketBaseIdCodec.resolveLocalId(note.localId ?: obj.optLong("localId", 0L), note.id),
+                    schoolId = resolvedSchool,
+                    recordId = obj.optLong("recordId", 0L),
+                    studentId = obj.optLong("studentId", 0L),
+                    studentName = obj.optString("studentName", ""),
+                    studentClass = obj.optString("studentClass", ""),
+                    actionType = obj.optString("actionType", PelanggaranHelper.LOG_INPUT),
+                    ruleCode = obj.optString("ruleCode", ""),
+                    pointsDelta = obj.optInt("pointsDelta", 0),
+                    summary = obj.optString("summary", ""),
+                    actorName = obj.optString("actorName", note.authorName.orEmpty()).ifBlank { "Wali Asuh" },
+                    actorUsername = obj.optString("actorUsername", note.authorUsername.orEmpty()),
+                    createdAt = note.createdAt?.takeIf { it > 0L } ?: obj.optLong("createdAt", now)
+                )
+            }.getOrNull()
+        }
+    }
+}
+
 
 
 

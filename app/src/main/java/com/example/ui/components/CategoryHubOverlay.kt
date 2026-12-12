@@ -72,6 +72,8 @@ import com.example.data.model.MengajiRecord
 import com.example.data.model.ParentAccessLink
 import com.example.data.model.ParentExpectation
 import com.example.data.model.ParentMessage
+import com.example.data.model.PelanggaranHelper
+import com.example.data.model.PelanggaranRecord
 import com.example.data.model.SchoolProfile
 import com.example.data.model.ShiftMessage
 import com.example.data.model.SholatHelper
@@ -199,7 +201,15 @@ fun CategoryHubOverlay(
     onOpenInputChristianWorship: (initialTab: Int, defaultType: String, targetStudent: ChildStudent?) -> Unit = { _, _, _ -> },
     onOpenChristianReport: (initialTab: Int) -> Unit = {},
     onOpenBibleFromKristen: () -> Unit = {},
-    onOpenSundayChurch: () -> Unit = {}
+    onOpenSundayChurch: () -> Unit = {},
+    pelanggaranRecords: List<PelanggaranRecord> = emptyList(),
+    currentUserRole: com.example.ui.UserRole = com.example.ui.UserRole.WALI,
+    onOpenInputPelanggaran: (ChildStudent?, String?) -> Unit = { _, _ -> },
+    onOpenPelanggaranRekamAnak: (String) -> Unit = {},
+    onOpenPelanggaranTindakLanjut: () -> Unit = {},
+    onOpenPelanggaranPedoman: () -> Unit = {},
+    onOpenPelanggaranRekap: () -> Unit = {},
+    onOpenPelanggaranStudentDetail: (ChildStudent) -> Unit = {}
 ) {
     var lastCategory by remember { mutableStateOf(category) }
     var jadwalSearchQuery by remember(category) { mutableStateOf("") }
@@ -239,6 +249,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.JADWAL_WALI -> listOf(Color(0xFF0F766E), Color(0xFF0369A1))
             DashboardCategoryHub.SHOLAT -> listOf(Color(0xFF065F46), Color(0xFF059669))
             DashboardCategoryHub.KRISTEN -> listOf(Color(0xFF3730A3), Color(0xFF0369A1))
+            DashboardCategoryHub.PELANGGARAN -> listOf(Color(0xFF991B1B), Color(0xFFD97706))
         }
 
         val heroTitle = when (current) {
@@ -254,6 +265,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.JADWAL_WALI -> if (isEn) "Wali Asuh Duty Roster" else "Jadwal Kerja Wali Asuh"
             DashboardCategoryHub.SHOLAT -> if (isEn) "5 Daily Prayers Attendance" else "Absen Sholat 5 Waktu"
             DashboardCategoryHub.KRISTEN -> if (isEn) "Christian Faith & Worship" else "Pembinaan Agama Kristen"
+            DashboardCategoryHub.PELANGGARAN -> if (isEn) "Violations & Positive Discipline" else "Catatan Pelanggaran & Disiplin"
         }
 
         val heroSubtitle = when (current) {
@@ -349,6 +361,14 @@ fun CategoryHubOverlay(
                     "$christianCount Anak Kristen • $activeLogs Catatan Ibadah"
                 }
             }
+            DashboardCategoryHub.PELANGGARAN -> {
+                val stats = PelanggaranHelper.computeSchoolStats(pelanggaranRecords)
+                if (isEn) {
+                    "${stats.activeCases} Active Cases • ${stats.overdueSlaCount} SLA Alerts • 52 Rules"
+                } else {
+                    "${stats.activeCases} Kasus Aktif • ${stats.overdueSlaCount} Lewat SLA • 52 Pasal"
+                }
+            }
         }
 
         val heroImage = when (current) {
@@ -364,6 +384,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.JADWAL_WALI -> R.drawable.img_menu_jadwal
             DashboardCategoryHub.SHOLAT -> R.drawable.img_menu_sholat
             DashboardCategoryHub.KRISTEN -> R.drawable.img_menu_kristen
+            DashboardCategoryHub.PELANGGARAN -> R.drawable.img_menu_tindakan
         }
 
         val contextPillText = schoolProfile.shortName
@@ -478,6 +499,7 @@ fun CategoryHubOverlay(
                                 }
                                 DashboardCategoryHub.SHOLAT -> if (isEn) "Scan Prayer Card QR" else "Scan Kartu Sholat"
                                 DashboardCategoryHub.KRISTEN -> if (isEn) "Log Christian Worship" else "Catat Ibadah Kristen"
+                                DashboardCategoryHub.PELANGGARAN -> if (isEn) "Log Violation Case" else "Catat Pelanggaran Baru"
                             }
                             Surface(
                                 shape = CircleShape,
@@ -503,6 +525,7 @@ fun CategoryHubOverlay(
                                             }
                                             DashboardCategoryHub.SHOLAT -> onOpenAbsenSholatSheet(0, true, "ALL", null)
                                             DashboardCategoryHub.KRISTEN -> onOpenInputChristianWorship(0, ChristianWorshipRecord.TYPE_DOA_PAGI, null)
+                                            DashboardCategoryHub.PELANGGARAN -> onOpenInputPelanggaran(null, null)
                                         }
                                     }
                                     .testTag("btn_quick_action_category_hub")
@@ -748,6 +771,21 @@ fun CategoryHubOverlay(
                                     onOpenChristianReport = onOpenChristianReport,
                                     onOpenBible = onOpenBibleFromKristen,
                                     onOpenSundayChurch = onOpenSundayChurch
+                                )
+                                DashboardCategoryHub.PELANGGARAN -> pelanggaranCategoryItems(
+                                    isEn = isEn,
+                                    allStudents = students,
+                                    records = pelanggaranRecords,
+                                    currentUsername = currentUsername,
+                                    currentWaliName = currentWaliName,
+                                    isAdmin = isAdmin,
+                                    userRole = currentUserRole,
+                                    onOpenInputPelanggaran = onOpenInputPelanggaran,
+                                    onOpenRekamAnak = onOpenPelanggaranRekamAnak,
+                                    onOpenTindakLanjut = onOpenPelanggaranTindakLanjut,
+                                    onOpenPedoman = onOpenPelanggaranPedoman,
+                                    onOpenRekapPdf = onOpenPelanggaranRekap,
+                                    onOpenStudentDetail = onOpenPelanggaranStudentDetail
                                 )
                             }
                         }

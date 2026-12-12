@@ -82,7 +82,10 @@ class ParentPortalSyncWorker(
                 db.visitConfirmationDao(),
                 db.visitSessionSwapDao(),
                 db.sharedJournalNoteDao(),
-                db.shiftHandoverDao()
+                db.shiftHandoverDao(),
+                db.schoolCalendarNoteDao(),
+                db.pelanggaranRecordDao(),
+                db.pelanggaranLogDao()
             )
 
             runCatching {

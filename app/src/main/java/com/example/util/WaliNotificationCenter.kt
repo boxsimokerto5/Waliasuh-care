@@ -15,6 +15,10 @@ import com.example.data.model.ParentExpectation
 import com.example.data.model.ParentExpectationHelper
 import com.example.data.model.ParentMessage
 import com.example.data.model.ParentMessageHelper
+import com.example.data.model.PedomanPelanggaranCatalog
+import com.example.data.model.PedomanRiskCategory
+import com.example.data.model.PelanggaranHelper
+import com.example.data.model.PelanggaranRecord
 import com.example.data.model.PinnedTaskItem
 import com.example.data.model.ShiftHandoverHelper
 import com.example.data.model.ShiftHandoverReport
@@ -100,6 +104,14 @@ enum class WaliNotifCategory(
         labelEn = "Medical & Follow-up",
         descriptionId = "Rencana berobat aktif dan jadwal kontrol ulang siswa ke fasilitas kesehatan.",
         descriptionEn = "Active student medical plans and scheduled clinic follow-ups."
+    ),
+    PELANGGARAN_SLA(
+        key = "PELANGGARAN_SLA",
+        defaultPriority = WaliNotifPriority.HIGH,
+        labelId = "SLA & Poin Pelanggaran",
+        labelEn = "Violation SLA & Points",
+        descriptionId = "Kasus pelanggaran Sedang/Berat yang memerlukan tindak lanjut SLA ≤24-48 jam atau ambang poin pembinaan.",
+        descriptionEn = "Moderate/Severe violation cases requiring ≤24-48h SLA action or cumulative threshold review."
     ),
     VISIT_SCHEDULE(
         key = "VISIT_SCHEDULE",
@@ -198,6 +210,7 @@ data class WaliNotificationSnapshot(
     val seenDeletionLogIds: Set<Long>,
     val fastingSessions: List<FastingSession>,
     val sholatRecords: List<SholatRecord>,
+    val pelanggaranRecords: List<PelanggaranRecord> = emptyList(),
     val nowMillis: Long = System.currentTimeMillis()
 )
 
@@ -721,6 +734,115 @@ object WaliNotificationCenter {
                 )
             }
 
+        // 1G / 2E. SLA & Kasus Pelanggaran Aktif (Sedang ≤48j / Berat ≤24j) + Ambang Poin Siswa
+        val activeViolations = snapshot.pelanggaranRecords.filter { !it.isDeleted }
+        activeViolations
+            .filter { rec ->
+                rec.followUpStatus != PelanggaranHelper.STATUS_SELESAI &&
+                    PedomanRiskCategory.fromCode(rec.riskCategory) != PedomanRiskCategory.RINGAN
+            }
+            .sortedWith(
+                compareByDescending<PelanggaranRecord> { PelanggaranHelper.isSlaOverdue(it, now) }
+                    .thenBy { it.slaDeadlineAt.takeIf { d -> d > 0L } ?: Long.MAX_VALUE }
+            )
+            .take(15)
+            .forEach { rec ->
+                val cat = PedomanRiskCategory.fromCode(rec.riskCategory)
+                val isOverdue = PelanggaranHelper.isSlaOverdue(rec, now)
+                val isSensitive = PelanggaranHelper.isRecordConfidential(rec)
+                val maskedTitleId = if (isSensitive) {
+                    "Kasus Sensitif Terproteksi (${rec.ruleCode})"
+                } else {
+                    "${rec.studentName} • ${rec.ruleCode} (${cat.labelId})"
+                }
+                val maskedTitleEn = if (isSensitive) {
+                    "Protected Sensitive Case (${rec.ruleCode})"
+                } else {
+                    "${rec.studentName} • ${rec.ruleCode} (${cat.labelEn})"
+                }
+                val countdownId = PelanggaranHelper.formatSlaCountdown(rec, now, isEn = false)
+                val countdownEn = PelanggaranHelper.formatSlaCountdown(rec, now, isEn = true)
+                val maskedBodyId = if (isSensitive) {
+                    "Kasus Sensitif Terproteksi (Buka aplikasi) • $countdownId"
+                } else {
+                    "${rec.title.ifBlank { cat.labelId }} • ${rec.points} poin • $countdownId"
+                }
+                val maskedBodyEn = if (isSensitive) {
+                    "Protected Sensitive Case (Open app) • $countdownEn"
+                } else {
+                    "${rec.title.ifBlank { cat.labelEn }} • ${rec.points} pts • $countdownEn"
+                }
+                items.add(
+                    WaliNotificationItem(
+                        key = "PELANGGARAN:${rec.id}:${rec.updatedAt}:${if (isOverdue) "LATE" else "OPEN"}",
+                        category = WaliNotifCategory.PELANGGARAN_SLA,
+                        priority = if (cat == PedomanRiskCategory.BERAT || isOverdue) WaliNotifPriority.HIGH else WaliNotifPriority.MEDIUM,
+                        titleId = if (isOverdue) "SLA Terlewat: $maskedTitleId" else "Tindak Lanjut: $maskedTitleId",
+                        titleEn = if (isOverdue) "SLA Overdue: $maskedTitleEn" else "Follow-up: $maskedTitleEn",
+                        bodyId = maskedBodyId,
+                        bodyEn = maskedBodyEn,
+                        detailHintId = if (isSensitive) {
+                            "Keterangan: Detail dilindungi. Ketuk untuk membuka di aplikasi."
+                        } else {
+                            "Keterangan: ${cat.slaLabelId}. Ketuk untuk membuka Tindak Lanjut Pelanggaran."
+                        },
+                        detailHintEn = if (isSensitive) {
+                            "Info: Details protected. Tap to open inside the app."
+                        } else {
+                            "Info: ${cat.slaLabelEn}. Tap to open Violation Follow-up."
+                        },
+                        timestamp = maxOf(rec.updatedAt, rec.incidentDate),
+                        studentId = rec.studentId
+                    )
+                )
+            }
+
+        snapshot.students.forEach { st ->
+            val summary = PedomanPelanggaranCatalog.evaluateCumulativeStage(
+                totalPoints = PelanggaranHelper.recordsForStudent(activeViolations, st).sumOf { it.points.coerceAtLeast(0) },
+                hasBeratOrEscalated = PelanggaranHelper.recordsForStudent(activeViolations, st).any {
+                    PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.BERAT || it.escalatedToSatgasPusat
+                }
+            )
+            val stRecs = PelanggaranHelper.recordsForStudent(activeViolations, st)
+            val totalPts = stRecs.sumOf { it.points.coerceAtLeast(0) }
+            val hasConfidentialOnly = stRecs.any { PelanggaranHelper.isRecordConfidential(it) }
+            if (totalPts >= 20 && stRecs.any { it.followUpStatus != PelanggaranHelper.STATUS_SELESAI }) {
+                val latestTs = stRecs.maxOfOrNull { maxOf(it.updatedAt, it.incidentDate) } ?: now
+                items.add(
+                    WaliNotificationItem(
+                        key = "PELANGGARAN_STAGE:${st.id}:${summary.code}:$totalPts",
+                        category = WaliNotifCategory.PELANGGARAN_SLA,
+                        priority = if (totalPts >= 50) WaliNotifPriority.HIGH else WaliNotifPriority.MEDIUM,
+                        titleId = if (hasConfidentialOnly) {
+                            "Ambang Pembinaan Siswa (${summary.pointRangeLabel})"
+                        } else {
+                            "${st.name}: $totalPts Poin (${summary.titleId})"
+                        },
+                        titleEn = if (hasConfidentialOnly) {
+                            "Student Threshold Alert (${summary.pointRangeLabel})"
+                        } else {
+                            "${st.name}: $totalPts Pts (${summary.titleEn})"
+                        },
+                        bodyId = if (hasConfidentialOnly) {
+                            "Kasus Sensitif Terproteksi (Buka aplikasi untuk melihat detail tindak lanjut)."
+                        } else {
+                            summary.guidanceId
+                        },
+                        bodyEn = if (hasConfidentialOnly) {
+                            "Protected Sensitive Case (Open app to inspect follow-up details)."
+                        } else {
+                            summary.guidanceEn
+                        },
+                        detailHintId = "Ketuk untuk melihat Rekam Pelanggaran anak & langkah pembinaan.",
+                        detailHintEn = "Tap to open student violation history & coaching steps.",
+                        timestamp = latestTs,
+                        studentId = st.id
+                    )
+                )
+            }
+        }
+
         // ============================================================
         // 3. PRIORITAS RUTIN / OPSIONAL (NORMAL)
         // ============================================================
@@ -839,6 +961,7 @@ object WaliNotificationCenter {
             seenDeletionLogIds = seenDeletionIds,
             fastingSessions = repository.getFastingSessionsBySchoolList(cleanSchool),
             sholatRecords = repository.getSholatRecordsBySchoolList(cleanSchool),
+            pelanggaranRecords = repository.getPelanggaranRecordsBySchoolList(cleanSchool),
             nowMillis = nowMillis
         )
     }

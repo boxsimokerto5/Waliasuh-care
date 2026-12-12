@@ -38,6 +38,11 @@ import com.example.data.model.ParentExpectation
 import com.example.data.model.ParentExpectationHelper
 import com.example.data.model.ParentMessage
 import com.example.data.model.ParentMessageHelper
+import com.example.data.model.PedomanPelanggaranCatalog
+import com.example.data.model.PedomanRiskCategory
+import com.example.data.model.PelanggaranHelper
+import com.example.data.model.PelanggaranLog
+import com.example.data.model.PelanggaranRecord
 import com.example.data.model.SchoolProfile
 import com.example.data.model.SchoolRegistration
 import com.example.data.model.SchoolCalendarHelper
@@ -272,7 +277,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             db.visitSessionSwapDao(),
             db.sharedJournalNoteDao(),
             db.shiftHandoverDao(),
-            db.schoolCalendarNoteDao()
+            db.schoolCalendarNoteDao(),
+            db.pelanggaranRecordDao(),
+            db.pelanggaranLogDao()
         )
     }
 
@@ -822,6 +829,13 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     viewModelScope.launch {
                         PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
                         runUnifiedSchoolCloudSync(activeCode)
+                        if (_currentUserRole.value == UserRole.WALI || _currentUserRole.value == UserRole.ADMIN) {
+                            PocketBaseSyncManager.syncPelanggaranOnlineQuietly(
+                                getApplication(),
+                                activeCode,
+                                repository
+                            )
+                        }
                         if (_currentUserRole.value == UserRole.WALI) {
                             PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
                             PocketBaseSyncManager.syncSholatOnlineQuietly(getApplication(), activeCode, repository)
@@ -974,6 +988,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 _deletionSeenVersion.map { Unit },
                 repository.allFastingSessions.map { Unit },
                 repository.allSholatRecords.map { Unit },
+                repository.allPelanggaranRecords.map { Unit },
                 _currentUserRole.map { Unit },
                 _currentUsername.map { Unit },
                 _waliName.map { Unit },
@@ -1022,7 +1037,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             deletionLogs = deletionLogs.value,
             seenDeletionLogIds = seenDelIds,
             fastingSessions = fastingSessions.value,
-            sholatRecords = sholatRecords.value
+            sholatRecords = sholatRecords.value,
+            pelanggaranRecords = pelanggaranRecords.value
         )
         val items = WaliNotificationCenter.evaluateAndNotify(
             context = getApplication(),
@@ -1132,27 +1148,44 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                             PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(getApplication(), activeCode, repository)
                         }
                         else -> {
-                            runUnifiedSchoolCloudSync(activeCode)
-                            if (role == UserRole.WALI) {
-                                PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
-                                PocketBaseSyncManager.syncSholatOnlineQuietly(getApplication(), activeCode, repository)
-                                PocketBaseSyncManager.syncShiftHandoversOnlineQuietly(
-                                    getApplication(),
-                                    activeCode,
-                                    repository
-                                )
-                                if (trigger == "wali_gallery_posts") {
-                                    PocketBaseSyncManager.syncWaliGalleryOnlineQuietly(
+                            if (trigger == "pelanggaran_records" || trigger == "pelanggaran_logs") {
+                                if (role == UserRole.WALI || role == UserRole.ADMIN) {
+                                    PocketBaseSyncManager.syncPelanggaranOnlineQuietly(
                                         getApplication(),
                                         activeCode,
                                         repository
                                     )
-                                } else if (trigger == "christian_worship_records") {
-                                    PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(
+                                }
+                            } else {
+                                runUnifiedSchoolCloudSync(activeCode)
+                                if (role == UserRole.WALI || role == UserRole.ADMIN) {
+                                    PocketBaseSyncManager.syncPelanggaranOnlineQuietly(
                                         getApplication(),
                                         activeCode,
                                         repository
                                     )
+                                }
+                                if (role == UserRole.WALI) {
+                                    PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
+                                    PocketBaseSyncManager.syncSholatOnlineQuietly(getApplication(), activeCode, repository)
+                                    PocketBaseSyncManager.syncShiftHandoversOnlineQuietly(
+                                        getApplication(),
+                                        activeCode,
+                                        repository
+                                    )
+                                    if (trigger == "wali_gallery_posts") {
+                                        PocketBaseSyncManager.syncWaliGalleryOnlineQuietly(
+                                            getApplication(),
+                                            activeCode,
+                                            repository
+                                        )
+                                    } else if (trigger == "christian_worship_records") {
+                                        PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(
+                                            getApplication(),
+                                            activeCode,
+                                            repository
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -11247,6 +11280,462 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 true,
                 if (isEn) "Calendar note deleted." else "Catatan kalender dihapus."
             )
+        }
+    }
+
+    // =====================================================================
+    // MODUL CATATAN PELANGGARAN SISWA & PEDOMAN 52 PASAL
+    // =====================================================================
+
+    val pelanggaranRecords: StateFlow<List<PelanggaranRecord>> = combine(
+        repository.allPelanggaranRecords,
+        _schoolProfile
+    ) { allRecs, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        allRecs
+            .filter { !it.isDeleted && it.schoolId.equals(tenant, ignoreCase = true) }
+            .sortedWith(
+                compareByDescending<PelanggaranRecord> { it.incidentDate.takeIf { d -> d > 0L } ?: it.createdAt }
+                    .thenByDescending { it.updatedAt }
+            )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val pelanggaranLogs: StateFlow<List<PelanggaranLog>> = combine(
+        repository.allPelanggaranLogs,
+        _schoolProfile
+    ) { allLogs, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        allLogs
+            .filter { it.schoolId.equals(tenant, ignoreCase = true) }
+            .sortedByDescending { it.createdAt }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun syncPelanggaranOnlineQuietly() {
+        if (isUnitTestEnvironment()) return
+        val role = _currentUserRole.value
+        if (role == UserRole.NOT_LOGGED_IN || role == UserRole.PARENT) return
+        val activeSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+        viewModelScope.launch {
+            PocketBaseSyncManager.syncPelanggaranOnlineQuietly(getApplication(), activeSchool, repository)
+        }
+    }
+
+    fun savePelanggaranRecord(
+        student: ChildStudent,
+        ruleCode: String,
+        title: String,
+        chronology: String,
+        location: String,
+        witnesses: String = "",
+        evidenceLocalUri: String = "",
+        initialHandlingNote: String = "",
+        followUpActions: String = "",
+        incidentDate: Long = System.currentTimeMillis(),
+        isConfidential: Boolean = false,
+        escalateNow: Boolean = false,
+        parentNotified: Boolean = false,
+        existingRecord: PelanggaranRecord? = null,
+        onResult: (Boolean, String, PelanggaranRecord?) -> Unit = { _, _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        val role = _currentUserRole.value
+        if (role == UserRole.PARENT || role == UserRole.NOT_LOGGED_IN) {
+            onResult(false, if (isEn) "Unauthorized role." else "Hanya Wali Asuh atau Admin yang dapat mencatat pelanggaran.", null)
+            return
+        }
+        val cleanChronology = chronology.trim()
+        val ruleSpec = PedomanPelanggaranCatalog.findRule(ruleCode) ?: PedomanPelanggaranCatalog.RULES.first()
+        val resolvedTitle = title.trim().ifBlank { ruleSpec.description }
+        if (cleanChronology.isBlank() && title.trim().isBlank()) {
+            onResult(
+                false,
+                if (isEn) "Please fill in the chronology or summary." else "Isi kronologi kejadian terlebih dahulu.",
+                null
+            )
+            return
+        }
+
+        viewModelScope.launch {
+            val activeSchool = student.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
+            val currentUser = _currentUsername.value?.trim().orEmpty()
+            val currentName = _waliName.value.trim().ifBlank {
+                if (role == UserRole.ADMIN || role == UserRole.SUPERADMIN) "Admin Sekolah" else "Wali Asuh"
+            }
+            val now = System.currentTimeMillis()
+            val category = ruleSpec.category
+            val pts = ruleSpec.defaultPoints
+
+            val existingForStudent = repository.getAllPelanggaranRecordsIncludingDeletedList()
+                .filter { !it.isDeleted && it.schoolId.equals(activeSchool, ignoreCase = true) && PelanggaranHelper.matchesStudent(it, student) }
+
+            val otherPoints = existingForStudent
+                .filter { existingRecord == null || it.id != existingRecord.id }
+                .sumOf { it.points.coerceAtLeast(0) }
+            val projectedTotal = otherPoints + pts
+            val isBerat = category == PedomanRiskCategory.BERAT
+            val shouldEscalate = escalateNow || isBerat || projectedTotal >= 80
+            val confidentialFinal = isConfidential || ruleSpec.isMandatorySensitive
+            val warningOrder = when {
+                existingRecord != null && existingRecord.riskCategory == PedomanRiskCategory.RINGAN.code -> existingRecord.verbalWarningOrder
+                category == PedomanRiskCategory.RINGAN -> PelanggaranHelper.nextVerbalWarningOrder(existingForStudent)
+                else -> 0
+            }
+            val resolvedStatus = when {
+                existingRecord?.followUpStatus == PelanggaranHelper.STATUS_SELESAI -> PelanggaranHelper.STATUS_SELESAI
+                shouldEscalate -> PelanggaranHelper.STATUS_ESKALASI_PUSAT
+                projectedTotal >= 50 -> PelanggaranHelper.STATUS_CASE_CONFERENCE
+                followUpActions.isNotBlank() || category == PedomanRiskCategory.RINGAN -> PelanggaranHelper.STATUS_PEMBINAAN
+                else -> existingRecord?.followUpStatus ?: PelanggaranHelper.STATUS_BARU
+            }
+            val slaDeadline = if (existingRecord != null && existingRecord.ruleCode == ruleSpec.code && existingRecord.incidentDate == incidentDate) {
+                existingRecord.slaDeadlineAt
+            } else {
+                PelanggaranHelper.computeSlaDeadline(incidentDate, category)
+            }
+            val resolvedInitialNote = initialHandlingNote.trim().ifBlank { ruleSpec.initialHandling }
+            val recId = existingRecord?.id ?: PocketBaseSyncManager.generateCloudSafeId()
+            val record = PelanggaranRecord(
+                id = recId,
+                schoolId = activeSchool,
+                studentId = student.id,
+                studentName = student.name,
+                studentNis = student.nis,
+                studentNik = student.nik,
+                studentClass = student.classGrade,
+                studentDorm = student.dormitory,
+                studentJenjang = student.jenjang,
+                ruleCode = ruleSpec.code,
+                riskCategory = category.code,
+                points = pts,
+                title = resolvedTitle,
+                chronology = cleanChronology.ifBlank { resolvedTitle },
+                location = location.trim().ifBlank { "Kelas" },
+                witnesses = witnesses.trim(),
+                evidenceLocalUri = evidenceLocalUri.trim(),
+                evidenceUrl = existingRecord?.evidenceUrl.orEmpty(),
+                incidentDate = incidentDate,
+                slaDeadlineAt = slaDeadline,
+                initialHandlingNote = resolvedInitialNote,
+                followUpActions = followUpActions.trim(),
+                followUpStatus = resolvedStatus,
+                verbalWarningOrder = warningOrder,
+                parentNotified = parentNotified || (existingRecord?.parentNotified == true),
+                parentNotifiedAt = when {
+                    parentNotified && existingRecord?.parentNotifiedAt ?: 0L == 0L -> now
+                    else -> existingRecord?.parentNotifiedAt ?: 0L
+                },
+                linkedKonselingId = existingRecord?.linkedKonselingId ?: 0L,
+                isConfidential = confidentialFinal,
+                escalatedToSatgasPusat = shouldEscalate || (existingRecord?.escalatedToSatgasPusat == true),
+                escalatedAt = when {
+                    shouldEscalate && (existingRecord?.escalatedAt ?: 0L) == 0L -> now
+                    else -> existingRecord?.escalatedAt ?: 0L
+                },
+                resolvedAt = existingRecord?.resolvedAt ?: 0L,
+                resolvedBy = existingRecord?.resolvedBy.orEmpty(),
+                reportedByName = existingRecord?.reportedByName?.ifBlank { currentName } ?: currentName,
+                reportedByUsername = existingRecord?.reportedByUsername?.ifBlank { currentUser } ?: currentUser,
+                assignedWaliUsername = existingRecord?.assignedWaliUsername?.ifBlank { student.assignedWaliUsername }
+                    ?: student.assignedWaliUsername,
+                isDeleted = false,
+                createdAt = existingRecord?.createdAt ?: now,
+                updatedAt = maxOf(now, (existingRecord?.updatedAt ?: 0L) + 1L)
+            )
+            if (existingRecord == null) {
+                repository.insertPelanggaranRecord(record)
+            } else {
+                repository.updatePelanggaranRecord(record)
+            }
+
+            val logEntry = PelanggaranLog(
+                id = PocketBaseSyncManager.generateCloudSafeId(),
+                schoolId = activeSchool,
+                recordId = record.id,
+                studentId = student.id,
+                studentName = student.name,
+                studentClass = student.classGrade,
+                actionType = if (shouldEscalate && existingRecord == null) PelanggaranHelper.LOG_ESCALATE else PelanggaranHelper.LOG_INPUT,
+                ruleCode = ruleSpec.code,
+                pointsDelta = if (existingRecord == null) pts else (pts - existingRecord.points),
+                summary = buildString {
+                    append("${ruleSpec.code} (${category.labelId}, +$pts poin)")
+                    if (warningOrder in 1..3 && category == PedomanRiskCategory.RINGAN) {
+                        append(" • Teguran Lisan $warningOrder/3")
+                    }
+                    if (shouldEscalate) append(" • Eskalasi Satgas Pusat")
+                },
+                actorName = currentName,
+                actorUsername = currentUser,
+                createdAt = now
+            )
+            repository.insertPelanggaranLog(logEntry)
+
+            val successMsg = if (existingRecord == null) {
+                if (isEn) {
+                    "Violation ${ruleSpec.code} logged (+${pts} pts). Cumulative: $projectedTotal pts."
+                } else {
+                    "Catatan ${ruleSpec.code} tersimpan (+$pts poin). Total kumulatif: $projectedTotal poin."
+                }
+            } else {
+                if (isEn) "Violation record updated." else "Catatan pelanggaran diperbarui."
+            }
+            onResult(true, successMsg, record)
+
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSinglePelanggaranRecord(getApplication(), record)
+                PocketBaseSyncManager.uploadSinglePelanggaranLog(getApplication(), logEntry)
+            }
+        }
+    }
+
+    fun updatePelanggaranFollowUp(
+        record: PelanggaranRecord,
+        newStatus: String,
+        followUpActions: String,
+        parentNotified: Boolean = record.parentNotified,
+        escalateToSatgasPusat: Boolean = record.escalatedToSatgasPusat,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        val role = _currentUserRole.value
+        if (role == UserRole.PARENT || role == UserRole.NOT_LOGGED_IN) {
+            onResult(false, if (isEn) "Unauthorized role." else "Akses ditolak.")
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val currentUser = _currentUsername.value?.trim().orEmpty()
+            val currentName = _waliName.value.trim().ifBlank { "Wali Asuh" }
+            val resolvedEscalate = escalateToSatgasPusat || newStatus == PelanggaranHelper.STATUS_ESKALASI_PUSAT
+            val isResolved = newStatus == PelanggaranHelper.STATUS_SELESAI
+            val updated = record.copy(
+                followUpStatus = newStatus,
+                followUpActions = followUpActions.trim(),
+                parentNotified = parentNotified,
+                parentNotifiedAt = if (parentNotified && record.parentNotifiedAt == 0L) now else record.parentNotifiedAt,
+                escalatedToSatgasPusat = resolvedEscalate,
+                escalatedAt = if (resolvedEscalate && record.escalatedAt == 0L) now else record.escalatedAt,
+                resolvedAt = if (isResolved) (record.resolvedAt.takeIf { it > 0L } ?: now) else 0L,
+                resolvedBy = if (isResolved) currentName else "",
+                updatedAt = maxOf(now, record.updatedAt + 1L)
+            )
+            repository.updatePelanggaranRecord(updated)
+
+            val actionType = when {
+                isResolved -> PelanggaranHelper.LOG_RESOLVED
+                resolvedEscalate && !record.escalatedToSatgasPusat -> PelanggaranHelper.LOG_ESCALATE
+                parentNotified && !record.parentNotified -> PelanggaranHelper.LOG_PARENT_NOTIFIED
+                else -> PelanggaranHelper.LOG_FOLLOW_UP
+            }
+            val logEntry = PelanggaranLog(
+                id = PocketBaseSyncManager.generateCloudSafeId(),
+                schoolId = updated.schoolId,
+                recordId = updated.id,
+                studentId = updated.studentId,
+                studentName = updated.studentName,
+                studentClass = updated.studentClass,
+                actionType = actionType,
+                ruleCode = updated.ruleCode,
+                pointsDelta = 0,
+                summary = buildString {
+                    append("${updated.ruleCode} -> ${PelanggaranHelper.statusLabel(newStatus, false)}")
+                    if (followUpActions.isNotBlank()) {
+                        append(" • ${followUpActions.trim().take(120)}")
+                    }
+                },
+                actorName = currentName,
+                actorUsername = currentUser,
+                createdAt = now
+            )
+            repository.insertPelanggaranLog(logEntry)
+
+            onResult(
+                true,
+                if (isEn) "Follow-up status updated." else "Tindak lanjut pelanggaran disimpan."
+            )
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSinglePelanggaranRecord(getApplication(), updated)
+                PocketBaseSyncManager.uploadSinglePelanggaranLog(getApplication(), logEntry)
+            }
+        }
+    }
+
+    fun deletePelanggaranRecord(
+        record: PelanggaranRecord,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        val role = _currentUserRole.value
+        val currentUser = _currentUsername.value?.trim().orEmpty()
+        val currentName = _waliName.value.trim().ifBlank { "Wali Asuh" }
+        val isAdminUser = role == UserRole.ADMIN || role == UserRole.SUPERADMIN || isAnakSuperAdmin.value
+        val isOwner = currentUser.isNotBlank() && record.reportedByUsername.equals(currentUser, ignoreCase = true) ||
+            (currentName.isNotBlank() && record.reportedByName.equals(currentName, ignoreCase = true))
+        if (!isAdminUser && !isOwner) {
+            onResult(
+                false,
+                if (isEn) "Only the reporter or School Admin can delete this case."
+                else "Hanya pelapor atau Admin Sekolah yang dapat menghapus catatan ini."
+            )
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val deleted = record.copy(
+                isDeleted = true,
+                updatedAt = maxOf(now, record.updatedAt + 1L)
+            )
+            repository.updatePelanggaranRecord(deleted)
+            val logEntry = PelanggaranLog(
+                id = PocketBaseSyncManager.generateCloudSafeId(),
+                schoolId = record.schoolId,
+                recordId = record.id,
+                studentId = record.studentId,
+                studentName = record.studentName,
+                studentClass = record.studentClass,
+                actionType = PelanggaranHelper.LOG_DELETE,
+                ruleCode = record.ruleCode,
+                pointsDelta = -record.points,
+                summary = "Hapus catatan ${record.ruleCode} (${record.title})",
+                actorName = currentName,
+                actorUsername = currentUser,
+                createdAt = now
+            )
+            repository.insertPelanggaranLog(logEntry)
+            onResult(
+                true,
+                if (isEn) "Violation record deleted." else "Catatan pelanggaran dihapus."
+            )
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSinglePelanggaranRecord(getApplication(), deleted)
+                PocketBaseSyncManager.uploadSinglePelanggaranLog(getApplication(), logEntry)
+            }
+        }
+    }
+
+    fun linkPelanggaranToKonseling(
+        record: PelanggaranRecord,
+        onResult: (Boolean, String, Long?) -> Unit = { _, _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        if (record.linkedKonselingId > 0L) {
+            onResult(
+                true,
+                if (isEn) "Already linked to private counseling." else "Kasus ini sudah tertaut ke Konseling Rahasia.",
+                record.linkedKonselingId
+            )
+            return
+        }
+        if (_currentUserRole.value != UserRole.WALI) {
+            onResult(
+                false,
+                if (isEn) "Switch to a Wali Asuh account to create an owner-private counseling note."
+                else "Tautan ke Konseling Rahasia hanya dapat dibuat oleh akun Wali Asuh pemilik pendampingan.",
+                null
+            )
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val currentUser = _currentUsername.value?.trim().orEmpty()
+            val currentName = _waliName.value.trim().ifBlank { "Wali Asuh" }
+            val activeSchool = record.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
+            val cat = PedomanRiskCategory.fromCode(record.riskCategory)
+            val konselingId = PocketBaseSyncManager.generateCloudSafeId()
+            val konselingRec = KonselingRecord(
+                id = konselingId,
+                studentId = record.studentId,
+                studentName = record.studentName,
+                studentNis = record.studentNis,
+                studentClass = record.studentClass,
+                studentDorm = record.studentDorm,
+                ownerWaliUsername = currentUser.ifBlank { record.assignedWaliUsername },
+                ownerWaliName = currentName,
+                isConfidential = true,
+                shareWithTandem = false,
+                entryType = KonselingHelper.ENTRY_SESI,
+                topic = KonselingHelper.TOPIC_EMOSI,
+                urgencyLevel = when (cat) {
+                    PedomanRiskCategory.BERAT -> KonselingHelper.URGENCY_PRIORITAS
+                    PedomanRiskCategory.SEDANG -> KonselingHelper.URGENCY_PANTAU
+                    PedomanRiskCategory.RINGAN -> KonselingHelper.URGENCY_RINGAN
+                },
+                moodLevel = KonselingHelper.MOOD_TERTEKAN,
+                title = "Pendampingan Kasus ${record.ruleCode}: ${record.title.take(60)}",
+                summary = record.chronology.ifBlank { record.title },
+                intervention = record.initialHandlingNote,
+                followUpPlan = record.followUpActions.ifBlank { cat.slaLabelId },
+                followUpDate = record.slaDeadlineAt.takeIf { it > 0L },
+                status = if (record.followUpStatus == PelanggaranHelper.STATUS_SELESAI) {
+                    KonselingHelper.STATUS_SELESAI
+                } else {
+                    KonselingHelper.STATUS_DIPANTAU
+                },
+                sessionDate = now,
+                schoolId = activeSchool,
+                createdAt = now,
+                updatedAt = now
+            )
+            repository.insertKonselingRecord(konselingRec)
+
+            val kLog = KonselingLog(
+                id = PocketBaseSyncManager.generateCloudSafeId(),
+                recordId = konselingId,
+                studentId = record.studentId,
+                studentName = record.studentName,
+                studentClass = record.studentClass,
+                ownerWaliUsername = konselingRec.ownerWaliUsername,
+                ownerWaliName = currentName,
+                isConfidential = true,
+                actionType = KonselingHelper.LOG_INPUT_SESI,
+                summary = "Tautan Pelanggaran ${record.ruleCode} (+${record.points} poin)",
+                actorName = currentName,
+                actorUsername = currentUser,
+                schoolId = activeSchool,
+                createdAt = now
+            )
+            repository.insertKonselingLog(kLog)
+
+            val updatedRecord = record.copy(
+                linkedKonselingId = konselingId,
+                followUpStatus = if (record.followUpStatus == PelanggaranHelper.STATUS_BARU) {
+                    PelanggaranHelper.STATUS_PEMBINAAN
+                } else {
+                    record.followUpStatus
+                },
+                updatedAt = maxOf(now, record.updatedAt + 1L)
+            )
+            repository.updatePelanggaranRecord(updatedRecord)
+
+            val pLog = PelanggaranLog(
+                id = PocketBaseSyncManager.generateCloudSafeId(),
+                schoolId = activeSchool,
+                recordId = record.id,
+                studentId = record.studentId,
+                studentName = record.studentName,
+                studentClass = record.studentClass,
+                actionType = PelanggaranHelper.LOG_LINK_KONSELING,
+                ruleCode = record.ruleCode,
+                pointsDelta = 0,
+                summary = "Kasus ${record.ruleCode} ditautkan ke Konseling Rahasia",
+                actorName = currentName,
+                actorUsername = currentUser,
+                createdAt = now
+            )
+            repository.insertPelanggaranLog(pLog)
+
+            onResult(
+                true,
+                if (isEn) "Linked to Private Counseling." else "Berhasil ditautkan ke Konseling Rahasia.",
+                konselingId
+            )
+
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSingleKonselingRecordWithPhotos(getApplication(), konselingRec)
+                PocketBaseSyncManager.uploadSingleKonselingLog(getApplication(), kLog)
+                PocketBaseSyncManager.uploadSinglePelanggaranRecord(getApplication(), updatedRecord)
+                PocketBaseSyncManager.uploadSinglePelanggaranLog(getApplication(), pLog)
+            }
         }
     }
 }

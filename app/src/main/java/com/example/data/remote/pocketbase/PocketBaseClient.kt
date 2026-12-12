@@ -346,6 +346,23 @@ interface PocketBaseService {
         @Query("sort") sort: String? = "date_key,-updated_at"
     ): Response<PbListResponse<PbSchoolCalendarNoteDto>>
 
+    // --- Catatan Pelanggaran Siswa & Log Audit ---
+    @GET("api/collections/pelanggaran_records/records")
+    suspend fun listPelanggaranRecords(
+        @Query("page") page: Int = 1,
+        @Query("perPage") perPage: Int = 500,
+        @Query("filter") filter: String? = null,
+        @Query("sort") sort: String? = "-incident_date,-updated_at"
+    ): Response<PbListResponse<PbPelanggaranRecordDto>>
+
+    @GET("api/collections/pelanggaran_logs/records")
+    suspend fun listPelanggaranLogs(
+        @Query("page") page: Int = 1,
+        @Query("perPage") perPage: Int = 500,
+        @Query("filter") filter: String? = null,
+        @Query("sort") sort: String? = "-created_at"
+    ): Response<PbListResponse<PbPelanggaranLogDto>>
+
     // --- Generic Record IDs & CRUD ---
     @GET("api/collections/{collection}/records")
     suspend fun listRecordIds(

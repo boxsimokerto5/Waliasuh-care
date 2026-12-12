@@ -173,6 +173,15 @@ enum class DashboardBannerFeatureTarget(
         groupId = "Konseling",
         groupEn = "Counseling"
     ),
+
+    // Catatan Pelanggaran & Disiplin Positif
+    FEATURE_PELANGGARAN_HUB(
+        key = "FEATURE_PELANGGARAN_HUB",
+        labelId = "Menu Catatan Pelanggaran & Pedoman",
+        labelEn = "Student Violations & Conduct Hub",
+        groupId = "Pelanggaran",
+        groupEn = "Violations"
+    ),
     FEATURE_INPUT_MENGAJI(
         key = "FEATURE_INPUT_MENGAJI",
         labelId = "Input Setoran Mengaji",

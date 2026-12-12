@@ -107,6 +107,10 @@ import com.example.data.model.MengajiRecord
 import com.example.data.model.ParentAccessLink
 import com.example.data.model.ParentExpectation
 import com.example.data.model.ParentMessage
+import com.example.data.model.PedomanPelanggaranCatalog
+import com.example.data.model.PedomanRiskCategory
+import com.example.data.model.PelanggaranHelper
+import com.example.data.model.PelanggaranRecord
 import com.example.data.model.PinnedTaskItem
 import com.example.data.model.SchoolProfile
 import com.example.data.model.ShiftMessage
@@ -123,6 +127,7 @@ import com.example.data.model.VisitSession
 import com.example.data.model.WaliScheduleEntry
 import com.example.data.model.WaliScheduleHelper
 import com.example.data.model.WaliShiftCode
+import com.example.ui.UserRole
 import com.example.ui.dialogs.SchedulePinChip
 import com.example.ui.dialogs.openJadwalExternalUrl
 import com.example.ui.dialogs.parseJadwalShiftColor
@@ -4167,4 +4172,487 @@ internal fun LazyListScope.sholatCategoryItems(
         }
     }
 }
+
+internal fun LazyListScope.pelanggaranCategoryItems(
+    isEn: Boolean,
+    allStudents: List<ChildStudent>,
+    records: List<PelanggaranRecord>,
+    currentUsername: String?,
+    currentWaliName: String,
+    isAdmin: Boolean,
+    userRole: UserRole,
+    onOpenInputPelanggaran: (ChildStudent?, String?) -> Unit,
+    onOpenRekamAnak: (String) -> Unit,
+    onOpenTindakLanjut: () -> Unit,
+    onOpenPedoman: () -> Unit,
+    onOpenRekapPdf: () -> Unit,
+    onOpenStudentDetail: (ChildStudent) -> Unit
+) {
+    val activeRecords = records.filter { !it.isDeleted }
+        .sortedWith(
+            compareByDescending<PelanggaranRecord> { it.incidentDate }
+                .thenByDescending { it.createdAt }
+        )
+    val stats = PelanggaranHelper.computeSchoolStats(activeRecords)
+    val openCases = activeRecords.filter { it.followUpStatus != PelanggaranHelper.STATUS_SELESAI }
+
+    item(key = "hub_pelanggaran_declaration") {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("card_pelanggaran_declaration"),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
+            border = BorderStroke(1.dp, Color(0xFFFECACA))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFFB91C1C),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.WarningAmber,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (isEn) {
+                            "52 Rules • 4 Score Thresholds • Auto SLA"
+                        } else {
+                            "52 Pasal Pedoman • 4 Ambang Poin • SLA Otomatis"
+                        },
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF991B1B)
+                    )
+                    Text(
+                        text = if (isEn) {
+                            "Restorative discipline attached per student profile. Sensitive cases are confidentially masked."
+                        } else {
+                            "Rekam poin & pembinaan melekat pada profil anak. Kasus sensitif dilindungi hak akses tertutup."
+                        },
+                        fontSize = 11.sp,
+                        color = Color(0xFF7F1D1D)
+                    )
+                }
+            }
+        }
+    }
+
+    if (stats.overdueSlaCount > 0 || stats.escalatedCount > 0) {
+        item(key = "hub_pelanggaran_urgent_alert") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenTindakLanjut)
+                    .testTag("card_pelanggaran_sla_alert"),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFDC2626))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccessTime,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column {
+                            Text(
+                                text = if (isEn) "Urgent SLA & Escalation Queue" else "Antrean SLA Mendesak & Eskalasi",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = if (isEn) {
+                                    "${stats.overdueSlaCount} overdue SLA • ${stats.escalatedCount} Central Satgas"
+                                } else {
+                                    "${stats.overdueSlaCount} melewati batas SLA • ${stats.escalatedCount} eskalasi Satgas Pusat"
+                                },
+                                fontSize = 11.sp,
+                                color = Color(0xFFFEE2E2)
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = Color.White
+                    )
+                }
+            }
+        }
+    }
+
+    item(key = "hub_pelanggaran_kpis") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            HubStatTile(
+                value = "${stats.totalCases}",
+                label = if (isEn) "Total Cases" else "Total Kasus",
+                bg = Color(0xFFF1F5F9),
+                fg = Color(0xFF334155),
+                modifier = Modifier.weight(1f)
+            )
+            HubStatTile(
+                value = "${stats.activeCases}",
+                label = if (isEn) "Active" else "Aktif",
+                bg = Color(0xFFFEF3C7),
+                fg = Color(0xFFB45309),
+                modifier = Modifier.weight(1f)
+            )
+            HubStatTile(
+                value = "${stats.overdueSlaCount}",
+                label = if (isEn) "SLA Late" else "Lewat SLA",
+                bg = Color(0xFFFEE2E2),
+                fg = Color(0xFFB91C1C),
+                modifier = Modifier.weight(1f)
+            )
+            HubStatTile(
+                value = "${stats.beratCount}",
+                label = if (isEn) "Severe" else "Berat",
+                bg = Color(0xFFFFEDD5),
+                fg = Color(0xFF9A3412),
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    item(key = "hub_pelanggaran_grid") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CartoonMenuCard(
+                    title = if (isEn) "Log Case" else "Catat Kasus",
+                    subtitle = if (isEn) "Rule, Points & Photo" else "Pasal, Kronologi & Bukti",
+                    imageRes = R.drawable.img_menu_tindakan,
+                    badgeText = if (isEn) "Input" else "Catat Baru",
+                    badgeBg = Color(0xFFFEE2E2),
+                    badgeColor = Color(0xFFB91C1C),
+                    bgGradient = listOf(Color(0xFFFEF2F2), Color(0xFFFEE2E2).copy(alpha = 0.6f)),
+                    borderColor = Color(0xFFFECACA),
+                    onClick = { onOpenInputPelanggaran(null, null) },
+                    testTag = "tile_pelanggaran_catat",
+                    modifier = Modifier.weight(1f)
+                )
+                CartoonMenuCard(
+                    title = if (isEn) "Student Record" else "Rekam Anak",
+                    subtitle = if (isEn) "Points & History per Kid" else "Poin & History per Anak",
+                    imageRes = R.drawable.img_menu_anak_asuh,
+                    badgeText = "${stats.studentsWithPointsCount} ${if (isEn) "Kids" else "Anak"}",
+                    badgeBg = Color(0xFFFEF3C7),
+                    badgeColor = Color(0xFFB45309),
+                    bgGradient = listOf(Color(0xFFFFFBEB), Color(0xFFFEF3C7).copy(alpha = 0.6f)),
+                    borderColor = Color(0xFFFDE68A),
+                    onClick = { onOpenRekamAnak("ALL") },
+                    testTag = "tile_pelanggaran_rekam",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CartoonMenuCard(
+                    title = if (isEn) "Follow-Up & Sanctions" else "Tindak Lanjut & Sanksi",
+                    subtitle = if (isEn) "SLA, Counseling & Minutes" else "SLA, Konseling & BA",
+                    imageRes = R.drawable.img_menu_konseling_followup,
+                    badgeText = if (openCases.isNotEmpty()) "${openCases.size} ${if (isEn) "Open" else "Aktif"}" else "SLA",
+                    badgeBg = Color(0xFFFFEDD5),
+                    badgeColor = Color(0xFFC2410C),
+                    bgGradient = listOf(Color(0xFFFFF7ED), Color(0xFFFFEDD5).copy(alpha = 0.6f)),
+                    borderColor = Color(0xFFFED7AA),
+                    onClick = onOpenTindakLanjut,
+                    testTag = "tile_pelanggaran_tindak_lanjut",
+                    modifier = Modifier.weight(1f)
+                )
+                CartoonMenuCard(
+                    title = if (isEn) "52 Rules Matrix" else "Pedoman 52 Pasal",
+                    subtitle = if (isEn) "Minor, Moderate & Severe" else "Ringan, Sedang, Berat & Poin",
+                    imageRes = R.drawable.img_menu_jurnal_aturan,
+                    badgeText = "52 Pasal",
+                    badgeBg = Color(0xFFE0E7FF),
+                    badgeColor = Color(0xFF4338CA),
+                    bgGradient = listOf(Color(0xFFEEF2FF), Color(0xFFE0E7FF).copy(alpha = 0.6f)),
+                    borderColor = Color(0xFFC7D2FE),
+                    onClick = onOpenPedoman,
+                    testTag = "tile_pelanggaran_pedoman",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            CartoonMenuCard(
+                title = if (isEn) "Violation Recap & PDF" else "Rekap & Laporan PDF",
+                subtitle = if (isEn) "Breakdown & Official A4 Reports" else "Statistik Kategori & Cetak Laporan A4",
+                imageRes = R.drawable.img_menu_konseling_pdf,
+                badgeText = "PDF A4",
+                badgeBg = Color(0xFFECFDF5),
+                badgeColor = Color(0xFF047857),
+                bgGradient = listOf(Color(0xFFF0FDF4), Color(0xFFDCFCE7).copy(alpha = 0.55f)),
+                borderColor = Color(0xFFA7F3D0),
+                onClick = onOpenRekapPdf,
+                testTag = "tile_pelanggaran_rekap",
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+
+    item(key = "hub_pelanggaran_recent_hdr") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isEn) "Recent Recorded Cases" else "Kasus Pelanggaran Terbaru",
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (activeRecords.isNotEmpty()) {
+                Text(
+                    text = if (isEn) "See Follow-Up" else "Kelola Antrean",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFB91C1C),
+                    modifier = Modifier.clickable(onClick = onOpenTindakLanjut)
+                )
+            }
+        }
+    }
+
+    if (activeRecords.isEmpty()) {
+        item(key = "hub_pelanggaran_empty") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("empty_pelanggaran_hub"),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = Color(0xFF047857),
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Text(
+                        text = if (isEn) "No Violations Recorded Yet" else "Belum Ada Catatan Pelanggaran",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (isEn) {
+                            "Record disciplinary cases using the 52-rule matrix or browse the rules guide first."
+                        } else {
+                            "Catat pelanggaran sesuai 52 pasal pedoman atau pelajari kategori dan ambang batas poinnya."
+                        },
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = { onOpenInputPelanggaran(null, null) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_pelanggaran_empty_catat")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isEn) "Log Violation Case" else "Catat Pelanggaran Baru",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        items(activeRecords.take(8), key = { "hub_pelanggaran_rec_${it.id}" }) { record ->
+            val cat = PedomanRiskCategory.fromCode(record.riskCategory)
+            val canView = PelanggaranHelper.canViewSensitiveDetails(
+                record = record,
+                currentUsername = currentUsername,
+                currentWaliName = currentWaliName,
+                isAdmin = isAdmin,
+                userRole = userRole
+            )
+            val studentObj = allStudents.firstOrNull {
+                (record.studentId > 0L && it.id == record.studentId) ||
+                    it.name.equals(record.studentName, ignoreCase = true)
+            }
+            val slaLabel = PelanggaranHelper.formatSlaCountdown(record, isEn = isEn)
+            val isOverdue = PelanggaranHelper.isSlaOverdue(record)
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        if (studentObj != null) onOpenStudentDetail(studentObj) else onOpenTindakLanjut()
+                    }
+                    .testTag("card_hub_pelanggaran_${record.id}"),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(
+                    1.dp,
+                    if (isOverdue) Color(0xFFFCA5A5) else MaterialTheme.colorScheme.outlineVariant
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(cat.bgHex)
+                            ) {
+                                Text(
+                                    text = "${record.ruleCode} • +${record.points}",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(cat.accentHex),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Text(
+                                text = record.studentName.ifBlank { "-" },
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (record.followUpStatus == PelanggaranHelper.STATUS_SELESAI) {
+                                Color(0xFFDCFCE7)
+                            } else if (isOverdue) {
+                                Color(0xFFFEE2E2)
+                            } else {
+                                Color(0xFFF1F5F9)
+                            }
+                        ) {
+                            Text(
+                                text = PelanggaranHelper.statusLabel(record.followUpStatus, isEn),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (record.followUpStatus == PelanggaranHelper.STATUS_SELESAI) {
+                                    Color(0xFF15803D)
+                                } else if (isOverdue) {
+                                    Color(0xFFB91C1C)
+                                } else {
+                                    Color(0xFF334155)
+                                },
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    if (!canView) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = Color(0xFF64748B),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = if (isEn) {
+                                    "Confidential case details restricted to reporter & Satgas."
+                                } else {
+                                    "Detail kasus bersifat rahasia (khusus pelapor & Satgas SR)."
+                                },
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF64748B)
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = record.title.ifBlank {
+                                PedomanPelanggaranCatalog.findRule(record.ruleCode)?.description ?: record.ruleCode
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${DateUtils.formatShortDate(record.incidentDate)} • ${record.studentClass.ifBlank { "-" }}",
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (slaLabel.isNotBlank()) {
+                            Text(
+                                text = slaLabel,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isOverdue) Color(0xFFDC2626) else Color(0xFFB45309)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 

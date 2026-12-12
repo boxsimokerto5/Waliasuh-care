@@ -42,6 +42,8 @@ import com.example.data.dao.InfoPentingReactionDao
 import com.example.data.dao.SholatRecordDao
 import com.example.data.dao.SharedJournalNoteDao
 import com.example.data.dao.ShiftHandoverDao
+import com.example.data.dao.PelanggaranLogDao
+import com.example.data.dao.PelanggaranRecordDao
 import com.example.data.dao.SchoolCalendarNoteDao
 import com.example.data.dao.ChatMediaLocalSaveDao
 import com.example.data.dao.BibleBookmarkDao
@@ -70,6 +72,8 @@ import com.example.data.model.MengajiRecord
 import com.example.data.model.ParentAccessLink
 import com.example.data.model.ParentExpectation
 import com.example.data.model.ParentMessage
+import com.example.data.model.PelanggaranLog
+import com.example.data.model.PelanggaranRecord
 import com.example.data.model.SharedJournalNote
 import com.example.data.model.ShiftHandoverReport
 import com.example.data.model.SchoolCalendarNote
@@ -123,9 +127,11 @@ import com.example.data.model.WaliShiftCode
         BibleNote::class,
         SharedJournalNote::class,
         ShiftHandoverReport::class,
-        SchoolCalendarNote::class
+        SchoolCalendarNote::class,
+        PelanggaranRecord::class,
+        PelanggaranLog::class
     ],
-    version = 45,
+    version = 46,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -166,6 +172,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sharedJournalNoteDao(): SharedJournalNoteDao
     abstract fun shiftHandoverDao(): ShiftHandoverDao
     abstract fun schoolCalendarNoteDao(): SchoolCalendarNoteDao
+    abstract fun pelanggaranRecordDao(): PelanggaranRecordDao
+    abstract fun pelanggaranLogDao(): PelanggaranLogDao
 
     companion object {
         @Volatile
@@ -1232,6 +1240,74 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_45_46 = object : androidx.room.migration.Migration(45, 46) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS pelanggaran_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        schoolId TEXT NOT NULL DEFAULT 'SRT1-KDR',
+                        studentId INTEGER NOT NULL DEFAULT 0,
+                        studentName TEXT NOT NULL DEFAULT '',
+                        studentNis TEXT NOT NULL DEFAULT '',
+                        studentNik TEXT NOT NULL DEFAULT '',
+                        studentClass TEXT NOT NULL DEFAULT '',
+                        studentDorm TEXT NOT NULL DEFAULT '',
+                        studentJenjang TEXT NOT NULL DEFAULT '',
+                        ruleCode TEXT NOT NULL DEFAULT 'R-01',
+                        riskCategory TEXT NOT NULL DEFAULT 'RINGAN',
+                        points INTEGER NOT NULL DEFAULT 5,
+                        title TEXT NOT NULL DEFAULT '',
+                        chronology TEXT NOT NULL DEFAULT '',
+                        location TEXT NOT NULL DEFAULT 'Kelas',
+                        witnesses TEXT NOT NULL DEFAULT '',
+                        evidenceLocalUri TEXT NOT NULL DEFAULT '',
+                        evidenceUrl TEXT NOT NULL DEFAULT '',
+                        incidentDate INTEGER NOT NULL DEFAULT 0,
+                        slaDeadlineAt INTEGER NOT NULL DEFAULT 0,
+                        initialHandlingNote TEXT NOT NULL DEFAULT '',
+                        followUpActions TEXT NOT NULL DEFAULT '',
+                        followUpStatus TEXT NOT NULL DEFAULT 'BARU',
+                        verbalWarningOrder INTEGER NOT NULL DEFAULT 0,
+                        parentNotified INTEGER NOT NULL DEFAULT 0,
+                        parentNotifiedAt INTEGER NOT NULL DEFAULT 0,
+                        linkedKonselingId INTEGER NOT NULL DEFAULT 0,
+                        isConfidential INTEGER NOT NULL DEFAULT 0,
+                        escalatedToSatgasPusat INTEGER NOT NULL DEFAULT 0,
+                        escalatedAt INTEGER NOT NULL DEFAULT 0,
+                        resolvedAt INTEGER NOT NULL DEFAULT 0,
+                        resolvedBy TEXT NOT NULL DEFAULT '',
+                        reportedByName TEXT NOT NULL DEFAULT 'Wali Asuh',
+                        reportedByUsername TEXT NOT NULL DEFAULT '',
+                        assignedWaliUsername TEXT NOT NULL DEFAULT '',
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS pelanggaran_logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        schoolId TEXT NOT NULL DEFAULT 'SRT1-KDR',
+                        recordId INTEGER NOT NULL DEFAULT 0,
+                        studentId INTEGER NOT NULL DEFAULT 0,
+                        studentName TEXT NOT NULL DEFAULT '',
+                        studentClass TEXT NOT NULL DEFAULT '',
+                        actionType TEXT NOT NULL DEFAULT 'INPUT_KASUS',
+                        ruleCode TEXT NOT NULL DEFAULT '',
+                        pointsDelta INTEGER NOT NULL DEFAULT 0,
+                        summary TEXT NOT NULL DEFAULT '',
+                        actorName TEXT NOT NULL DEFAULT 'Wali Asuh',
+                        actorUsername TEXT NOT NULL DEFAULT '',
+                        createdAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val appContext = context.applicationContext
@@ -1277,7 +1353,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_41_42,
                         MIGRATION_42_43,
                         MIGRATION_43_44,
-                        MIGRATION_44_45
+                        MIGRATION_44_45,
+                        MIGRATION_45_46
                     )
                     .addCallback(DatabaseCallback(appContext))
                     .fallbackToDestructiveMigration()

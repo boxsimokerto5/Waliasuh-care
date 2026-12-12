@@ -237,6 +237,8 @@ fun AdminScreen(
     val isSavingChristianWorship by viewModel.isSavingChristianWorship.collectAsStateWithLifecycle()
     val sholatRecords by viewModel.sholatRecords.collectAsStateWithLifecycle()
     val haidRecords by viewModel.allHaidRecords.collectAsStateWithLifecycle()
+    val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
+    val pelanggaranLogs by viewModel.pelanggaranLogs.collectAsStateWithLifecycle()
     val visitSessions by viewModel.visitSessions.collectAsStateWithLifecycle()
     val visitRecords by viewModel.visitRecords.collectAsStateWithLifecycle()
     val visitSessionSwaps by viewModel.visitSessionSwaps.collectAsStateWithLifecycle()
@@ -4047,6 +4049,8 @@ fun AdminScreen(
         )
     }
 
+    var studentForPelanggaranInput by remember { mutableStateOf<ChildStudent?>(null) }
+
     selectedDetailStudent?.let { selected ->
         val student = students.firstOrNull { it.id == selected.id } ?: selected
         StudentDetailDialog(
@@ -4059,6 +4063,11 @@ fun AdminScreen(
             fastingRecords = fastingRecords,
             sholatRecords = sholatRecords,
             haidRecords = haidRecords,
+            pelanggaranRecords = pelanggaranRecords,
+            pelanggaranLogs = pelanggaranLogs,
+            currentUsername = currentUsername,
+            isAdminUser = true,
+            userRole = com.example.ui.UserRole.ADMIN,
             onInputMengaji = { target ->
                 selectedDetailStudent = null
                 studentForMengajiInput = target
@@ -4075,11 +4084,25 @@ fun AdminScreen(
                 selectedDetailStudent = null
                 studentToEdit = toEdit
             },
+            onInputPelanggaran = { target ->
+                selectedDetailStudent = null
+                studentForPelanggaranInput = target
+            },
             onDeleteMengajiRecord = { rec -> viewModel.deleteMengajiRecord(rec) },
             onDeleteChristianWorshipRecord = { rec -> viewModel.deleteChristianWorshipRecord(rec) },
             onDeleteMedicalRecord = { rec -> viewModel.deleteRecord(rec) },
             onDeleteFastingRecord = { rec -> viewModel.deleteFastingRecord(rec) },
             onDeleteSholatRecord = { rec -> viewModel.deleteSholatRecord(rec) },
+            onDeletePelanggaranRecord = { rec ->
+                viewModel.deletePelanggaranRecord(rec) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onLinkPelanggaranToKonseling = { rec ->
+                viewModel.linkPelanggaranToKonseling(rec) { _, msg, _ ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
             isUploadingPhoto = isUploadingStudentPhoto,
             onUploadStudentPhoto = { target, uri, cb ->
                 viewModel.uploadStudentProfilePhoto(target, uri, cb)
@@ -4088,6 +4111,36 @@ fun AdminScreen(
                 viewModel.removeStudentProfilePhoto(target, cb)
             },
             onDismiss = { selectedDetailStudent = null }
+        )
+    }
+
+    studentForPelanggaranInput?.let { target ->
+        com.example.ui.dialogs.PelanggaranInputSheet(
+            students = schoolStudents,
+            existingRecords = pelanggaranRecords,
+            initialStudent = target,
+            onDismiss = { studentForPelanggaranInput = null },
+            onSave = { st, ruleCode, title, chronology, location, witnesses, evidenceUri, initialHandling, followUp, incidentDate, isConf, escalateNow, parentNotified, existing ->
+                viewModel.savePelanggaranRecord(
+                    student = st,
+                    ruleCode = ruleCode,
+                    title = title,
+                    chronology = chronology,
+                    location = location,
+                    witnesses = witnesses,
+                    evidenceLocalUri = evidenceUri,
+                    initialHandlingNote = initialHandling,
+                    followUpActions = followUp,
+                    incidentDate = incidentDate,
+                    isConfidential = isConf,
+                    escalateNow = escalateNow,
+                    parentNotified = parentNotified,
+                    existingRecord = existing
+                ) { ok, msg, _ ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    if (ok) studentForPelanggaranInput = null
+                }
+            }
         )
     }
 

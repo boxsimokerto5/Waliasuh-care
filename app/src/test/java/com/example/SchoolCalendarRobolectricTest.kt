@@ -7,13 +7,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.printToString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.database.AppDatabase
@@ -45,7 +52,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w411dp-h915dp")
 class SchoolCalendarRobolectricTest {
 
     @get:Rule
@@ -215,30 +222,62 @@ class SchoolCalendarRobolectricTest {
         composeTestRule.onNodeWithTag("text_calendar_school_name").assertIsDisplayed()
         composeTestRule.onNodeWithText("SEKOLAH RAKYAT TERINTEGRASI 2 BLITAR").assertIsDisplayed()
 
-        // Add a new school calendar note on 2026-12-16
+        // Tapping a date cell selects the date AND immediately slides up the agenda bottom sheet
         composeTestRule.onNodeWithTag("calendar_cell_2026-12-16").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("text_calendar_selected_date").performScrollTo()
-        composeTestRule.onNodeWithText("RABU, 16 DESEMBER 2026").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sheet_calendar_note_editor").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_calendar_change_date").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("text_sheet_selected_date", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assert(hasText("RABU, 16 DESEMBER 2026"))
 
-        composeTestRule.onNodeWithTag("btn_calendar_add_note").performScrollTo().performClick()
+        // Tapping the date banner opens the slide-up date chooser sheet (not DatePickerDialog)
+        composeTestRule.onNodeWithTag("btn_calendar_change_date").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("sheet_calendar_date_picker").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_cancel_date_picker").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("input_calendar_note_title").performTextInput("Eksebisi")
-        composeTestRule.onNodeWithTag("input_calendar_note_desc").performTextInput("Pameran Karya Siswa")
-        composeTestRule.onNodeWithTag("btn_save_calendar_note").performClick()
+        // Pick colorful Agenda Asrama category, enter title & description, then save
+        composeTestRule.onNodeWithTag("chip_calendar_category_agenda_asrama").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("input_calendar_note_title").performScrollTo().performTextInput("Eksebisi")
+        composeTestRule.onNodeWithTag("input_calendar_note_desc").performScrollTo().performTextInput("Pameran Karya Siswa")
+        composeTestRule.onNodeWithTag("btn_save_calendar_note").assertIsDisplayed().performClick()
 
-        runBlocking { delay(300L) }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            ShadowLooper.idleMainLooper()
+            runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                db.schoolCalendarNoteDao().getNotesBySchoolList("SRT2-BLT").isNotEmpty()
+            }
+        }
         ShadowLooper.idleMainLooper()
         composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(400L)
+        composeTestRule.waitForIdle()
 
-        // Verify note appears in Room strictly under SRT2-BLT and counter updates
-        composeTestRule.onNodeWithTag("btn_calendar_monthly_agenda").assertIsDisplayed()
+        // Verify note appears in Room strictly under SRT2-BLT and monthly agenda slide-up sheet works
+        composeTestRule.onNodeWithTag("btn_calendar_monthly_agenda").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("sheet_calendar_monthly_agenda").assertIsDisplayed()
+        composeTestRule.onNode(
+            hasText("Eksebisi") and hasAnyAncestor(hasTestTag("sheet_calendar_monthly_agenda"))
+        ).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_close_monthly_agenda").performClick()
+        composeTestRule.mainClock.advanceTimeBy(400L)
+        composeTestRule.waitForIdle()
+
+        // Verify year holidays slide-up sheet works
+        composeTestRule.onNodeWithTag("btn_calendar_year_holidays").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(400L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("sheet_calendar_year_holidays").assertIsDisplayed()
+
         val savedNotes = runBlocking(kotlinx.coroutines.Dispatchers.IO) {
             db.schoolCalendarNoteDao().getNotesBySchoolList("SRT2-BLT")
         }
         assertEquals(1, savedNotes.size)
         assertEquals("2026-12-16", savedNotes.first().dateKey)
+        assertEquals(SchoolCalendarHelper.CATEGORY_AGENDA_ASRAMA, savedNotes.first().category)
         assertEquals("Eksebisi", savedNotes.first().title)
         assertFalse(savedNotes.first().isDeleted)
 

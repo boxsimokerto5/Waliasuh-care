@@ -12,11 +12,13 @@ import com.example.data.model.ChildStudent
 import com.example.data.model.KonselingHelper
 import com.example.data.model.KonselingRecord
 import com.example.data.model.MengajiRecord
+import com.example.data.model.PelanggaranRecord
 import com.example.data.model.TabunganHelper
 import com.example.data.model.TabunganTransaction
 import com.example.data.model.VisitSession
 import com.example.data.model.WaliScheduleEntry
 import com.example.data.model.WaliScheduleHelper
+import java.io.File
 
 enum class DashboardCategoryHub {
     BEROBAT,
@@ -28,6 +30,7 @@ enum class DashboardCategoryHub {
     ORANG_TUA,
     TABUNGAN,
     KONSELING,
+    PELANGGARAN,
     JADWAL_WALI,
     SHOLAT,
     KRISTEN
@@ -148,6 +151,20 @@ class DashboardModalState {
 
     // Modul Kalender Sekolah & Jawa (Libur Nasional, Pasaran/Hijriyah & Agenda Sekolah)
     var showSchoolCalendarSheet by mutableStateOf(false)
+
+    // Modul Catatan Pelanggaran Siswa & Pedoman 52 Pasal
+    var showPelanggaranInputDialog by mutableStateOf(false)
+    var pelanggaranInputTargetStudent by mutableStateOf<ChildStudent?>(null)
+    var pelanggaranRecordToEdit by mutableStateOf<PelanggaranRecord?>(null)
+    var pelanggaranPreselectedRuleCode by mutableStateOf<String?>(null)
+    var showPelanggaranRekamAnakSheet by mutableStateOf(false)
+    var pelanggaranRekamFilter by mutableStateOf("ALL")
+    var showPelanggaranTindakLanjutSheet by mutableStateOf(false)
+    var showPelanggaranPedomanSheet by mutableStateOf(false)
+    var showPelanggaranRekapSheet by mutableStateOf(false)
+    var pelanggaranStudentForDetail by mutableStateOf<ChildStudent?>(null)
+    var pelanggaranReadyPdf by mutableStateOf<File?>(null)
+    var pelanggaranReadyPdfTitle by mutableStateOf("")
 }
 
 @Composable
