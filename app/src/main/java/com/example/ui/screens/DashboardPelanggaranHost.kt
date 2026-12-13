@@ -43,6 +43,7 @@ fun DashboardPelanggaranModalsHost(
     currentUsername: String?,
     currentUserRole: UserRole,
     isAdminUser: Boolean,
+    isAnakAdminSekolah: Boolean = false,
     schoolProfile: SchoolProfile,
     students: List<ChildStudent>,
     allRecords: List<MedicalRecord>,
@@ -83,6 +84,8 @@ fun DashboardPelanggaranModalsHost(
             initialStudent = modalState.pelanggaranInputTargetStudent,
             recordToEdit = modalState.pelanggaranRecordToEdit,
             preselectedRuleCode = modalState.pelanggaranPreselectedRuleCode,
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onDismiss = {
                 modalState.showPelanggaranInputDialog = false
                 modalState.pelanggaranInputTargetStudent = null
@@ -145,6 +148,7 @@ fun DashboardPelanggaranModalsHost(
             currentWaliName = waliName,
             isAdminUser = isAdminUser,
             userRole = currentUserRole,
+            isAnakAdminSekolah = isAnakAdminSekolah,
             onDismiss = { modalState.showPelanggaranTindakLanjutSheet = false },
             onUpdateFollowUp = { rec, newStatus, actions, parentNotified, escalate ->
                 TopOnAdManager.onUserActionClick(context)
@@ -155,6 +159,17 @@ fun DashboardPelanggaranModalsHost(
                     parentNotified = parentNotified,
                     escalateToSatgasPusat = escalate
                 ) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onEditPelanggaranRecord = { rec ->
+                modalState.showPelanggaranTindakLanjutSheet = false
+                modalState.pelanggaranRecordToEdit = rec
+                modalState.pelanggaranInputTargetStudent = students.firstOrNull { PelanggaranHelper.matchesStudent(rec, it) }
+                modalState.showPelanggaranInputDialog = true
+            },
+            onDeletePelanggaranRecord = { rec ->
+                viewModel.deletePelanggaranRecord(rec) { _, msg ->
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             },
@@ -278,6 +293,7 @@ fun DashboardPelanggaranModalsHost(
             currentUsername = currentUsername,
             isAdminUser = isAdminUser,
             userRole = currentUserRole,
+            isAnakAdminSekolah = isAnakAdminSekolah,
             initialTab = StudentDetailTab.PELANGGARAN,
             onInputPelanggaran = { st ->
                 modalState.pelanggaranStudentForDetail = null
@@ -288,6 +304,12 @@ fun DashboardPelanggaranModalsHost(
             onOpenPelanggaranFollowUp = { _ ->
                 modalState.pelanggaranStudentForDetail = null
                 modalState.showPelanggaranTindakLanjutSheet = true
+            },
+            onEditPelanggaranRecord = { rec ->
+                modalState.pelanggaranStudentForDetail = null
+                modalState.pelanggaranRecordToEdit = rec
+                modalState.pelanggaranInputTargetStudent = detailStudent
+                modalState.showPelanggaranInputDialog = true
             },
             onDeletePelanggaranRecord = { rec ->
                 viewModel.deletePelanggaranRecord(rec) { _, msg ->

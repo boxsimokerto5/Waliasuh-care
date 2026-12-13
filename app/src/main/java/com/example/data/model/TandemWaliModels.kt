@@ -2,6 +2,7 @@ package com.example.data.model
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 data class TandemWaliMember(
     val username: String,
@@ -214,6 +215,24 @@ object TandemWaliHelper {
     ): Boolean {
         return isPrimaryWali(student, username, displayName) ||
             isTandemMember(student, username, displayName)
+    }
+
+    /**
+     * Mengurutkan daftar siswa dengan prioritas:
+     * 1. Anak asuh yang diklaim oleh Wali Asuh aktif (wali utama maupun tandem), diurutkan A–Z.
+     * 2. Anak asuh lainnya di sekolah, diurutkan A–Z.
+     */
+    fun sortStudentsClaimedFirst(
+        students: List<ChildStudent>,
+        username: String?,
+        displayName: String
+    ): List<ChildStudent> {
+        val hasIdentity = !username.isNullOrBlank() || displayName.isNotBlank()
+        return students.sortedWith(
+            compareByDescending<ChildStudent> {
+                hasIdentity && isAssignedWali(it, username, displayName)
+            }.thenBy { it.name.trim().lowercase(Locale.ROOT) }
+        )
     }
 
     fun hasPendingRequest(

@@ -109,7 +109,10 @@ fun TabunganStudentListSheet(
                 }
             (claimedStudents + txExtraStudents + allStudents)
                 .distinctBy { st -> st.nis.trim().uppercase().ifBlank { "id:${st.id}" } }
-        }.sortedBy { it.name.lowercase() }
+        }.sortedWith(
+            compareByDescending<ChildStudent> { it.id in claimedIds }
+                .thenBy { it.name.lowercase() }
+        )
     }
 
     val filteredStudents = remember(baseStudents, transactions, searchQuery, balanceFilter) {

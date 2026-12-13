@@ -253,7 +253,8 @@ object SharedJournalHelper {
         currentUsername: String?,
         currentWaliName: String?,
         isAdmin: Boolean,
-        isAnakSuperAdmin: Boolean
+        isAnakSuperAdmin: Boolean,
+        isAnakAdminSekolah: Boolean = false
     ): Boolean {
         if (isPrivateNote(note)) {
             return isNoteOwner(
@@ -262,7 +263,7 @@ object SharedJournalHelper {
                 currentWaliName = currentWaliName
             )
         }
-        if (isAdmin || isAnakSuperAdmin) return true
+        if (isAdmin || isAnakSuperAdmin || isAnakAdminSekolah) return true
         return isNoteOwner(
             note = note,
             currentUsername = currentUsername,

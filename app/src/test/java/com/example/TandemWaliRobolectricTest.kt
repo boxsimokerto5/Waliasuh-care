@@ -6,6 +6,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -1001,6 +1004,242 @@ class TandemWaliRobolectricTest {
             .performScrollToNode(hasTestTag("card_student_${unclaimed.id}"))
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("btn_edit_student_${unclaimed.id}").assertIsDisplayed()
+    }
+
+    @Test
+    fun `sortStudentsClaimedFirst and HealthViewModel prioritize primary and tandem claimed students before others A to Z`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("waliasuh_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        app.getSharedPreferences("waliasuh_school_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        val db = AppDatabase.getDatabase(app)
+        val schoolId = "SRT-ORDER-01"
+        clearSchoolData(db, schoolId)
+
+        val waliA = WaliAccount(
+            id = 9401L,
+            schoolId = schoolId,
+            name = "Ustadz Hendra",
+            username = "hendra_wali",
+            password = "secret",
+            dormitory = "Asrama Putra",
+            phone = "08111111111"
+        )
+        db.waliAccountDao().insert(waliA)
+
+        val stOtherA = ChildStudent(
+            id = 9411L,
+            name = "Abimanyu Satria",
+            nis = "9411",
+            gender = "L",
+            age = 15,
+            dormitory = "Asrama Putra",
+            classGrade = "X-1",
+            assignedWaliUsername = "other_wali",
+            assignedWaliName = "Ustadz Lain",
+            schoolId = schoolId
+        )
+        val stOtherB = ChildStudent(
+            id = 9412L,
+            name = "Budi Santoso",
+            nis = "9412",
+            gender = "L",
+            age = 14,
+            dormitory = "Asrama Putra",
+            classGrade = "IX-A",
+            schoolId = schoolId
+        )
+        val stClaimedZ = ChildStudent(
+            id = 9413L,
+            name = "Zaki Alfarizi",
+            nis = "9413",
+            gender = "L",
+            age = 14,
+            dormitory = "Asrama Putra",
+            classGrade = "VIII-A",
+            assignedWaliUsername = waliA.username,
+            assignedWaliName = waliA.name,
+            schoolId = schoolId
+        )
+        val stTandemM = ChildStudent(
+            id = 9414L,
+            name = "Muhammad Yusuf",
+            nis = "9414",
+            gender = "L",
+            age = 14,
+            dormitory = "Asrama Putra",
+            classGrade = "VIII-B",
+            assignedWaliUsername = "other_wali",
+            assignedWaliName = "Ustadz Lain",
+            tandemWalisJson = TandemWaliHelper.serializeMembers(
+                listOf(TandemWaliMember(username = waliA.username, name = waliA.name))
+            ),
+            schoolId = schoolId
+        )
+
+        val rawStudents = listOf(stOtherB, stClaimedZ, stOtherA, stTandemM)
+        db.childStudentDao().insertAll(rawStudents)
+
+        val helperSorted = TandemWaliHelper.sortStudentsClaimedFirst(rawStudents, waliA.username, waliA.name)
+        assertEquals(
+            listOf(stTandemM.id, stClaimedZ.id, stOtherA.id, stOtherB.id),
+            helperSorted.map { it.id }
+        )
+
+        val vm = HealthViewModel(app)
+        vm.updateSchoolProfile(SchoolProfile(tenantCode = schoolId, schoolName = "Sekolah Uji Urutan"))
+        val loginRes = vm.executeLogin(waliA.username, waliA.password, rememberMe = false)
+        assertTrue(loginRes is LoginResult.SuccessWali)
+
+        waitUntil { vm.students.value.size == 4 }
+        assertEquals(listOf(stTandemM.id, stClaimedZ.id, stOtherA.id, stOtherB.id), vm.students.value.map { it.id })
+
+        vm.switchRoleToAdmin()
+        waitUntil { vm.students.value.firstOrNull()?.id == stOtherA.id }
+        assertEquals(listOf(stOtherA.id, stOtherB.id, stTandemM.id, stClaimedZ.id), vm.students.value.map { it.id })
+    }
+
+    @Test
+    fun `StudentsScreen SearchStudentDialog PelanggaranInputSheet and SholatAttendanceSheet display claimed students above other students`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("waliasuh_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        app.getSharedPreferences("waliasuh_school_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        val db = AppDatabase.getDatabase(app)
+        val schoolId = "SRT-ORDER-UI"
+
+        val waliA = WaliAccount(
+            id = 9501L,
+            schoolId = schoolId,
+            name = "Ustadz Hendra",
+            username = "hendra_ui",
+            password = "secret",
+            dormitory = "Asrama Putra",
+            phone = "08122222222"
+        )
+        val stOtherA = ChildStudent(
+            id = 9511L,
+            name = "Abimanyu Satria",
+            nis = "9511",
+            gender = "L",
+            age = 15,
+            dormitory = "Asrama Putra",
+            classGrade = "X-1",
+            assignedWaliUsername = "other_wali",
+            assignedWaliName = "Ustadz Lain",
+            schoolId = schoolId
+        )
+        val stClaimedZ = ChildStudent(
+            id = 9512L,
+            name = "Zaki Alfarizi",
+            nis = "9512",
+            gender = "L",
+            age = 14,
+            dormitory = "Asrama Putra",
+            classGrade = "VIII-A",
+            assignedWaliUsername = waliA.username,
+            assignedWaliName = waliA.name,
+            schoolId = schoolId
+        )
+
+        val vm = HealthViewModel(app)
+        runBlocking {
+            clearSchoolData(db, schoolId)
+            db.waliAccountDao().insert(waliA)
+            db.childStudentDao().insertAll(listOf(stOtherA, stClaimedZ))
+            vm.updateSchoolProfile(SchoolProfile(tenantCode = schoolId, schoolName = "Sekolah Uji UI"))
+            assertTrue(vm.executeLogin(waliA.username, waliA.password, rememberMe = false) is LoginResult.SuccessWali)
+        }
+
+        val indonesianStrings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val screenMode = androidx.compose.runtime.mutableStateOf("STUDENTS")
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides indonesianStrings) {
+                when (screenMode.value) {
+                    "STUDENTS" -> com.example.ui.screens.StudentsScreen(
+                        viewModel = vm,
+                        students = listOf(stOtherA, stClaimedZ),
+                        records = emptyList(),
+                        searchQuery = ""
+                    )
+                    "SEARCH_DIALOG" -> com.example.ui.dialogs.SearchStudentDialog(
+                        students = listOf(stOtherA, stClaimedZ),
+                        selectedStudent = null,
+                        currentUsername = waliA.username,
+                        currentWaliName = waliA.name,
+                        onSelect = {},
+                        onDismiss = {}
+                    )
+                    "PELANGGARAN" -> com.example.ui.dialogs.PelanggaranInputSheet(
+                        students = listOf(stOtherA, stClaimedZ),
+                        existingRecords = emptyList(),
+                        currentUsername = waliA.username,
+                        currentWaliName = waliA.name,
+                        onSave = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+                        onDismiss = {}
+                    )
+                    "SHOLAT" -> com.example.ui.dialogs.SholatAttendanceSheet(
+                        students = listOf(stOtherA, stClaimedZ),
+                        sholatRecords = emptyList(),
+                        haidRecords = emptyList(),
+                        currentWaliUsername = waliA.username,
+                        currentWaliName = waliA.name,
+                        schoolProfile = SchoolProfile(tenantCode = schoolId, schoolName = "Sekolah Uji UI"),
+                        onSaveRecord = { _, _, _, _, _, _, _ -> },
+                        onBulkMarkJamaah = { _, _, _, _ -> },
+                        onDeleteRecord = {},
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1. StudentsScreen shows claimed section header & claimed student above other student
+        composeTestRule.onNodeWithTag("header_claimed_students").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("header_other_students").assertIsDisplayed()
+        val claimedTopStudents = composeTestRule.onNodeWithTag("card_student_${stClaimedZ.id}")
+            .fetchSemanticsNode().boundsInRoot.top
+        val otherTopStudents = composeTestRule.onNodeWithTag("card_student_${stOtherA.id}")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(claimedTopStudents < otherTopStudents)
+
+        // 2. SearchStudentDialog (Berobat / Rencana / Haid picker) shows claimed Zaki above other Abimanyu
+        composeTestRule.runOnUiThread { screenMode.value = "SEARCH_DIALOG" }
+        composeTestRule.waitForIdle()
+        val claimedTopSearch = composeTestRule.onNodeWithTag("student_item_${stClaimedZ.id}")
+            .fetchSemanticsNode().boundsInRoot.top
+        val otherTopSearch = composeTestRule.onNodeWithTag("student_item_${stOtherA.id}")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(claimedTopSearch < otherTopSearch)
+
+        // 3. PelanggaranInputSheet auto-selects claimed Zaki and lists claimed Zaki above other Abimanyu
+        composeTestRule.runOnUiThread { screenMode.value = "PELANGGARAN" }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("pelanggaran_input_sheet").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Zaki Alfarizi").onFirst().assertIsDisplayed()
+        val claimedNodePel = composeTestRule.onNodeWithTag("select_pelanggaran_student_${stClaimedZ.id}").fetchSemanticsNode()
+        val otherNodePel = composeTestRule.onNodeWithTag("select_pelanggaran_student_${stOtherA.id}").fetchSemanticsNode()
+        val claimedTopPel = claimedNodePel.positionInRoot.y
+        val otherTopPel = otherNodePel.positionInRoot.y
+        assertTrue(
+            "Expected claimedTopPel ($claimedTopPel, bounds=${claimedNodePel.boundsInRoot}) < otherTopPel ($otherTopPel, bounds=${otherNodePel.boundsInRoot})",
+            claimedTopPel < otherTopPel
+        )
+
+        // 4. SholatAttendanceSheet shows claimed Zaki above other Abimanyu
+        composeTestRule.runOnUiThread { screenMode.value = "SHOLAT" }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("sheet_absen_sholat").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("list_sholat_absen_cepat")
+            .performScrollToNode(hasTestTag("card_sholat_student_${stOtherA.id}"))
+        composeTestRule.waitForIdle()
+        val claimedNodeSholat = composeTestRule.onNodeWithTag("card_sholat_student_${stClaimedZ.id}").fetchSemanticsNode()
+        val otherNodeSholat = composeTestRule.onNodeWithTag("card_sholat_student_${stOtherA.id}").fetchSemanticsNode()
+        val claimedTopSholat = claimedNodeSholat.positionInRoot.y
+        val otherTopSholat = otherNodeSholat.positionInRoot.y
+        assertTrue(
+            "Expected claimedTopSholat ($claimedTopSholat, bounds=${claimedNodeSholat.boundsInRoot}) < otherTopSholat ($otherTopSholat, bounds=${otherNodeSholat.boundsInRoot})",
+            claimedTopSholat < otherTopSholat
+        )
     }
 }
 

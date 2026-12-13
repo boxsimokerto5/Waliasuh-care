@@ -69,7 +69,6 @@ internal fun LazyListScope.kristenCategoryItems(
     val christianStudents = allStudents
         .filter { StudentReligionHelper.isChristian(it) }
         .distinctBy { it.id }
-        .sortedBy { it.name.lowercase() }
 
     val activeRecords = christianWorshipRecords
         .filter { !it.isDeleted }

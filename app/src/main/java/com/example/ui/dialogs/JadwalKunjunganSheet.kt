@@ -34,21 +34,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Publish
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -65,6 +69,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -109,14 +114,19 @@ fun JadwalKunjunganSheet(
     currentUsername: String = "",
     waliName: String = "Wali Asuh",
     isAnakSuperAdmin: Boolean = false,
+    isAnakAdminSekolah: Boolean = false,
     onOpenDaftarHadir: () -> Unit,
     onOpenLaporan: () -> Unit,
     onSwapStudentSession: ((student: ChildStudent, fromSession: VisitSession, targetSession: VisitSession, reason: String, clearPriorCheckIn: Boolean) -> Unit)? = null,
     onRevertSessionSwap: ((VisitSessionSwap) -> Unit)? = null,
     onEditSession: ((VisitSession) -> Unit)? = null,
     onCreateSession: (() -> Unit)? = null,
+    onLaunchToWali: ((VisitSession, Boolean) -> Unit)? = null,
+    onLaunchToParent: ((VisitSession, Boolean) -> Unit)? = null,
+    onDeleteSession: ((VisitSession) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
+    val canManageSessions = isAdmin || isAnakAdminSekolah
     val s = LocalAppStrings.current
     val isEn = s.isEnglish
     val locale = s.language.locale
@@ -159,6 +169,7 @@ fun JadwalKunjunganSheet(
     var onlyMyFosterStudents by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var swapTargetStudent by remember { mutableStateOf<ChildStudent?>(null) }
+    var pendingDeleteSession by remember { mutableStateOf<VisitSession?>(null) }
 
     val dateFormatter = remember(locale) { SimpleDateFormat("EEEE, d MMM yyyy", locale) }
     val primaryBlue = Color(0xFF1D4ED8)
@@ -275,7 +286,7 @@ fun JadwalKunjunganSheet(
                                 fontSize = 12.sp,
                                 color = Color(0xFF1E3A8A)
                             )
-                            if (isAdmin && onCreateSession != null) {
+                            if (canManageSessions && onCreateSession != null) {
                                 Button(
                                     onClick = onCreateSession,
                                     shape = RoundedCornerShape(10.dp),
@@ -411,15 +422,32 @@ fun JadwalKunjunganSheet(
                                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                                     )
                                                 }
-                                                if (isAdmin && onEditSession != null) {
+                                                if (canManageSessions && onEditSession != null) {
                                                     IconButton(
                                                         onClick = { onEditSession(sess) },
-                                                        modifier = Modifier.size(36.dp)
+                                                        modifier = Modifier
+                                                            .size(48.dp)
+                                                            .testTag("btn_edit_visit_session_${sess.id}")
                                                     ) {
                                                         Icon(
                                                             Icons.Default.Edit,
                                                             contentDescription = if (isEn) "Edit Session" else "Edit Sesi",
                                                             tint = warmTitleAccent,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                }
+                                                if (canManageSessions && onDeleteSession != null) {
+                                                    IconButton(
+                                                        onClick = { pendingDeleteSession = sess },
+                                                        modifier = Modifier
+                                                            .size(48.dp)
+                                                            .testTag("btn_delete_visit_session_${sess.id}")
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.DeleteOutline,
+                                                            contentDescription = if (isEn) "Delete Session" else "Hapus Sesi",
+                                                            tint = MaterialTheme.colorScheme.error,
                                                             modifier = Modifier.size(18.dp)
                                                         )
                                                     }
@@ -582,55 +610,141 @@ fun JadwalKunjunganSheet(
                                                 }
                                             }
                                         }
+                                        if (canManageSessions && (onLaunchToWali != null || onLaunchToParent != null)) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 4.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                if (onLaunchToWali != null) {
+                                                    OutlinedButton(
+                                                        onClick = { onLaunchToWali(sess, !sess.publishedToWali) },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .heightIn(min = 48.dp)
+                                                            .testTag("btn_jadwal_launch_wali_${sess.id}")
+                                                    ) {
+                                                        Icon(Icons.Default.Publish, contentDescription = null, modifier = Modifier.size(14.dp), tint = primaryBlue)
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = if (sess.publishedToWali) {
+                                                                if (isEn) "Pull Wali" else "Tarik ke Draf"
+                                                            } else {
+                                                                if (isEn) "Launch Wali" else "Terbitkan Wali"
+                                                            },
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = primaryBlue,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                                if (onLaunchToParent != null) {
+                                                    Button(
+                                                        onClick = { onLaunchToParent(sess, !sess.publishedToParent) },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        colors = ButtonDefaults.buttonColors(
+                                                            containerColor = if (sess.publishedToParent) Color(0xFFB45309) else Color(0xFF15803D)
+                                                        ),
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .heightIn(min = 48.dp)
+                                                            .testTag("btn_jadwal_launch_parent_${sess.id}")
+                                                    ) {
+                                                        Icon(Icons.Default.Publish, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = if (sess.publishedToParent) {
+                                                                if (isEn) "Pull Parent" else "Tarik Ortu"
+                                                            } else {
+                                                                if (isEn) "Live Parent" else "Terbitkan Ortu"
+                                                            },
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
 
-                            // Tombol Aksi Cepat ke Daftar Hadir & Laporan
+                            // Tombol Aksi Cepat ke Daftar Hadir, Laporan & Buat Sesi
                             item(key = "jadwal_quick_actions") {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            onDismiss()
-                                            onOpenDaftarHadir()
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            if (isEn) "Attendance" else "Daftar Hadir",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
-                                        )
+                                        Button(
+                                            onClick = {
+                                                onDismiss()
+                                                onOpenDaftarHadir()
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                        ) {
+                                            Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                if (isEn) "Attendance" else "Daftar Hadir",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                onDismiss()
+                                                onOpenLaporan()
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                        ) {
+                                            Icon(Icons.Default.Assessment, contentDescription = null, modifier = Modifier.size(16.dp), tint = primaryBlue)
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                if (isEn) "Report" else "Laporan",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = primaryBlue,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
-                                    OutlinedButton(
-                                        onClick = {
-                                            onDismiss()
-                                            onOpenLaporan()
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                    ) {
-                                        Icon(Icons.Default.Assessment, contentDescription = null, modifier = Modifier.size(16.dp), tint = primaryBlue)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            if (isEn) "Report" else "Laporan",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = primaryBlue,
-                                            maxLines = 1
-                                        )
+                                    if (canManageSessions && onCreateSession != null) {
+                                        Button(
+                                            onClick = onCreateSession,
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("btn_create_visit_from_jadwal")
+                                        ) {
+                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                if (isEn) "Create New Visit Session & Districts" else "Buat Sesi Kunjungan & Pilih Kecamatan",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -727,12 +841,15 @@ fun JadwalKunjunganSheet(
                                     val rec = VisitHelper.findVisitForStudent(sessionRecords, st)
                                     val distLabel = VisitHelper.displayDistrict(VisitHelper.resolveStudentDistrictKey(st), isEn)
                                     val incomingSwap = VisitHelper.findIncomingSwapToSession(sess.id, st, visitSessionSwaps)
+                                    val isMyFoster = TandemWaliHelper.hasPrimaryWali(st) &&
+                                        TandemWaliHelper.isAssignedWali(st, currentUsername, waliName)
                                     val canSwap = onSwapStudentSession != null && VisitHelper.canWaliSwapStudent(
                                         student = st,
                                         isAdmin = isAdmin,
                                         currentUsername = currentUsername,
                                         currentWaliName = waliName,
-                                        isAnakSuperAdmin = isAnakSuperAdmin
+                                        isAnakSuperAdmin = isAnakSuperAdmin,
+                                        isAnakAdminSekolah = isAnakAdminSekolah
                                     )
                                     val cardBg = when {
                                         rec != null -> if (isLight) Color(0xFFECFDF5) else Color(0xFF102A22)
@@ -800,7 +917,7 @@ fun JadwalKunjunganSheet(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
-                                                if (canSwap) {
+                                                if (isMyFoster) {
                                                     Surface(
                                                         shape = RoundedCornerShape(6.dp),
                                                         color = Color(0xFFCCFBF1),
@@ -913,7 +1030,8 @@ fun JadwalKunjunganSheet(
                                         isAdmin = isAdmin,
                                         currentUsername = currentUsername,
                                         currentWaliName = waliName,
-                                        isAnakSuperAdmin = isAnakSuperAdmin
+                                        isAnakSuperAdmin = isAnakSuperAdmin,
+                                        isAnakAdminSekolah = isAnakAdminSekolah
                                     )
                                     Card(
                                         modifier = Modifier
@@ -991,6 +1109,50 @@ fun JadwalKunjunganSheet(
                 }
             } else null,
             onDismiss = { swapTargetStudent = null }
+        )
+    }
+
+    pendingDeleteSession?.let { sessToDelete ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSession = null },
+            title = {
+                Text(
+                    text = if (isEn) "Delete Visit Session?" else "Hapus Sesi Kunjungan?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (isEn) {
+                        "Are you sure you want to delete visit session \"${sessToDelete.title}\"?"
+                    } else {
+                        "Yakin ingin menghapus sesi kunjungan \"${sessToDelete.title}\"?"
+                    },
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteSession?.invoke(sessToDelete)
+                        pendingDeleteSession = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_confirm_delete_visit_session")
+                ) {
+                    Text(if (isEn) "Delete" else "Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDeleteSession = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(if (isEn) "Cancel" else "Batal")
+                }
+            }
         )
     }
 }

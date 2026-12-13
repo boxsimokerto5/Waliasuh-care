@@ -138,6 +138,7 @@ fun SharedJournalSheet(
     currentWaliName: String?,
     isAdmin: Boolean,
     isAnakSuperAdmin: Boolean,
+    isAnakAdminSekolah: Boolean = false,
     onPrepareImageUri: suspend (Uri) -> JournalImageAttachment? = { null },
     onSaveNote: (
         existingNote: SharedJournalNote?,
@@ -210,6 +211,7 @@ fun SharedJournalSheet(
                 currentWaliName = currentWaliName,
                 isAdmin = isAdmin,
                 isAnakSuperAdmin = isAnakSuperAdmin,
+                isAnakAdminSekolah = isAnakAdminSekolah,
                 isEn = isEn,
                 onPrepareImageUri = onPrepareImageUri,
                 onSaveNote = onSaveNote,
@@ -856,6 +858,7 @@ private fun SharedJournalEditorScreen(
     currentWaliName: String?,
     isAdmin: Boolean,
     isAnakSuperAdmin: Boolean,
+    isAnakAdminSekolah: Boolean = false,
     isEn: Boolean,
     onPrepareImageUri: suspend (Uri) -> JournalImageAttachment?,
     onSaveNote: (
@@ -877,13 +880,14 @@ private fun SharedJournalEditorScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val canManage = remember(existingNote, currentUsername, currentWaliName, isAdmin, isAnakSuperAdmin) {
+    val canManage = remember(existingNote, currentUsername, currentWaliName, isAdmin, isAnakSuperAdmin, isAnakAdminSekolah) {
         existingNote == null || SharedJournalHelper.canManageNote(
             note = existingNote,
             currentUsername = currentUsername,
             currentWaliName = currentWaliName,
             isAdmin = isAdmin,
-            isAnakSuperAdmin = isAnakSuperAdmin
+            isAnakSuperAdmin = isAnakSuperAdmin,
+            isAnakAdminSekolah = isAnakAdminSekolah
         )
     }
 

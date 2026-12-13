@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ChildStudent
+import com.example.data.model.TandemWaliHelper
 import com.example.util.StudentClassifier
 import com.example.util.i18n.LocalAppStrings
 
@@ -59,6 +60,8 @@ import com.example.util.i18n.LocalAppStrings
 fun SearchStudentDialog(
     students: List<ChildStudent>,
     selectedStudent: ChildStudent?,
+    currentUsername: String? = null,
+    currentWaliName: String = "",
     onSelect: (ChildStudent) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -67,8 +70,17 @@ fun SearchStudentDialog(
     var searchQuery by remember { mutableStateOf("") }
     var selectedDormitoryFilter by remember { mutableStateOf("Semua") }
 
-    val filteredStudents = remember(searchQuery, selectedDormitoryFilter, students) {
-        students.filter { student ->
+    val hasWaliIdentity = !currentUsername.isNullOrBlank() || currentWaliName.isNotBlank()
+    val orderedStudents = remember(students, currentUsername, currentWaliName) {
+        if (hasWaliIdentity) {
+            TandemWaliHelper.sortStudentsClaimedFirst(students, currentUsername, currentWaliName)
+        } else {
+            students
+        }
+    }
+
+    val filteredStudents = remember(searchQuery, selectedDormitoryFilter, orderedStudents) {
+        orderedStudents.filter { student ->
             val matchesDorm = when (selectedDormitoryFilter) {
                 "Putra" -> StudentClassifier.isMaleStudent(student)
                 "Putri" -> StudentClassifier.isFemaleStudent(student)
@@ -339,13 +351,36 @@ fun SearchStudentDialog(
 
                                     Spacer(modifier = Modifier.width(10.dp))
 
+                                    val isClaimedByMe = hasWaliIdentity &&
+                                        TandemWaliHelper.isAssignedWali(student, currentUsername, currentWaliName)
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = student.name,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Text(
+                                                text = student.name,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            if (isClaimedByMe) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(Color(0xFFDCFCE7))
+                                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                ) {
+                                                    Text(
+                                                        text = if (isEn) "Mine" else "Binaan Saya",
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF15803D)
+                                                    )
+                                                }
+                                            }
+                                        }
                                         Text(
                                             text = "${student.dormitory} • ${student.classGrade}${if (student.nis.isNotBlank()) " • NIS ${student.nis}" else ""}",
                                             fontSize = 11.sp,

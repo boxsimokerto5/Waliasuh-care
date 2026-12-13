@@ -104,6 +104,8 @@ fun PlanScreen(
     val context = LocalContext.current
     val isEn = LocalAppStrings.current.isEnglish
     val schoolProfile by viewModel.schoolProfile.collectAsStateWithLifecycle()
+    val currentUsername by viewModel.currentUsername.collectAsStateWithLifecycle()
+    val waliName by viewModel.waliName.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedFaskesFilter by remember { mutableStateOf("Semua") }
 
@@ -705,6 +707,8 @@ fun PlanScreen(
             primaryFaskesName = schoolProfile.primaryFaskesName,
             secondaryFaskesName = schoolProfile.secondaryFaskesName,
             allFaskesList = schoolProfile.getAllFaskes(),
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onDismiss = { showCreatePlanDialog = false },
             onConfirm = { student, faskes, complaint, planDate, time, escort, notes ->
                 TopOnAdManager.onUserActionClick(context)
@@ -721,6 +725,8 @@ fun PlanScreen(
             secondaryFaskesName = schoolProfile.secondaryFaskesName,
             allFaskesList = schoolProfile.getAllFaskes(),
             existingRecord = editingRecord,
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onDismiss = { recordToEdit = null },
             onConfirm = { student, faskes, complaint, planDate, time, escort, notes ->
                 TopOnAdManager.onUserActionClick(context)

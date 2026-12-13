@@ -416,7 +416,7 @@ internal fun SholatRecapAndReportTabContent(
     var showStudentPickerForPdf by remember { mutableStateOf(false) }
     var lastGeneratedPdf by remember { mutableStateOf<File?>(null) }
 
-    val orderedStudents = remember(students) { students.sortedBy { it.name.lowercase() } }
+    val orderedStudents = students
     val scopedStudentIds = remember(orderedStudents) { orderedStudents.map { it.id }.toSet() }
     val scopedStudentNiks = remember(orderedStudents) {
         orderedStudents.mapNotNull {

@@ -27,10 +27,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,6 +52,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -276,6 +280,7 @@ fun PelanggaranTindakLanjutSheet(
     currentWaliName: String,
     isAdminUser: Boolean,
     userRole: UserRole,
+    isAnakAdminSekolah: Boolean = false,
     onDismiss: () -> Unit,
     onUpdateFollowUp: (
         record: PelanggaranRecord,
@@ -284,6 +289,8 @@ fun PelanggaranTindakLanjutSheet(
         parentNotified: Boolean,
         escalate: Boolean
     ) -> Unit,
+    onEditPelanggaranRecord: ((PelanggaranRecord) -> Unit)? = null,
+    onDeletePelanggaranRecord: ((PelanggaranRecord) -> Unit)? = null,
     onLinkToKonseling: (PelanggaranRecord) -> Unit,
     onExportBeritaAcaraPdf: (PelanggaranRecord) -> Unit
 ) {
@@ -295,6 +302,7 @@ fun PelanggaranTindakLanjutSheet(
     var draftActions by remember { mutableStateOf("") }
     var draftParentNotified by remember { mutableStateOf(false) }
     var draftEscalate by remember { mutableStateOf(false) }
+    var pendingDeleteRecord by remember { mutableStateOf<PelanggaranRecord?>(null) }
 
     val filtered = remember(records, tabFilter) {
         val now = System.currentTimeMillis()
@@ -394,6 +402,14 @@ fun PelanggaranTindakLanjutSheet(
                             currentWaliName = currentWaliName,
                             isAdmin = isAdminUser,
                             userRole = userRole
+                        )
+                        val canManage = PelanggaranHelper.canManageRecord(
+                            record = rec,
+                            currentUsername = currentUsername,
+                            currentWaliName = currentWaliName,
+                            isAdmin = isAdminUser,
+                            userRole = userRole,
+                            isAnakAdminSekolah = isAnakAdminSekolah
                         )
                         val isOverdue = PelanggaranHelper.isSlaOverdue(rec)
                         val isEditing = editingId == rec.id
@@ -515,6 +531,34 @@ fun PelanggaranTindakLanjutSheet(
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text("Berita Acara PDF", fontSize = 11.sp, color = Color(0xFFB91C1C))
                                         }
+                                        if (canManage && onEditPelanggaranRecord != null) {
+                                            OutlinedButton(
+                                                onClick = { onEditPelanggaranRecord(rec) },
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("btn_tl_edit_pelanggaran_${rec.id}")
+                                            ) {
+                                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(if (isEn) "Edit" else "Edit", fontSize = 11.sp)
+                                            }
+                                        }
+                                        if (canManage && onDeletePelanggaranRecord != null) {
+                                            OutlinedButton(
+                                                onClick = { pendingDeleteRecord = rec },
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("btn_tl_delete_pelanggaran_${rec.id}")
+                                            ) {
+                                                Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(if (isEn) "Delete" else "Hapus", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
                                     }
                                 }
 
@@ -568,6 +612,39 @@ fun PelanggaranTindakLanjutSheet(
                 }
             }
         }
+    }
+
+    pendingDeleteRecord?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRecord = null },
+            title = { Text(if (isEn) "Delete Violation Case?" else "Hapus Catatan Pelanggaran?") },
+            text = {
+                Text(
+                    if (isEn) {
+                        "Are you sure you want to delete ${target.ruleCode} for ${target.studentName}?"
+                    } else {
+                        "Yakin ingin menghapus catatan ${target.ruleCode} milik ${target.studentName}?"
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeletePelanggaranRecord?.invoke(target)
+                        pendingDeleteRecord = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("btn_confirm_delete_tl_pelanggaran")
+                ) {
+                    Text(if (isEn) "Delete" else "Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteRecord = null }) {
+                    Text(if (isEn) "Cancel" else "Batal")
+                }
+            }
+        )
     }
 }
 

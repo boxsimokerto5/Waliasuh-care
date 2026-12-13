@@ -56,9 +56,10 @@ object SchoolCalendarHelper {
         currentUsername: String?,
         currentWaliName: String?,
         isAdmin: Boolean,
-        isAnakSuperAdmin: Boolean
+        isAnakSuperAdmin: Boolean,
+        isAnakAdminSekolah: Boolean = false
     ): Boolean {
-        if (isAdmin || isAnakSuperAdmin) return true
+        if (isAdmin || isAnakSuperAdmin || isAnakAdminSekolah) return true
         val user = currentUsername?.trim().orEmpty()
         val authorUser = note.authorUsername.trim()
         if (user.isNotBlank() && authorUser.isNotBlank()) {

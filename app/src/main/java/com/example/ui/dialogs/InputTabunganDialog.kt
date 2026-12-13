@@ -129,6 +129,7 @@ fun InputTabunganDialog(
     }
 
     val selectableStudents = remember(claimedStudents, allStudents, isAnakSuperAdmin, resolvedEditStudent) {
+        val claimedIds = claimedStudents.map { it.id }.toSet()
         val base = when {
             claimedStudents.isNotEmpty() -> claimedStudents
             isAnakSuperAdmin -> allStudents
@@ -139,7 +140,10 @@ fun InputTabunganDialog(
         } else {
             base
         }
-        combined.sortedBy { it.name.lowercase() }
+        combined.sortedWith(
+            compareByDescending<ChildStudent> { it.id in claimedIds }
+                .thenBy { it.name.lowercase() }
+        )
     }
 
     var selectedStudent by remember(resolvedEditStudent?.id, txToEdit?.id) {

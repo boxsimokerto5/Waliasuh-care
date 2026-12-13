@@ -100,6 +100,7 @@ import com.example.data.model.ChildStudent
 import com.example.data.model.ChristianWorshipHelper
 import com.example.data.model.ChristianWorshipRecord
 import com.example.data.model.StudentReligionHelper
+import com.example.data.model.TandemWaliHelper
 import com.example.ui.components.StudentAvatar
 import com.example.util.i18n.LocalAppStrings
 
@@ -163,6 +164,8 @@ internal fun christianActivityVisual(type: String): ChristianActivityVisual {
 fun ClaimChristianStudentsSheet(
     students: List<ChildStudent>,
     canManageClaim: Boolean = false,
+    currentUsername: String? = null,
+    currentWaliName: String = "",
     onClaimStudents: (List<ChildStudent>, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -173,8 +176,9 @@ fun ClaimChristianStudentsSheet(
     val selectedIds = remember { mutableStateListOf<Long>() }
     var pendingClaimAction by remember { mutableStateOf<Pair<List<ChildStudent>, Boolean>?>(null) }
 
+    val hasWaliIdentity = !currentUsername.isNullOrBlank() || currentWaliName.isNotBlank()
     val christianCount = remember(students) { students.count { StudentReligionHelper.isChristian(it) } }
-    val filtered = remember(students, searchQuery, filterMode) {
+    val filtered = remember(students, searchQuery, filterMode, currentUsername, currentWaliName) {
         val q = searchQuery.trim().lowercase()
         students.filter { st ->
             val isChris = StudentReligionHelper.isChristian(st)
@@ -190,6 +194,7 @@ fun ClaimChristianStudentsSheet(
             matchSearch && matchFilter
         }.sortedWith(
             compareByDescending<ChildStudent> { StudentReligionHelper.isChristian(it) }
+                .thenByDescending { hasWaliIdentity && TandemWaliHelper.isAssignedWali(it, currentUsername, currentWaliName) }
                 .thenBy { it.name.lowercase() }
         )
     }

@@ -83,6 +83,7 @@ import com.example.data.model.SholatHelper
 import com.example.data.model.SholatRecord
 import com.example.data.model.SholatStatus
 import com.example.data.model.SholatWaktu
+import com.example.data.model.TandemWaliHelper
 import com.example.ui.components.StudentAvatar
 import com.example.util.StudentClassifier
 import com.example.util.i18n.LocalAppStrings
@@ -157,7 +158,7 @@ fun SholatAttendanceSheet(
             "PUTRI" -> eligibleStudents.filter { StudentClassifier.isFemaleStudent(it) }
             else -> eligibleStudents
         }
-        base.sortedBy { it.name.lowercase() }
+        TandemWaliHelper.sortStudentsClaimedFirst(base, currentWaliUsername, currentWaliName)
     }
 
     val displayedStudents = remember(scopedStudents, searchQuery) {
@@ -583,6 +584,7 @@ fun SholatAttendanceSheet(
                                     currentTag = currentTag,
                                     activeHaid = activeHaid,
                                     isFemale = isFemale,
+                                    isClaimedByMe = student.id in myStudentIds,
                                     isEn = isEn,
                                     onSelectWaktu = { selectedWaktu = it },
                                     onPickStatus = { chosenStatus ->
@@ -772,6 +774,7 @@ private fun SholatStudentRowCard(
     currentTag: SholatDisciplineTag,
     activeHaid: HaidRecord?,
     isFemale: Boolean,
+    isClaimedByMe: Boolean = false,
     isEn: Boolean,
     onSelectWaktu: (SholatWaktu) -> Unit,
     onPickStatus: (SholatStatus) -> Unit,
@@ -825,13 +828,34 @@ private fun SholatStudentRowCard(
                         photoFallbackUrl = student.photoFallbackUrl
                     )
                     Column {
-                        Text(
-                            text = student.name,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = student.name,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (isClaimedByMe) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFFDCFCE7))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = if (isEn) "Mine" else "Binaan Saya",
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF15803D)
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = listOf(student.classGrade, student.dormitory)
                                 .filter { it.isNotBlank() }

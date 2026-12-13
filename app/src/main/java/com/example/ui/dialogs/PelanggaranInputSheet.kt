@@ -84,6 +84,7 @@ import com.example.data.model.PedomanPelanggaranCatalog
 import com.example.data.model.PedomanRiskCategory
 import com.example.data.model.PelanggaranHelper
 import com.example.data.model.PelanggaranRecord
+import com.example.data.model.TandemWaliHelper
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 import java.util.Calendar
@@ -96,6 +97,8 @@ fun PelanggaranInputSheet(
     initialStudent: ChildStudent? = null,
     recordToEdit: PelanggaranRecord? = null,
     preselectedRuleCode: String? = null,
+    currentUsername: String? = null,
+    currentWaliName: String = "",
     onDismiss: () -> Unit,
     onSave: (
         student: ChildStudent,
@@ -118,7 +121,14 @@ fun PelanggaranInputSheet(
     val isEn = LocalAppStrings.current.isEnglish
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val sortedStudents = remember(students) { students.sortedBy { it.name.lowercase() } }
+    val hasIdentity = !currentUsername.isNullOrBlank() || currentWaliName.isNotBlank()
+    val sortedStudents = remember(students, currentUsername, currentWaliName) {
+        if (hasIdentity) {
+            TandemWaliHelper.sortStudentsClaimedFirst(students, currentUsername, currentWaliName)
+        } else {
+            students
+        }
+    }
     var selectedStudent by remember(recordToEdit, initialStudent, sortedStudents) {
         mutableStateOf(
             when {
@@ -376,7 +386,33 @@ fun PelanggaranInputSheet(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(st.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Text(
+                                                    text = st.name,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (hasIdentity && TandemWaliHelper.isAssignedWali(st, currentUsername, currentWaliName)) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        color = Color(0xFFDCFCE7)
+                                                    ) {
+                                                        Text(
+                                                            text = if (isEn) "Mine" else "Binaan Saya",
+                                                            fontSize = 9.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF15803D),
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             Text(
                                                 "${st.classGrade.ifBlank { "-" }} • ${st.dormitory.ifBlank { "-" }}",
                                                 fontSize = 11.sp,

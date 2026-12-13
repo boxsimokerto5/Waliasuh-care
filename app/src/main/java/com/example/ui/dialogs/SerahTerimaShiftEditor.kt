@@ -939,16 +939,13 @@ internal fun SerahTerimaShiftEditor(
                                     if (alreadyExactMatched || (!isNameFocused && q.isBlank())) {
                                         emptyList()
                                     } else if (q.isBlank()) {
-                                        students.sortedBy { it.name.lowercase() }.take(5)
+                                        students.take(5)
                                     } else {
                                         students
                                             .filter { st ->
                                                 st.name.lowercase().contains(q) || st.classGrade.lowercase().contains(q)
                                             }
-                                            .sortedWith(
-                                                compareByDescending<ChildStudent> { it.name.lowercase().startsWith(q) }
-                                                    .thenBy { it.name.lowercase() }
-                                            )
+                                            .sortedByDescending { it.name.lowercase().startsWith(q) }
                                             .take(6)
                                     }
                                 }

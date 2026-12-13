@@ -150,9 +150,9 @@ fun EdaranOrangTuaKunjunganSheet(
     }
     val scopedStudents = remember(students, myFosterStudents, onlyMyFosterStudents) {
         if (onlyMyFosterStudents && myFosterStudents.isNotEmpty()) {
-            myFosterStudents.sortedBy { it.name.lowercase(Locale.US) }
+            myFosterStudents
         } else {
-            students.sortedBy { it.name.lowercase(Locale.US) }
+            students
         }
     }
 
@@ -211,7 +211,6 @@ fun EdaranOrangTuaKunjunganSheet(
         }.sortedWith(
             compareBy<StudentEdaranRow> { it.assignedSession == null }
                 .thenBy { it.assignedSession?.getVisitDatesList()?.firstOrNull() ?: Long.MAX_VALUE }
-                .thenBy { it.student.name.lowercase(Locale.US) }
         )
     }
 

@@ -159,6 +159,7 @@ import com.example.data.model.VisitSessionSwap
 import com.example.data.model.FastingJenjangHelper
 import com.example.data.model.FastingSession
 import com.example.data.model.MengajiHelper
+import com.example.data.model.PelanggaranRecord
 import com.example.data.model.StudentReligionHelper
 import com.example.data.model.VisitHelper
 import com.example.data.model.VisitLaunchStage
@@ -4050,6 +4051,7 @@ fun AdminScreen(
     }
 
     var studentForPelanggaranInput by remember { mutableStateOf<ChildStudent?>(null) }
+    var pelanggaranRecordToEdit by remember { mutableStateOf<PelanggaranRecord?>(null) }
 
     selectedDetailStudent?.let { selected ->
         val student = students.firstOrNull { it.id == selected.id } ?: selected
@@ -4086,7 +4088,13 @@ fun AdminScreen(
             },
             onInputPelanggaran = { target ->
                 selectedDetailStudent = null
+                pelanggaranRecordToEdit = null
                 studentForPelanggaranInput = target
+            },
+            onEditPelanggaranRecord = { rec ->
+                selectedDetailStudent = null
+                pelanggaranRecordToEdit = rec
+                studentForPelanggaranInput = student
             },
             onDeleteMengajiRecord = { rec -> viewModel.deleteMengajiRecord(rec) },
             onDeleteChristianWorshipRecord = { rec -> viewModel.deleteChristianWorshipRecord(rec) },
@@ -4119,7 +4127,11 @@ fun AdminScreen(
             students = schoolStudents,
             existingRecords = pelanggaranRecords,
             initialStudent = target,
-            onDismiss = { studentForPelanggaranInput = null },
+            recordToEdit = pelanggaranRecordToEdit,
+            onDismiss = {
+                studentForPelanggaranInput = null
+                pelanggaranRecordToEdit = null
+            },
             onSave = { st, ruleCode, title, chronology, location, witnesses, evidenceUri, initialHandling, followUp, incidentDate, isConf, escalateNow, parentNotified, existing ->
                 viewModel.savePelanggaranRecord(
                     student = st,
@@ -4138,7 +4150,10 @@ fun AdminScreen(
                     existingRecord = existing
                 ) { ok, msg, _ ->
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                    if (ok) studentForPelanggaranInput = null
+                    if (ok) {
+                        studentForPelanggaranInput = null
+                        pelanggaranRecordToEdit = null
+                    }
                 }
             }
         )

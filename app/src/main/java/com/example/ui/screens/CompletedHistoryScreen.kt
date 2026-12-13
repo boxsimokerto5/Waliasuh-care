@@ -78,6 +78,8 @@ fun CompletedHistoryScreen(
 ) {
     val isEn = LocalAppStrings.current.isEnglish
     val schoolProfile by viewModel.schoolProfile.collectAsStateWithLifecycle()
+    val currentUsername by viewModel.currentUsername.collectAsStateWithLifecycle()
+    val waliName by viewModel.waliName.collectAsStateWithLifecycle()
     var showDirectTreatmentDialog by remember { mutableStateOf(false) }
     var recordToEdit by remember { mutableStateOf<MedicalRecord?>(null) }
     var recordToShare by remember { mutableStateOf<MedicalRecord?>(null) }
@@ -234,6 +236,8 @@ fun CompletedHistoryScreen(
             primaryFaskesName = schoolProfile.primaryFaskesName,
             secondaryFaskesName = schoolProfile.secondaryFaskesName,
             allFaskesList = schoolProfile.getAllFaskes(),
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onDismiss = { showDirectTreatmentDialog = false },
             onConfirm = { student, faskes, complaint, diagnosis, actions, prescription, needsCtrl, ctrlDate, escort, notes, isInpatient, inpatientRoom ->
                 viewModel.recordDirectTreatment(
@@ -262,6 +266,8 @@ fun CompletedHistoryScreen(
             secondaryFaskesName = schoolProfile.secondaryFaskesName,
             allFaskesList = schoolProfile.getAllFaskes(),
             existingRecord = editingRecord,
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onDismiss = { recordToEdit = null },
             onConfirm = { student, faskes, complaint, diagnosis, actions, prescription, needsCtrl, ctrlDate, escort, notes, isInpatient, inpatientRoom ->
                 viewModel.editCompletedTreatment(

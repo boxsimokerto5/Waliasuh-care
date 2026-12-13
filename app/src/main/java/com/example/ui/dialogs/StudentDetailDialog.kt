@@ -162,6 +162,7 @@ fun StudentDetailDialog(
     currentUsername: String? = null,
     isAdminUser: Boolean = false,
     userRole: UserRole = UserRole.WALI,
+    isAnakAdminSekolah: Boolean = false,
     initialTab: StudentDetailTab = StudentDetailTab.BIODATA,
     allowedTabs: List<StudentDetailTab> = StudentDetailTab.entries,
     allowCardQr: Boolean = true,
@@ -178,6 +179,7 @@ fun StudentDetailDialog(
     onDeleteSholatRecord: ((SholatRecord) -> Unit)? = null,
     onInputPelanggaran: ((ChildStudent) -> Unit)? = null,
     onOpenPelanggaranFollowUp: ((PelanggaranRecord) -> Unit)? = null,
+    onEditPelanggaranRecord: ((PelanggaranRecord) -> Unit)? = null,
     onDeletePelanggaranRecord: ((PelanggaranRecord) -> Unit)? = null,
     onLinkPelanggaranToKonseling: ((PelanggaranRecord) -> Unit)? = null,
     onExportBeritaAcaraPdf: ((PelanggaranRecord) -> Unit)? = null,
@@ -2232,6 +2234,14 @@ fun StudentDetailDialog(
                                             isAdmin = isAdminUser,
                                             userRole = userRole
                                         )
+                                        val canManage = PelanggaranHelper.canManageRecord(
+                                            record = rec,
+                                            currentUsername = currentUsername,
+                                            currentWaliName = waliName,
+                                            isAdmin = isAdminUser,
+                                            userRole = userRole,
+                                            isAnakAdminSekolah = isAnakAdminSekolah
+                                        )
                                         val slaText = PelanggaranHelper.formatSlaCountdown(rec, isEn = isEn)
                                         val isOverdue = PelanggaranHelper.isSlaOverdue(rec)
                                         Card(
@@ -2292,10 +2302,27 @@ fun StudentDetailDialog(
                                                             fontSize = 10.5.sp,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
-                                                        if (onDeletePelanggaranRecord != null) {
+                                                        if (canView && canManage && onEditPelanggaranRecord != null) {
+                                                            IconButton(
+                                                                onClick = { onEditPelanggaranRecord(rec) },
+                                                                modifier = Modifier
+                                                                    .size(48.dp)
+                                                                    .testTag("btn_edit_pelanggaran_${rec.id}")
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.Edit,
+                                                                    contentDescription = if (isEn) "Edit violation" else "Edit catatan pelanggaran",
+                                                                    tint = MaterialTheme.colorScheme.primary,
+                                                                    modifier = Modifier.size(19.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                        if (canView && canManage && onDeletePelanggaranRecord != null) {
                                                             IconButton(
                                                                 onClick = { pendingDeletePelanggaran = rec },
-                                                                modifier = Modifier.testTag("btn_delete_pelanggaran_${rec.id}")
+                                                                modifier = Modifier
+                                                                    .size(48.dp)
+                                                                    .testTag("btn_delete_pelanggaran_${rec.id}")
                                                             ) {
                                                                 Icon(
                                                                     imageVector = Icons.Default.DeleteOutline,

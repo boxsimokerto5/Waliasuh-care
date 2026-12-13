@@ -60,7 +60,9 @@ import com.example.data.model.ChildStudent
 import com.example.data.model.ChristianWorshipRecord
 import com.example.data.model.MedicalRecord
 import com.example.data.model.MengajiHelper
+import com.example.data.model.PelanggaranRecord
 import com.example.data.model.StudentReligionHelper
+import com.example.data.model.TandemWaliHelper
 import com.example.ui.HealthViewModel
 import com.example.ui.dialogs.AddStudentDialog
 import com.example.ui.dialogs.InputChristianWorshipDialog
@@ -86,8 +88,9 @@ fun StudentsScreen(
     val waliName by viewModel.waliName.collectAsStateWithLifecycle()
     val currentUserRole by viewModel.currentUserRole.collectAsStateWithLifecycle()
     val currentUsername by viewModel.currentUsername.collectAsStateWithLifecycle()
+    val isAnakAdminSekolah by viewModel.isAnakAdminSekolah.collectAsStateWithLifecycle()
     val isPetugasKesehatan = currentUserRole == com.example.ui.UserRole.PETUGAS_KESEHATAN || medicalOnlyMode
-    val canEditStudent: (ChildStudent) -> Boolean = remember(currentUserRole, currentUsername, waliName, medicalOnlyMode) {
+    val canEditStudent: (ChildStudent) -> Boolean = remember(currentUserRole, currentUsername, waliName, medicalOnlyMode, isAnakAdminSekolah) {
         { target ->
             !medicalOnlyMode && viewModel.canCurrentUserEditStudent(target)
         }
@@ -109,8 +112,9 @@ fun StudentsScreen(
     var studentForChristianWorshipInput by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForKartuMengaji by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForPelanggaranInput by remember { mutableStateOf<ChildStudent?>(null) }
+    var pelanggaranRecordToEdit by remember { mutableStateOf<PelanggaranRecord?>(null) }
 
-    val filteredStudents = students.filter { student ->
+    val rawFilteredStudents = students.filter { student ->
         if (searchQuery.isBlank()) true
         else {
             student.name.contains(searchQuery, ignoreCase = true) ||
@@ -124,6 +128,33 @@ fun StudentsScreen(
                     student.motherName.contains(searchQuery, ignoreCase = true) ||
                     student.jenjang.contains(searchQuery, ignoreCase = true)
         }
+    }
+    val filteredStudents = remember(rawFilteredStudents, currentUserRole, currentUsername, waliName) {
+        if (currentUserRole == com.example.ui.UserRole.WALI) {
+            TandemWaliHelper.sortStudentsClaimedFirst(rawFilteredStudents, currentUsername, waliName)
+        } else {
+            rawFilteredStudents
+        }
+    }
+    val claimedStudentIds = remember(filteredStudents, currentUserRole, currentUsername, waliName) {
+        if (currentUserRole == com.example.ui.UserRole.WALI &&
+            (!currentUsername.isNullOrBlank() || waliName.isNotBlank())
+        ) {
+            filteredStudents
+                .filter { TandemWaliHelper.isAssignedWali(it, currentUsername, waliName) }
+                .map { it.id }
+                .toSet()
+        } else {
+            emptySet()
+        }
+    }
+    val claimedFilteredStudents = remember(filteredStudents, claimedStudentIds) {
+        if (claimedStudentIds.isEmpty()) emptyList()
+        else filteredStudents.filter { it.id in claimedStudentIds }
+    }
+    val otherFilteredStudents = remember(filteredStudents, claimedStudentIds) {
+        if (claimedStudentIds.isEmpty()) filteredStudents
+        else filteredStudents.filter { it.id !in claimedStudentIds }
     }
 
     Scaffold(
@@ -273,7 +304,25 @@ fun StudentsScreen(
                         contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 80.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        items(filteredStudents, key = { it.id }) { student ->
+                        val showSectionHeaders = claimedFilteredStudents.isNotEmpty() && otherFilteredStudents.isNotEmpty()
+                        if (showSectionHeaders) {
+                            item(key = "section_claimed_students_header") {
+                                Text(
+                                    text = if (isEn) {
+                                        "My Foster Students (${claimedFilteredStudents.size})"
+                                    } else {
+                                        "Anak Asuh Saya (${claimedFilteredStudents.size})"
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        .testTag("header_claimed_students")
+                                )
+                            }
+                        }
+                        items(claimedFilteredStudents, key = { it.id }) { student ->
                             val studentRecordsCount = records.count { it.studentId == student.id }
                             val latestMengaji = remember(mengajiRecords, student) {
                                 MengajiHelper.latestRecordForStudent(mengajiRecords, student)
@@ -283,6 +332,49 @@ fun StudentsScreen(
                                 student = student,
                                 treatmentCount = studentRecordsCount,
                                 latestMengajiLabel = if (medicalOnlyMode) null else latestMengaji?.let { MengajiHelper.formatCompactPosition(it) },
+                                isClaimedByMe = true,
+                                onEditClick = if (!canEditRow) {
+                                    null
+                                } else {
+                                    {
+                                        TopOnAdManager.onUserActionClick(context)
+                                        studentToEdit = student
+                                    }
+                                },
+                                onClick = {
+                                    TopOnAdManager.onUserActionClick(context)
+                                    selectedStudentForDetail = student
+                                }
+                            )
+                        }
+                        if (showSectionHeaders) {
+                            item(key = "section_other_students_header") {
+                                Text(
+                                    text = if (isEn) {
+                                        "Other Students (${otherFilteredStudents.size})"
+                                    } else {
+                                        "Anak Asuh Lainnya (${otherFilteredStudents.size})"
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp)
+                                        .testTag("header_other_students")
+                                )
+                            }
+                        }
+                        items(otherFilteredStudents, key = { it.id }) { student ->
+                            val studentRecordsCount = records.count { it.studentId == student.id }
+                            val latestMengaji = remember(mengajiRecords, student) {
+                                MengajiHelper.latestRecordForStudent(mengajiRecords, student)
+                            }
+                            val canEditRow = canEditStudent(student)
+                            CompactStudentCardItem(
+                                student = student,
+                                treatmentCount = studentRecordsCount,
+                                latestMengajiLabel = if (medicalOnlyMode) null else latestMengaji?.let { MengajiHelper.formatCompactPosition(it) },
+                                isClaimedByMe = false,
                                 onEditClick = if (!canEditRow) {
                                     null
                                 } else {
@@ -394,6 +486,7 @@ fun StudentsScreen(
             currentUsername = currentUsername,
             isAdminUser = currentUserRole == com.example.ui.UserRole.ADMIN || currentUserRole == com.example.ui.UserRole.SUPERADMIN,
             userRole = currentUserRole,
+            isAnakAdminSekolah = isAnakAdminSekolah,
             allowedTabs = if (medicalOnlyMode) {
                 listOf(com.example.ui.dialogs.StudentDetailTab.BIODATA, com.example.ui.dialogs.StudentDetailTab.BEROBAT)
             } else {
@@ -424,7 +517,13 @@ fun StudentsScreen(
             onDeleteSholatRecord = if (medicalOnlyMode) null else { rec -> viewModel.deleteSholatRecord(rec) },
             onInputPelanggaran = if (medicalOnlyMode) null else { target ->
                 selectedStudentForDetail = null
+                pelanggaranRecordToEdit = null
                 studentForPelanggaranInput = target
+            },
+            onEditPelanggaranRecord = if (medicalOnlyMode) null else { rec ->
+                selectedStudentForDetail = null
+                pelanggaranRecordToEdit = rec
+                studentForPelanggaranInput = student
             },
             onDeletePelanggaranRecord = if (medicalOnlyMode) null else { rec ->
                 viewModel.deletePelanggaranRecord(rec) { _, msg ->
@@ -452,7 +551,13 @@ fun StudentsScreen(
             students = students,
             existingRecords = pelanggaranRecords,
             initialStudent = target,
-            onDismiss = { studentForPelanggaranInput = null },
+            recordToEdit = pelanggaranRecordToEdit,
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
+            onDismiss = {
+                studentForPelanggaranInput = null
+                pelanggaranRecordToEdit = null
+            },
             onSave = { st, ruleCode, title, chronology, location, witnesses, evidenceUri, initialHandling, followUp, incidentDate, isConf, escalateNow, parentNotified, existing ->
                 viewModel.savePelanggaranRecord(
                     student = st,
@@ -471,7 +576,10 @@ fun StudentsScreen(
                     existingRecord = existing
                 ) { ok, msg, _ ->
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                    if (ok) studentForPelanggaranInput = null
+                    if (ok) {
+                        studentForPelanggaranInput = null
+                        pelanggaranRecordToEdit = null
+                    }
                 }
             }
         )
@@ -525,10 +633,14 @@ fun StudentsScreen(
     }
 
     studentForChristianWorshipInput?.let { target ->
-        val christianStudentsList = remember(students) {
-            students.filter { StudentReligionHelper.isChristian(it) }
+        val christianStudentsList = remember(students, currentUserRole, currentUsername, waliName) {
+            val base = students.filter { StudentReligionHelper.isChristian(it) }
                 .distinctBy { it.id }
-                .sortedBy { it.name.lowercase() }
+            if (currentUserRole == com.example.ui.UserRole.WALI) {
+                TandemWaliHelper.sortStudentsClaimedFirst(base, currentUsername, waliName)
+            } else {
+                base
+            }
         }
         val canManageClaim = currentUserRole == com.example.ui.UserRole.ADMIN ||
             currentUserRole == com.example.ui.UserRole.SUPERADMIN
@@ -583,6 +695,7 @@ fun CompactStudentCardItem(
     student: ChildStudent,
     treatmentCount: Int,
     latestMengajiLabel: String? = null,
+    isClaimedByMe: Boolean = false,
     onEditClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
@@ -635,6 +748,24 @@ fun CompactStudentCardItem(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     val isMale = StudentClassifier.isMaleStudent(student)
+                    if (isClaimedByMe) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0xFFDCFCE7))
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (isEn) "Mine" else "Binaan Saya",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF15803D),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))

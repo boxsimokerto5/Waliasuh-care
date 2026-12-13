@@ -1602,6 +1602,8 @@ fun DashboardScreen(
             primaryFaskesName = schoolProfile.primaryFaskesName,
             secondaryFaskesName = schoolProfile.secondaryFaskesName,
             allFaskesList = schoolProfile.getAllFaskes(),
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onDismiss = { modalState.showCreateDialog = false },
             onConfirm = { student, faskes, complaint, planDate, time, escort, notes ->
                 TopOnAdManager.onUserActionClick(context)
@@ -1618,6 +1620,8 @@ fun DashboardScreen(
             secondaryFaskesName = schoolProfile.secondaryFaskesName,
             allFaskesList = schoolProfile.getAllFaskes(),
             existingRecord = editingRecord,
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onDismiss = { recordPlanToEdit = null },
             onConfirm = { student, faskes, complaint, planDate, time, escort, notes ->
                 TopOnAdManager.onUserActionClick(context)
@@ -1684,6 +1688,8 @@ fun DashboardScreen(
             primaryFaskesName = schoolProfile.primaryFaskesName,
             secondaryFaskesName = schoolProfile.secondaryFaskesName,
             allFaskesList = schoolProfile.getAllFaskes(),
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onDismiss = { modalState.showDirectTreatmentDialog = false },
             onConfirm = { student, faskes, complaint, diagnosis, actions, prescription, needsCtrl, ctrlDate, escort, notes, isInpatient, inpatientRoom ->
                 TopOnAdManager.onUserActionClick(context)
@@ -1713,6 +1719,8 @@ fun DashboardScreen(
             secondaryFaskesName = schoolProfile.secondaryFaskesName,
             allFaskesList = schoolProfile.getAllFaskes(),
             existingRecord = editingRecord,
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onDismiss = { recordTreatmentToEdit = null },
             onConfirm = { student, faskes, complaint, diagnosis, actions, prescription, needsCtrl, ctrlDate, escort, notes, isInpatient, inpatientRoom ->
                 TopOnAdManager.onUserActionClick(context)
@@ -1974,6 +1982,7 @@ fun DashboardScreen(
             suciRecords = suciRecords,
             waliName = waliName,
             schoolId = schoolProfile.tenantCode,
+            currentUsername = currentUsername,
             initialStudent = preselectedHaidStudent,
             initialTissueVerified = preselectedTissueVerified,
             onSaveHaid = { record ->
@@ -2293,6 +2302,7 @@ fun DashboardScreen(
         isAdminUser = isAdminUser,
         currentUserRole = currentUserRole,
         isAnakSuperAdmin = isAnakSuperAdmin,
+        isAnakAdminSekolah = isAnakAdminSekolah,
         schoolProfile = schoolProfile,
         students = students,
         myFosterStudents = myFosterStudents,
@@ -2347,6 +2357,7 @@ fun DashboardScreen(
         currentUsername = currentUsername,
         currentUserRole = currentUserRole,
         isAdminUser = isAdminUser,
+        isAnakAdminSekolah = isAnakAdminSekolah,
         schoolProfile = schoolProfile,
         students = students,
         allRecords = allRecords,
@@ -2387,6 +2398,7 @@ fun DashboardScreen(
     DashboardChristianModalsHost(
         viewModel = viewModel,
         modalState = modalState,
+        currentUsername = currentUsername,
         waliName = waliName,
         isAdminUser = isAdminUser,
         schoolProfile = schoolProfile,
@@ -2418,6 +2430,7 @@ fun DashboardScreen(
             currentWaliName = waliName,
             isAdmin = isAdminUser,
             isAnakSuperAdmin = isAnakSuperAdmin,
+            isAnakAdminSekolah = isAnakAdminSekolah,
             onPrepareImageUri = { uri ->
                 viewModel.prepareLocalJournalImageAttachment(uri)
             },
@@ -2457,6 +2470,7 @@ fun DashboardScreen(
             currentWaliName = waliName,
             isAdmin = isAdminUser,
             isAnakSuperAdmin = isAnakSuperAdmin,
+            isAnakAdminSekolah = isAnakAdminSekolah,
             onSaveNote = { existing, dateKey, dateMillis, category, title, desc, onResult ->
                 viewModel.saveSchoolCalendarNote(
                     existingNote = existing,
@@ -2487,6 +2501,7 @@ private fun DashboardVisitAndParentModalsHost(
     isAdminUser: Boolean,
     currentUserRole: UserRole = UserRole.WALI,
     isAnakSuperAdmin: Boolean,
+    isAnakAdminSekolah: Boolean = false,
     schoolProfile: com.example.data.model.SchoolProfile,
     students: List<ChildStudent>,
     myFosterStudents: List<ChildStudent>,
@@ -2533,6 +2548,8 @@ private fun DashboardVisitAndParentModalsHost(
     val isSavingDashboardBanner by viewModel.isSavingDashboardBanner.collectAsStateWithLifecycle()
     val isUploadingBannerImage by viewModel.isUploadingBannerImage.collectAsStateWithLifecycle()
 
+    val canManageVisits = isAdminUser || isAnakAdminSekolah
+
     if (modalState.showJadwalKunjunganSheet) {
         JadwalKunjunganSheet(
             sessions = visitSessions,
@@ -2543,6 +2560,7 @@ private fun DashboardVisitAndParentModalsHost(
             currentUsername = currentUsername.orEmpty(),
             waliName = waliName,
             isAnakSuperAdmin = isAnakSuperAdmin,
+            isAnakAdminSekolah = isAnakAdminSekolah,
             onOpenDaftarHadir = {
                 modalState.daftarHadirKunjunganInitialTab = 0
                 modalState.showDaftarHadirKunjunganSheet = true
@@ -2564,14 +2582,33 @@ private fun DashboardVisitAndParentModalsHost(
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             },
-            onEditSession = if (isAdminUser) { sess ->
+            onEditSession = if (canManageVisits) { sess ->
                 modalState.visitSessionToEdit = sess
                 modalState.showCreateVisitSessionDialog = true
             } else null,
-            onCreateSession = if (isAdminUser) {
+            onCreateSession = if (canManageVisits) {
                 {
                     modalState.visitSessionToEdit = null
                     modalState.showCreateVisitSessionDialog = true
+                }
+            } else null,
+            onLaunchToWali = if (canManageVisits) { sess, launched ->
+                viewModel.setVisitSessionWaliLaunch(sess, launched) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            } else null,
+            onLaunchToParent = if (canManageVisits) { sess, launched ->
+                viewModel.setVisitSessionParentLaunch(sess, launched) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            } else null,
+            onDeleteSession = if (canManageVisits) { sess ->
+                viewModel.deleteVisitSession(sess) {
+                    Toast.makeText(
+                        context,
+                        if (isEn) "Visit session deleted." else "Sesi kunjungan dihapus.",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             } else null,
             onDismiss = { modalState.showJadwalKunjunganSheet = false }
@@ -2590,6 +2627,7 @@ private fun DashboardVisitAndParentModalsHost(
             isAdmin = isAdminUser,
             currentUsername = currentUsername.orEmpty(),
             isAnakSuperAdmin = isAnakSuperAdmin,
+            isAnakAdminSekolah = isAnakAdminSekolah,
             initialTab = modalState.daftarHadirKunjunganInitialTab,
             onRecordVisitCheckIn = { sess, st, visitDate, relation, vName, method, onResult ->
                 viewModel.recordStudentVisitCheckIn(
@@ -2674,7 +2712,7 @@ private fun DashboardVisitAndParentModalsHost(
         )
     }
 
-    if (modalState.showCreateVisitSessionDialog && isAdminUser) {
+    if (modalState.showCreateVisitSessionDialog && canManageVisits) {
         CreateVisitSessionDialog(
             students = students,
             initialSession = modalState.visitSessionToEdit,
@@ -2721,7 +2759,7 @@ private fun DashboardVisitAndParentModalsHost(
 
     modalState.visitStudentForDetail?.let { selected ->
         val detailStudent = students.firstOrNull { it.id == selected.id } ?: selected
-        val canEditDetailStudent = remember(detailStudent, isAdminUser, currentUsername, waliName) {
+        val canEditDetailStudent = remember(detailStudent, isAdminUser, isAnakAdminSekolah, currentUsername, waliName) {
             viewModel.canCurrentUserEditStudent(detailStudent)
         }
         val stRecords = allRecords.filter { it.studentId == detailStudent.id }
@@ -2740,6 +2778,11 @@ private fun DashboardVisitAndParentModalsHost(
             currentUsername = currentUsername,
             isAdminUser = isAdminUser,
             userRole = currentUserRole,
+            isAnakAdminSekolah = isAnakAdminSekolah,
+            onEditStudent = if (!canEditDetailStudent) null else { target ->
+                modalState.visitStudentForDetail = null
+                modalState.studentToEditParentPhone = target
+            },
             onInputChristianWorship = { target ->
                 modalState.visitStudentForDetail = null
                 modalState.christianInputTargetStudent = target
@@ -2761,6 +2804,12 @@ private fun DashboardVisitAndParentModalsHost(
             onOpenPelanggaranFollowUp = { _ ->
                 modalState.visitStudentForDetail = null
                 modalState.showPelanggaranTindakLanjutSheet = true
+            },
+            onEditPelanggaranRecord = { rec ->
+                modalState.visitStudentForDetail = null
+                modalState.pelanggaranRecordToEdit = rec
+                modalState.pelanggaranInputTargetStudent = detailStudent
+                modalState.showPelanggaranInputDialog = true
             },
             onDeleteMengajiRecord = { rec -> viewModel.deleteMengajiRecord(rec) },
             onDeleteChristianWorshipRecord = { rec -> viewModel.deleteChristianWorshipRecord(rec) },
@@ -2874,7 +2923,7 @@ private fun DashboardVisitAndParentModalsHost(
             schoolProfile = schoolProfile,
             isStudentClaimedByCurrentWali = { viewModel.isStudentClaimedByCurrentWali(it) },
             isPrimaryWaliForStudent = { viewModel.isStudentPrimaryWali(it) },
-            isAdmin = isAdminUser,
+            isAdmin = isAdminUser || isAnakAdminSekolah,
             onOpenPilihAnakAsuh = {
                 modalState.showKartuAksesOrtuSheet = false
                 modalState.showPilihAnakAsuhSheet = true
@@ -3028,15 +3077,16 @@ private fun DashboardVisitAndParentModalsHost(
     }
 
     if (modalState.showWaliGallerySheet) {
-        val targetStudentsForGallery = remember(myFosterStudents, students, isAdminUser) {
-            if (isAdminUser && myFosterStudents.isEmpty()) students else myFosterStudents
+        val canManageSchoolGallery = isAdminUser || isAnakAdminSekolah
+        val targetStudentsForGallery = remember(myFosterStudents, students, canManageSchoolGallery) {
+            if (canManageSchoolGallery && myFosterStudents.isEmpty()) students else myFosterStudents
         }
         WaliGallerySheet(
             posts = waliGalleryPosts,
             myStudents = targetStudentsForGallery,
             currentWaliUsername = currentUsername.orEmpty(),
             currentWaliName = waliName,
-            isAdminOrSuper = isAdminUser,
+            isAdminOrSuper = canManageSchoolGallery,
             isPublishing = isPublishingGalleryPost,
             uploadProgress = galleryUploadProgress,
             onPublishPosts = { imageUris, caption, activityTag, targetScope, selectedStudentIds, retentionDays, onDone ->
@@ -3375,6 +3425,7 @@ private fun DashboardTabunganModalsHost(
 private fun DashboardChristianModalsHost(
     viewModel: HealthViewModel,
     modalState: DashboardModalState,
+    currentUsername: String?,
     waliName: String,
     isAdminUser: Boolean,
     schoolProfile: com.example.data.model.SchoolProfile,
@@ -3386,13 +3437,14 @@ private fun DashboardChristianModalsHost(
     val christianStudents = remember(students) {
         students.filter { StudentReligionHelper.isChristian(it) }
             .distinctBy { it.id }
-            .sortedBy { it.name.lowercase() }
     }
 
     if (modalState.showClaimChristianSheet) {
         ClaimChristianStudentsSheet(
             students = students,
             canManageClaim = isAdminUser,
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onClaimStudents = { picked, markChristian ->
                 viewModel.claimStudentsChristianReligion(picked, markChristian) { _, msg ->
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()

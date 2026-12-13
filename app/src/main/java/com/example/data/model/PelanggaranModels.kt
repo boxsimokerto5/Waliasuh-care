@@ -305,6 +305,7 @@ object PelanggaranHelper {
     const val STATUS_SELESAI = "SELESAI"
 
     const val LOG_INPUT = "INPUT_KASUS"
+    const val LOG_EDIT = "EDIT_KASUS"
     const val LOG_FOLLOW_UP = "TINDAK_LANJUT"
     const val LOG_ESCALATE = "ESKALASI_PUSAT"
     const val LOG_LINK_KONSELING = "TAUT_KONSELING"
@@ -439,6 +440,42 @@ object PelanggaranHelper {
         }
         if (cleanWali.isNotBlank() && record.reportedByName.equals(cleanWali, ignoreCase = true)) {
             return true
+        }
+        return false
+    }
+
+    /**
+     * Hak edit dan hapus catatan pelanggaran:
+     * - Admin Sekolah / Superadmin: penuh.
+     * - Pelapor asli catatan: dapat mengedit/menghapus catatannya sendiri.
+     * - Anak Admin Utama (`isAnakAdminSekolah`): dapat mengedit dan menghapus catatan pelanggaran siapa pun,
+     *   tetapi tetap dibatasi dari kasus rahasia pihak lain yang tidak boleh ia lihat (`!canViewSensitiveDetails`).
+     */
+    fun canManageRecord(
+        record: PelanggaranRecord,
+        currentUsername: String?,
+        currentWaliName: String,
+        isAdmin: Boolean,
+        userRole: UserRole,
+        isAnakAdminSekolah: Boolean = false
+    ): Boolean {
+        if (userRole == UserRole.PARENT || userRole == UserRole.NOT_LOGGED_IN) return false
+        if (isAdmin || userRole == UserRole.ADMIN || userRole == UserRole.SUPERADMIN) return true
+
+        val cleanUser = currentUsername.orEmpty().trim()
+        val cleanWali = currentWaliName.trim()
+        val isOwner = (cleanUser.isNotBlank() && record.reportedByUsername.equals(cleanUser, ignoreCase = true)) ||
+            (cleanWali.isNotBlank() && record.reportedByName.equals(cleanWali, ignoreCase = true))
+        if (isOwner) return true
+
+        if (isAnakAdminSekolah) {
+            return !isRecordConfidential(record) || canViewSensitiveDetails(
+                record = record,
+                currentUsername = currentUsername,
+                currentWaliName = currentWaliName,
+                isAdmin = false,
+                userRole = userRole
+            )
         }
         return false
     }

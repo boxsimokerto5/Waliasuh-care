@@ -345,8 +345,10 @@ object VisitHelper {
         isAdmin: Boolean = false,
         currentUsername: String,
         currentWaliName: String,
-        isAnakSuperAdmin: Boolean = false
+        isAnakSuperAdmin: Boolean = false,
+        isAnakAdminSekolah: Boolean = false
     ): Boolean {
+        if (isAnakAdminSekolah) return true
         if (!TandemWaliHelper.hasPrimaryWali(student)) return false
         return TandemWaliHelper.isAssignedWali(student, currentUsername, currentWaliName)
     }

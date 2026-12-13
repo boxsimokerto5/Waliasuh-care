@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.ChildStudent
 import com.example.data.model.HaidDateCalculator
 import com.example.data.model.HaidRecord
+import com.example.data.model.TandemWaliHelper
 import com.example.util.StudentClassifier
 import com.example.util.i18n.LocalAppStrings
 import java.text.SimpleDateFormat
@@ -92,6 +93,7 @@ fun InputHaidDialog(
     suciRecords: List<HaidRecord> = emptyList(),
     waliName: String,
     schoolId: String,
+    currentUsername: String? = null,
     initialStudent: ChildStudent? = null,
     initialTissueVerified: Boolean = false,
     onSaveHaid: (HaidRecord) -> Unit,
@@ -101,8 +103,13 @@ fun InputHaidDialog(
 ) {
     val appStrings = LocalAppStrings.current
     val isEn = appStrings.isEnglish
-    val femaleStudents = remember(students) {
-        students.filter { StudentClassifier.isFemaleStudent(it) }
+    val femaleStudents = remember(students, currentUsername, waliName) {
+        val base = students.filter { StudentClassifier.isFemaleStudent(it) }
+        if (!currentUsername.isNullOrBlank() || waliName.isNotBlank()) {
+            TandemWaliHelper.sortStudentsClaimedFirst(base, currentUsername, waliName)
+        } else {
+            base
+        }
     }
 
     var selectedStudent by remember { mutableStateOf(initialStudent) }
@@ -722,6 +729,8 @@ fun InputHaidDialog(
         SearchStudentDialog(
             students = femaleStudents,
             selectedStudent = selectedStudent,
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onSelect = { chosen ->
                 showManualSearchDialog = false
                 handleStudentChosen(chosen)

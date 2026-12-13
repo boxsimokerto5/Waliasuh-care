@@ -661,7 +661,7 @@ fun CategoryHubOverlay(
                                     visitSessions = visitSessions,
                                     visitRecords = visitRecords,
                                     visitSessionSwaps = visitSessionSwaps,
-                                    isAdmin = isAdmin,
+                                    isAdmin = isAdmin || isAnakAdminSekolah,
                                     onOpenJadwalKunjungan = onOpenJadwalKunjungan,
                                     onOpenDaftarHadirKunjungan = onOpenDaftarHadirKunjungan,
                                     onOpenLaporanKunjungan = onOpenLaporanKunjungan,

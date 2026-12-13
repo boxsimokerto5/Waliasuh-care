@@ -117,6 +117,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.security.SecureRandom
+import java.util.Locale
 
 object SchoolCodeGenerator {
     private val secureRandom = SecureRandom()
@@ -1635,13 +1636,20 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     val students: StateFlow<List<ChildStudent>> = combine(
         repository.allStudents,
         _schoolProfile,
-        _currentUserRole
-    ) { studentList, profile, role ->
-        if (role == UserRole.SUPERADMIN) {
+        _currentUserRole,
+        _currentUsername,
+        _waliName
+    ) { studentList, profile, role, username, waliName ->
+        val scoped = if (role == UserRole.SUPERADMIN) {
             studentList
         } else {
             val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
             studentList.filter { it.schoolId.equals(tenant, ignoreCase = true) }
+        }
+        if (role == UserRole.WALI) {
+            TandemWaliHelper.sortStudentsClaimedFirst(scoped, username, waliName)
+        } else {
+            scoped.sortedBy { it.name.trim().lowercase(Locale.ROOT) }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -2450,9 +2458,10 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
 
     val waliVisibleVisitSessions: StateFlow<List<VisitSession>> = combine(
         visitSessions,
-        _currentUserRole
-    ) { sessions, role ->
-        if (role == UserRole.ADMIN || role == UserRole.SUPERADMIN) {
+        _currentUserRole,
+        isAnakAdminSekolah
+    ) { sessions, role, isAnakAdmin ->
+        if (role == UserRole.ADMIN || role == UserRole.SUPERADMIN || isAnakAdmin) {
             sessions
         } else {
             sessions.filter { it.publishedToWali || it.publishedToParent }
@@ -2752,7 +2761,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     fun canCurrentUserEditStudent(student: ChildStudent): Boolean {
         return when (_currentUserRole.value) {
             UserRole.ADMIN, UserRole.SUPERADMIN -> true
-            UserRole.WALI -> isStudentClaimedByCurrentWali(student)
+            UserRole.WALI -> isAnakAdminSekolah.value || isStudentClaimedByCurrentWali(student)
             UserRole.PETUGAS_KESEHATAN,
             UserRole.PARENT,
             UserRole.GURU_NGAJI,
@@ -5147,6 +5156,19 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun canManageVisitSessions(): Boolean {
+        val role = _currentUserRole.value
+        return role == UserRole.ADMIN || role == UserRole.SUPERADMIN || isAnakAdminSekolah.value
+    }
+
+    private fun resolveVisitSessionCreatorName(): String {
+        return if (_currentUserRole.value == UserRole.ADMIN || _currentUserRole.value == UserRole.SUPERADMIN) {
+            _schoolProfile.value.adminName.ifBlank { _waliName.value.ifBlank { "Admin Sekolah" } }
+        } else {
+            _waliName.value.ifBlank { _schoolProfile.value.adminName.ifBlank { "Anak Admin Utama" } }
+        }
+    }
+
     fun createVisitSession(
         title: String,
         monthYear: String,
@@ -5156,15 +5178,14 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         visitTimeRange: String = VisitHelper.DEFAULT_VISIT_TIME_RANGE,
         onComplete: (VisitSession?) -> Unit = {}
     ) {
-        val role = _currentUserRole.value
-        if (role != UserRole.ADMIN && role != UserRole.SUPERADMIN) {
+        if (!canManageVisitSessions()) {
             onComplete(null)
             return
         }
         viewModelScope.launch {
             val activeSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
             val now = System.currentTimeMillis()
-            val creator = _schoolProfile.value.adminName.ifBlank { _waliName.value.ifBlank { "Admin Sekolah" } }
+            val creator = resolveVisitSessionCreatorName()
             val newSession = VisitSession(
                 id = PocketBaseSyncManager.generateCloudSafeId(),
                 title = title.trim(),
@@ -5197,11 +5218,10 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         onComplete: (created: List<VisitSession>, message: String) -> Unit = { _, _ -> }
     ) {
         val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
-        val role = _currentUserRole.value
-        if (role != UserRole.ADMIN && role != UserRole.SUPERADMIN) {
+        if (!canManageVisitSessions()) {
             onComplete(
                 emptyList(),
-                if (isEn) "Only School Admin can create visit sessions." else "Hanya Admin Sekolah yang dapat membuat sesi kunjungan."
+                if (isEn) "Only School Admin or Main Sub-Admin can create visit sessions." else "Hanya Admin Sekolah atau Anak Admin Utama yang dapat membuat sesi kunjungan."
             )
             return
         }
@@ -5246,7 +5266,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             val activeSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
-            val creator = _schoolProfile.value.adminName.ifBlank { _waliName.value.ifBlank { "Admin Sekolah" } }
+            val creator = resolveVisitSessionCreatorName()
             val createdList = mutableListOf<VisitSession>()
             limitedDrafts.forEachIndexed { idx, draft ->
                 val now = System.currentTimeMillis() + idx
@@ -5306,8 +5326,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         visitTimeRange: String = session.displayTimeRange(),
         onComplete: (VisitSession?) -> Unit = {}
     ) {
-        val role = _currentUserRole.value
-        if (role != UserRole.ADMIN && role != UserRole.SUPERADMIN) {
+        if (!canManageVisitSessions()) {
             onComplete(null)
             return
         }
@@ -5347,9 +5366,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         onComplete: (Boolean, String) -> Unit = { _, _ -> }
     ) {
         val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
-        val role = _currentUserRole.value
-        if (role != UserRole.ADMIN && role != UserRole.SUPERADMIN) {
-            onComplete(false, if (isEn) "Admin access required." else "Hanya Admin Sekolah yang dapat mengatur peluncuran.")
+        if (!canManageVisitSessions()) {
+            onComplete(false, if (isEn) "Admin access required." else "Hanya Admin Sekolah atau Anak Admin Utama yang dapat mengatur peluncuran.")
             return
         }
         if (!launched && session.publishedToParent) {
@@ -5389,9 +5407,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         onComplete: (Boolean, String) -> Unit = { _, _ -> }
     ) {
         val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
-        val role = _currentUserRole.value
-        if (role != UserRole.ADMIN && role != UserRole.SUPERADMIN) {
-            onComplete(false, if (isEn) "Admin access required." else "Hanya Admin Sekolah yang dapat meluncurkan ke Wali Siswa.")
+        if (!canManageVisitSessions()) {
+            onComplete(false, if (isEn) "Admin access required." else "Hanya Admin Sekolah atau Anak Admin Utama yang dapat meluncurkan ke Wali Siswa.")
             return
         }
         viewModelScope.launch {
@@ -5423,9 +5440,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         onComplete: (Int, String) -> Unit = { _, _ -> }
     ) {
         val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
-        val role = _currentUserRole.value
-        if (role != UserRole.ADMIN && role != UserRole.SUPERADMIN) {
-            onComplete(0, if (isEn) "Admin access required." else "Hanya Admin Sekolah yang dapat meluncurkan jadwal.")
+        if (!canManageVisitSessions()) {
+            onComplete(0, if (isEn) "Admin access required." else "Hanya Admin Sekolah atau Anak Admin Utama yang dapat meluncurkan jadwal.")
             return
         }
         viewModelScope.launch {
@@ -5479,7 +5495,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleVisitSessionActive(session: VisitSession, onComplete: () -> Unit = {}) {
-        if (_currentUserRole.value != UserRole.ADMIN && _currentUserRole.value != UserRole.SUPERADMIN) {
+        if (!canManageVisitSessions()) {
             onComplete()
             return
         }
@@ -5497,7 +5513,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun deleteVisitSession(session: VisitSession, onComplete: () -> Unit = {}) {
-        if (_currentUserRole.value != UserRole.ADMIN && _currentUserRole.value != UserRole.SUPERADMIN) {
+        if (!canManageVisitSessions()) {
             onComplete()
             return
         }
@@ -5696,7 +5712,15 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             val isAdminRole = role == UserRole.ADMIN || role == UserRole.SUPERADMIN
             val actorUsername = _currentUsername.value.orEmpty().trim()
             val actorName = _waliName.value.ifBlank { if (isAdminRole) "Admin Sekolah" else "Wali Asuh" }
-            if (!VisitHelper.canWaliSwapStudent(student, isAdminRole, actorUsername, actorName, isAnakSuperAdmin.value)) {
+            if (!VisitHelper.canWaliSwapStudent(
+                    student = student,
+                    isAdmin = isAdminRole,
+                    currentUsername = actorUsername,
+                    currentWaliName = actorName,
+                    isAnakSuperAdmin = isAnakSuperAdmin.value,
+                    isAnakAdminSekolah = isAnakAdminSekolah.value
+                )
+            ) {
                 val msg = if (isEn) {
                     "Only this child's assigned Wali Asuh (or Tandem Wali) is authorized to swap visit sessions."
                 } else {
@@ -5847,7 +5871,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     isAdmin = isAdminRole,
                     currentUsername = _currentUsername.value.orEmpty().trim(),
                     currentWaliName = _waliName.value,
-                    isAnakSuperAdmin = isAnakSuperAdmin.value
+                    isAnakSuperAdmin = isAnakSuperAdmin.value,
+                    isAnakAdminSekolah = isAnakAdminSekolah.value
                 )
             ) {
                 val msg = if (isEn) {
@@ -10678,7 +10703,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 currentUsername = _currentUsername.value,
                 currentWaliName = _waliName.value,
                 isAdmin = isAdminUser,
-                isAnakSuperAdmin = isAnakSuperAdmin.value
+                isAnakSuperAdmin = isAnakSuperAdmin.value,
+                isAnakAdminSekolah = isAnakAdminSekolah.value
             )
         ) {
             onResult(
@@ -10766,7 +10792,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 currentUsername = _currentUsername.value,
                 currentWaliName = _waliName.value,
                 isAdmin = isAdminUser,
-                isAnakSuperAdmin = isAnakSuperAdmin.value
+                isAnakSuperAdmin = isAnakSuperAdmin.value,
+                isAnakAdminSekolah = isAnakAdminSekolah.value
             )
         ) {
             onResult(
@@ -10806,7 +10833,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 currentUsername = _currentUsername.value,
                 currentWaliName = _waliName.value,
                 isAdmin = isAdminUser,
-                isAnakSuperAdmin = isAnakSuperAdmin.value
+                isAnakSuperAdmin = isAnakSuperAdmin.value,
+                isAnakAdminSekolah = isAnakAdminSekolah.value
             )
         ) {
             onResult(
@@ -10846,7 +10874,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 currentUsername = _currentUsername.value,
                 currentWaliName = _waliName.value,
                 isAdmin = isAdminUser,
-                isAnakSuperAdmin = isAnakSuperAdmin.value
+                isAnakSuperAdmin = isAnakSuperAdmin.value,
+                isAnakAdminSekolah = isAnakAdminSekolah.value
             )
         ) {
             onResult(
@@ -11188,6 +11217,23 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             )
             return
         }
+        val isAdminUser = _currentUserRole.value == UserRole.ADMIN || _currentUserRole.value == UserRole.SUPERADMIN
+        if (existingNote != null && !SchoolCalendarHelper.canManageNote(
+                note = existingNote,
+                currentUsername = _currentUsername.value,
+                currentWaliName = _waliName.value,
+                isAdmin = isAdminUser,
+                isAnakSuperAdmin = isAnakSuperAdmin.value,
+                isAnakAdminSekolah = isAnakAdminSekolah.value
+            )
+        ) {
+            onResult(
+                false,
+                if (isEn) "Only the author or Admin can edit this agenda."
+                else "Hanya pembuat catatan atau Admin yang dapat mengubah agenda ini."
+            )
+            return
+        }
 
         val effectiveTitle = cleanTitle.ifBlank { cleanDescription.take(48) }
         val effectiveDescription = cleanDescription.ifBlank { cleanTitle }
@@ -11256,7 +11302,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 currentUsername = _currentUsername.value,
                 currentWaliName = _waliName.value,
                 isAdmin = isAdminUser,
-                isAnakSuperAdmin = isAnakSuperAdmin.value
+                isAnakSuperAdmin = isAnakSuperAdmin.value,
+                isAnakAdminSekolah = isAnakAdminSekolah.value
             )
         ) {
             onResult(
@@ -11341,6 +11388,24 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         val role = _currentUserRole.value
         if (role == UserRole.PARENT || role == UserRole.NOT_LOGGED_IN) {
             onResult(false, if (isEn) "Unauthorized role." else "Hanya Wali Asuh atau Admin yang dapat mencatat pelanggaran.", null)
+            return
+        }
+        val isAdminUser = role == UserRole.ADMIN || role == UserRole.SUPERADMIN || isAnakSuperAdmin.value
+        if (existingRecord != null && !PelanggaranHelper.canManageRecord(
+                record = existingRecord,
+                currentUsername = _currentUsername.value,
+                currentWaliName = _waliName.value,
+                isAdmin = isAdminUser,
+                userRole = role,
+                isAnakAdminSekolah = isAnakAdminSekolah.value
+            )
+        ) {
+            onResult(
+                false,
+                if (isEn) "Only the reporter or School Admin can edit this violation record."
+                else "Hanya pelapor atau Admin Sekolah yang dapat mengubah catatan pelanggaran ini.",
+                null
+            )
             return
         }
         val cleanChronology = chronology.trim()
@@ -11454,7 +11519,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 studentId = student.id,
                 studentName = student.name,
                 studentClass = student.classGrade,
-                actionType = if (shouldEscalate && existingRecord == null) PelanggaranHelper.LOG_ESCALATE else PelanggaranHelper.LOG_INPUT,
+                actionType = when {
+                    existingRecord != null -> PelanggaranHelper.LOG_EDIT
+                    shouldEscalate -> PelanggaranHelper.LOG_ESCALATE
+                    else -> PelanggaranHelper.LOG_INPUT
+                },
                 ruleCode = ruleSpec.code,
                 pointsDelta = if (existingRecord == null) pts else (pts - existingRecord.points),
                 summary = buildString {
@@ -11569,9 +11638,15 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         val currentUser = _currentUsername.value?.trim().orEmpty()
         val currentName = _waliName.value.trim().ifBlank { "Wali Asuh" }
         val isAdminUser = role == UserRole.ADMIN || role == UserRole.SUPERADMIN || isAnakSuperAdmin.value
-        val isOwner = currentUser.isNotBlank() && record.reportedByUsername.equals(currentUser, ignoreCase = true) ||
-            (currentName.isNotBlank() && record.reportedByName.equals(currentName, ignoreCase = true))
-        if (!isAdminUser && !isOwner) {
+        if (!PelanggaranHelper.canManageRecord(
+                record = record,
+                currentUsername = currentUser,
+                currentWaliName = currentName,
+                isAdmin = isAdminUser,
+                userRole = role,
+                isAnakAdminSekolah = isAnakAdminSekolah.value
+            )
+        ) {
             onResult(
                 false,
                 if (isEn) "Only the reporter or School Admin can delete this case."

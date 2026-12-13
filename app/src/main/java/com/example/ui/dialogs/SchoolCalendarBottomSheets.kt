@@ -260,6 +260,7 @@ internal fun SchoolCalendarAgendaBottomSheet(
     currentWaliName: String?,
     isAdmin: Boolean,
     isAnakSuperAdmin: Boolean,
+    isAnakAdminSekolah: Boolean = false,
     isEn: Boolean,
     onEditExistingNote: (SchoolCalendarNote) -> Unit,
     onDeleteExistingNote: (SchoolCalendarNote) -> Unit,
@@ -498,7 +499,8 @@ internal fun SchoolCalendarAgendaBottomSheet(
                             currentUsername = currentUsername,
                             currentWaliName = currentWaliName,
                             isAdmin = isAdmin,
-                            isAnakSuperAdmin = isAnakSuperAdmin
+                            isAnakSuperAdmin = isAnakSuperAdmin,
+                            isAnakAdminSekolah = isAnakAdminSekolah
                         )
                         Surface(
                             shape = RoundedCornerShape(12.dp),

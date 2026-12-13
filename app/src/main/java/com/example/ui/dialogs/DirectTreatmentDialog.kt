@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.ChildStudent
 import com.example.data.model.MedicalRecord
+import com.example.data.model.TandemWaliHelper
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 import java.util.Calendar
@@ -93,6 +94,8 @@ fun DirectTreatmentDialog(
     secondaryFaskesName: String = "Puskesmas Wates",
     allFaskesList: List<String> = emptyList(),
     existingRecord: MedicalRecord? = null,
+    currentUsername: String? = null,
+    currentWaliName: String = "",
     onDismiss: () -> Unit,
     onConfirm: (
         student: ChildStudent,
@@ -112,20 +115,27 @@ fun DirectTreatmentDialog(
     val s = LocalAppStrings.current
     val isEn = s.isEnglish
     val isEditMode = existingRecord != null
+    val orderedStudents = remember(students, currentUsername, currentWaliName) {
+        if (!currentUsername.isNullOrBlank() || currentWaliName.isNotBlank()) {
+            TandemWaliHelper.sortStudentsClaimedFirst(students, currentUsername, currentWaliName)
+        } else {
+            students
+        }
+    }
     var selectedStudent by remember(existingRecord?.id) {
         mutableStateOf(
             if (existingRecord != null) {
-                students.firstOrNull { it.id == existingRecord.studentId } ?: students.firstOrNull()
+                orderedStudents.firstOrNull { it.id == existingRecord.studentId } ?: orderedStudents.firstOrNull()
             } else {
-                students.firstOrNull()
+                orderedStudents.firstOrNull()
             }
         )
     }
-    LaunchedEffect(students, existingRecord?.id) {
+    LaunchedEffect(orderedStudents, existingRecord?.id) {
         if (existingRecord != null) {
-            students.firstOrNull { it.id == existingRecord.studentId }?.let { selectedStudent = it }
-        } else if (selectedStudent == null && students.isNotEmpty()) {
-            selectedStudent = students.firstOrNull()
+            orderedStudents.firstOrNull { it.id == existingRecord.studentId }?.let { selectedStudent = it }
+        } else if (selectedStudent == null && orderedStudents.isNotEmpty()) {
+            selectedStudent = orderedStudents.firstOrNull()
         }
     }
     var showStudentSearchDialog by remember { mutableStateOf(false) }
@@ -1104,8 +1114,10 @@ fun DirectTreatmentDialog(
 
     if (showStudentSearchDialog) {
         SearchStudentDialog(
-            students = students,
+            students = orderedStudents,
             selectedStudent = selectedStudent,
+            currentUsername = currentUsername,
+            currentWaliName = currentWaliName,
             onSelect = { selectedStudent = it },
             onDismiss = { showStudentSearchDialog = false }
         )

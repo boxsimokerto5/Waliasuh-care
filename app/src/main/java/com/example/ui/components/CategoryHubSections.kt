@@ -1262,6 +1262,27 @@ internal fun LazyListScope.kunjunganCategoryItems(
                             )
                         }
                     }
+                    if (isAdmin) {
+                        OutlinedButton(
+                            onClick = onOpenCreateVisitSession,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color(0xFF1D4ED8)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_hub_create_visit_session")
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isEn) "Create Visit Session & Pick Districts" else "Buat Sesi Kunjungan & Pilih Kecamatan",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF1D4ED8)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1471,7 +1492,10 @@ internal fun LazyListScope.tabunganCategoryItems(
     }
     val displayedStudents = (claimedStudents + extraSchoolStudentsForSuper)
         .distinctBy { it.id }
-        .sortedBy { it.name.lowercase() }
+        .sortedWith(
+            compareByDescending<ChildStudent> { it.id in claimedIds }
+                .thenBy { it.name.lowercase() }
+        )
 
     // 1. Deklarasi Sifat Pribadi & Privasi Ketat
     item(key = "hub_tabungan_privacy") {

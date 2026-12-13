@@ -89,6 +89,7 @@ fun SchoolCalendarSheet(
     currentWaliName: String?,
     isAdmin: Boolean,
     isAnakSuperAdmin: Boolean,
+    isAnakAdminSekolah: Boolean = false,
     initialYear: Int? = null,
     initialMonth: Int? = null,
     initialSelectedDay: Int? = null,
@@ -966,7 +967,8 @@ fun SchoolCalendarSheet(
                                             currentUsername = currentUsername,
                                             currentWaliName = currentWaliName,
                                             isAdmin = isAdmin,
-                                            isAnakSuperAdmin = isAnakSuperAdmin
+                                            isAnakSuperAdmin = isAnakSuperAdmin,
+                                            isAnakAdminSekolah = isAnakAdminSekolah
                                         )
                                         Surface(
                                             onClick = {
@@ -1087,6 +1089,7 @@ fun SchoolCalendarSheet(
                     currentWaliName = currentWaliName,
                     isAdmin = isAdmin,
                     isAnakSuperAdmin = isAnakSuperAdmin,
+                    isAnakAdminSekolah = isAnakAdminSekolah,
                     isEn = isEn,
                     onEditExistingNote = { note -> editingNote = note },
                     onDeleteExistingNote = { note ->
@@ -1132,7 +1135,8 @@ fun SchoolCalendarSheet(
                             currentUsername = currentUsername,
                             currentWaliName = currentWaliName,
                             isAdmin = isAdmin,
-                            isAnakSuperAdmin = isAnakSuperAdmin
+                            isAnakSuperAdmin = isAnakSuperAdmin,
+                            isAnakAdminSekolah = isAnakAdminSekolah
                         )
                         editingNote = if (canManage) note else null
                         showNoteEditorDialog = true

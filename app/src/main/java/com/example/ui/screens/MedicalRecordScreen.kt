@@ -159,6 +159,7 @@ fun MedicalRecordScreen(
     val isEn = s.isEnglish
     val schoolProfile by viewModel.schoolProfile.collectAsStateWithLifecycle()
     val currentUserRole by viewModel.currentUserRole.collectAsStateWithLifecycle()
+    val currentUsername by viewModel.currentUsername.collectAsStateWithLifecycle()
     val isPetugasKesehatan = currentUserRole == com.example.ui.UserRole.PETUGAS_KESEHATAN
     var showDirectTreatmentDialog by remember { mutableStateOf(false) }
     var recordToEdit by remember { mutableStateOf<MedicalRecord?>(null) }
@@ -934,6 +935,8 @@ fun MedicalRecordScreen(
             primaryFaskesName = schoolProfile.primaryFaskesName,
             secondaryFaskesName = schoolProfile.secondaryFaskesName,
             allFaskesList = schoolProfile.getAllFaskes(),
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onDismiss = { showDirectTreatmentDialog = false },
             onConfirm = { student, faskes, complaint, diagnosis, actions, prescription, needsCtrl, ctrlDate, escort, notes, isInpatient, inpatientRoom ->
                 TopOnAdManager.onUserActionClick(context)
@@ -963,6 +966,8 @@ fun MedicalRecordScreen(
             secondaryFaskesName = schoolProfile.secondaryFaskesName,
             allFaskesList = schoolProfile.getAllFaskes(),
             existingRecord = editingRecord,
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
             onDismiss = { recordToEdit = null },
             onConfirm = { student, faskes, complaint, diagnosis, actions, prescription, needsCtrl, ctrlDate, escort, notes, isInpatient, inpatientRoom ->
                 TopOnAdManager.onUserActionClick(context)

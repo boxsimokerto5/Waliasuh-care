@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import com.example.data.model.ChildStudent
 import com.example.data.model.SchoolProfile
+import com.example.data.model.TandemWaliHelper
 import com.example.data.model.VisitConfirmation
 import com.example.data.model.VisitHelper
 import com.example.data.model.VisitRecord
@@ -117,6 +118,7 @@ fun DaftarHadirKunjunganSheet(
     isAdmin: Boolean = false,
     currentUsername: String = "",
     isAnakSuperAdmin: Boolean = false,
+    isAnakAdminSekolah: Boolean = false,
     initialTab: Int = 0,
     onRecordVisitCheckIn: (
         session: VisitSession,
@@ -215,7 +217,7 @@ fun DaftarHadirKunjunganSheet(
         else if (selectedSession.getDistrictsList().isEmpty() &&
             visitSessionSwaps.none { it.toSessionId == selectedSession.id }
         ) {
-            students.sortedBy { it.name.lowercase(Locale.US) }
+            TandemWaliHelper.sortStudentsClaimedFirst(students, currentUsername, waliName)
         } else {
             VisitHelper.effectiveScheduledStudentsForSession(
                 session = selectedSession,
@@ -616,7 +618,8 @@ fun DaftarHadirKunjunganSheet(
                                                     isAdmin = isAdmin,
                                                     currentUsername = currentUsername,
                                                     currentWaliName = waliName,
-                                                    isAnakSuperAdmin = isAnakSuperAdmin
+                                                    isAnakSuperAdmin = isAnakSuperAdmin,
+                                                    isAnakAdminSekolah = isAnakAdminSekolah
                                                 )
                                             if (canSwapCheckedIn && matchedStudent != null) {
                                                 IconButton(
@@ -887,7 +890,8 @@ fun DaftarHadirKunjunganSheet(
                                         isAdmin = isAdmin,
                                         currentUsername = currentUsername,
                                         currentWaliName = waliName,
-                                        isAnakSuperAdmin = isAnakSuperAdmin
+                                        isAnakSuperAdmin = isAnakSuperAdmin,
+                                        isAnakAdminSekolah = isAnakAdminSekolah
                                     )
                                 val distLabel = VisitHelper.displayDistrict(VisitHelper.resolveStudentDistrictKey(st), isEn)
                                 val rowBg = when {
@@ -1074,7 +1078,8 @@ fun DaftarHadirKunjunganSheet(
                                         isAdmin = isAdmin,
                                         currentUsername = currentUsername,
                                         currentWaliName = waliName,
-                                        isAnakSuperAdmin = isAnakSuperAdmin
+                                        isAnakSuperAdmin = isAnakSuperAdmin,
+                                        isAnakAdminSekolah = isAnakAdminSekolah
                                     )
                                     Card(
                                         modifier = Modifier
