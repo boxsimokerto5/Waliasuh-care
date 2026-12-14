@@ -6103,7 +6103,8 @@ object PdfReportGenerator {
         students: List<ChildStudent>,
         schoolProfile: SchoolProfile,
         filterTitle: String = "",
-        waliName: String = "Wali Asuh"
+        waliName: String = "Wali Asuh",
+        preloadedPhotos: Map<Long, List<String>> = emptyMap()
     ): File? {
         return try {
             val isEn = AppLanguageManager.getLanguage(context) == AppLanguage.ENGLISH
@@ -6116,6 +6117,7 @@ object PdfReportGenerator {
             var currentPage = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
             var canvas = currentPage.canvas
             val paint = Paint().apply { isAntiAlias = true }
+            val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
             var currentY = 34f
             currentY = drawHeader(
@@ -6169,7 +6171,7 @@ object PdfReportGenerator {
 
             val kpis = listOf(
                 (if (isEn) "Hindu Kids" else "Siswa Hindu") to "${students.size}",
-                (if (isEn) "Tri Sandhya" else "Tri Sandhya") to "$triSandhyaCount",
+                "Tri Sandhya" to "$triSandhyaCount",
                 (if (isEn) "Temple" else "Pura/Suci") to "$puraCount",
                 (if (isEn) "Sloka/Gita" else "Sloka") to "$slokaCount",
                 (if (isEn) "Seva" else "Seva/Bakti") to "$sevaCount",
@@ -6191,14 +6193,15 @@ object PdfReportGenerator {
             paint.textAlign = Paint.Align.LEFT
             currentY += 54f
 
-            val tWidths = floatArrayOf(68f, 118f, 84f, 115f, 80f, (contentRight - marginX) - 465f)
+            // Total width = 525f: 54 + 96 + 76 + 120 + 67 + 112 = 525f
+            val tWidths = floatArrayOf(54f, 96f, 76f, 120f, 67f, (contentRight - marginX) - 413f)
             val tHeaders = listOf(
                 if (isEn) "Date" else "Tanggal",
                 if (isEn) "Student" else "Nama Anak",
                 if (isEn) "Activity" else "Kegiatan",
                 if (isEn) "Theme / Notes" else "Tema & Catatan",
                 if (isEn) "Caregiver" else "Pembina",
-                if (isEn) "Photo" else "Foto"
+                if (isEn) "Photo" else "Foto Kegiatan"
             )
 
             fun drawTableHeader(yPos: Float): Float {
@@ -6211,10 +6214,83 @@ object PdfReportGenerator {
                 paint.textSize = 8f
                 paint.color = Color.WHITE
                 tHeaders.forEachIndexed { i, title ->
-                    canvas.drawText(title, cx + 4f, yPos + 13.5f, paint)
+                    if (i == tHeaders.lastIndex) {
+                        paint.textAlign = Paint.Align.CENTER
+                        canvas.drawText(title, cx + tWidths[i] / 2f, yPos + 13.5f, paint)
+                        paint.textAlign = Paint.Align.LEFT
+                    } else {
+                        canvas.drawText(title, cx + 4f, yPos + 13.5f, paint)
+                    }
                     cx += tWidths[i]
                 }
                 return yPos + h
+            }
+
+            fun wrapCellLines(text: String, cellPaint: Paint, maxWidth: Float, maxLines: Int): List<String> {
+                val clean = text.trim()
+                if (clean.isEmpty()) return listOf("-")
+                if (maxLines <= 1 || cellPaint.measureText(clean) <= maxWidth) {
+                    return listOf(
+                        TextUtils.ellipsize(clean, TextPaint(cellPaint), maxWidth, TextUtils.TruncateAt.END).toString()
+                    )
+                }
+                val words = clean.split(Regex("\\s+"))
+                val lines = ArrayList<String>(maxLines)
+                var current = StringBuilder()
+                var wordIdx = 0
+                while (wordIdx < words.size) {
+                    val word = words[wordIdx]
+                    val candidate = if (current.isEmpty()) word else "$current $word"
+                    if (cellPaint.measureText(candidate) <= maxWidth) {
+                        current.clear()
+                        current.append(candidate)
+                        wordIdx++
+                    } else {
+                        if (current.isNotEmpty()) {
+                            lines.add(current.toString())
+                            current.clear()
+                            if (lines.size == maxLines - 1) {
+                                val remaining = words.subList(wordIdx, words.size).joinToString(" ")
+                                lines.add(
+                                    TextUtils.ellipsize(remaining, TextPaint(cellPaint), maxWidth, TextUtils.TruncateAt.END).toString()
+                                )
+                                return lines
+                            }
+                        } else {
+                            lines.add(
+                                TextUtils.ellipsize(word, TextPaint(cellPaint), maxWidth, TextUtils.TruncateAt.END).toString()
+                            )
+                            wordIdx++
+                            if (lines.size == maxLines) return lines
+                        }
+                    }
+                }
+                if (current.isNotEmpty() && lines.size < maxLines) {
+                    lines.add(current.toString())
+                }
+                return lines.ifEmpty { listOf("-") }
+            }
+
+            fun drawCenterCropBitmap(bmp: Bitmap, destRect: RectF) {
+                if (bmp.width <= 0 || bmp.height <= 0) return
+                val srcAspect = bmp.width.toFloat() / bmp.height.toFloat()
+                val dstAspect = destRect.width() / destRect.height().coerceAtLeast(1f)
+                val srcRect = if (srcAspect > dstAspect) {
+                    val cropW = (bmp.height * dstAspect).toInt().coerceIn(1, bmp.width)
+                    val left = ((bmp.width - cropW) / 2).coerceAtLeast(0)
+                    android.graphics.Rect(left, 0, left + cropW, bmp.height)
+                } else {
+                    val cropH = (bmp.width / dstAspect).toInt().coerceIn(1, bmp.height)
+                    val top = ((bmp.height - cropH) / 2).coerceAtLeast(0)
+                    android.graphics.Rect(0, top, bmp.width, top + cropH)
+                }
+                val saved = canvas.save()
+                val clipPath = android.graphics.Path().apply {
+                    addRoundRect(destRect, 4f, 4f, android.graphics.Path.Direction.CW)
+                }
+                canvas.clipPath(clipPath)
+                canvas.drawBitmap(bmp, srcRect, destRect, bmpPaint)
+                canvas.restoreToCount(saved)
             }
 
             if (activeRecords.isEmpty()) {
@@ -6231,9 +6307,17 @@ object PdfReportGenerator {
                 currentY += 32f
             } else {
                 currentY = drawTableHeader(currentY)
-                val rowH = 20f
                 val dateFmt = SimpleDateFormat("dd/MM/yy", Locale.US)
                 activeRecords.forEachIndexed { idx, rec ->
+                    val candidateSources = preloadedPhotos[rec.id].orEmpty().ifEmpty {
+                        HinduWorshipHelper.decodePhotoValues(rec.localPhotoPath)
+                    }
+                    val rowBitmaps = candidateSources
+                        .take(HinduWorshipHelper.MAX_PHOTOS_PER_ACTIVITY)
+                        .mapNotNull { src -> HinduWorshipPhotoLoader.decodePdfBitmap(context, src, maxDimension = 480) }
+                    val hasRealPhotos = rowBitmaps.isNotEmpty()
+                    val rowH = if (hasRealPhotos) 62f else 22f
+
                     if (currentY + rowH > pageHeight - 125f) {
                         document.finishPage(currentPage)
                         pageNumber++
@@ -6242,52 +6326,111 @@ object PdfReportGenerator {
                         currentY = 34f
                         currentY = drawTableHeader(currentY)
                     }
-                    paint.style = Paint.Style.FILL
-                    paint.color = if (idx % 2 == 0) Color.WHITE else Color.rgb(255, 251, 235)
-                    canvas.drawRect(marginX, currentY, contentRight, currentY + rowH, paint)
 
-                    val dateText = dateFmt.format(Date(rec.activityDate))
-                    val nameText = if (rec.studentClass.isNotBlank()) "${rec.studentName} (${rec.studentClass})" else rec.studentName
-                    val actLabel = HinduWorshipHelper.activityShortLabel(rec.activityType, isEn)
-                    val themeNote = listOfNotNull(
-                        rec.title.takeIf { it.isNotBlank() },
-                        rec.notes.takeIf { it.isNotBlank() }
-                    ).joinToString(" - ").ifBlank { "-" }
-                    val pCount = HinduWorshipHelper.photoCount(rec)
-                    val photoLabel = when {
-                        HinduWorshipHelper.isProofActive(rec) -> if (pCount > 1) {
-                            if (isEn) "$pCount Photos" else "$pCount Foto"
-                        } else {
-                            if (isEn) "Active" else "Ada Foto"
+                    try {
+                        paint.style = Paint.Style.FILL
+                        paint.color = if (idx % 2 == 0) Color.WHITE else Color.rgb(255, 251, 235)
+                        canvas.drawRect(marginX, currentY, contentRight, currentY + rowH, paint)
+
+                        val dateText = dateFmt.format(Date(rec.activityDate))
+                        val nameText = if (rec.studentClass.isNotBlank()) "${rec.studentName} (${rec.studentClass})" else rec.studentName
+                        val actLabel = HinduWorshipHelper.activityShortLabel(rec.activityType, isEn)
+                        val themeNote = listOfNotNull(
+                            rec.title.takeIf { it.isNotBlank() },
+                            rec.notes.takeIf { it.isNotBlank() }
+                        ).joinToString(" — ").ifBlank { "-" }
+
+                        val textCols = listOf(dateText, nameText, actLabel, themeNote, rec.waliName.ifBlank { "-" })
+                        var cx = marginX
+                        paint.textSize = 7.7f
+                        textCols.forEachIndexed { cIdx, cellVal ->
+                            paint.typeface = Typeface.create(
+                                Typeface.DEFAULT,
+                                if (cIdx == 1 || cIdx == 2) Typeface.BOLD else Typeface.NORMAL
+                            )
+                            paint.color = if (cIdx == 2) Color.rgb(180, 83, 9) else Color.rgb(15, 23, 42)
+                            val maxLinesForCol = if (!hasRealPhotos) 1 else when (cIdx) {
+                                0 -> 1
+                                3 -> 4
+                                else -> 3
+                            }
+                            val lines = wrapCellLines(cellVal, paint, tWidths[cIdx] - 8f, maxLinesForCol)
+                            if (!hasRealPhotos) {
+                                canvas.drawText(lines.first(), cx + 4f, currentY + 14f, paint)
+                            } else {
+                                val lineHeight = 10.5f
+                                val totalTextH = lines.size * lineHeight
+                                var lineY = currentY + ((rowH - totalTextH) / 2f).coerceAtLeast(6f) + 8f
+                                lines.forEach { line ->
+                                    canvas.drawText(line, cx + 4f, lineY, paint)
+                                    lineY += lineHeight
+                                }
+                            }
+                            cx += tWidths[cIdx]
                         }
-                        rec.isMediaPurgedFromServer -> if (isEn) "Expired" else "Arsip"
-                        else -> "-"
-                    }
-                    val rowCells = listOf(dateText, nameText, actLabel, themeNote, rec.waliName, photoLabel)
-                    var cx = marginX
-                    paint.textSize = 7.7f
-                    rowCells.forEachIndexed { cIdx, cellVal ->
-                        paint.typeface = Typeface.create(
-                            Typeface.DEFAULT,
-                            if (cIdx == 1 || cIdx == 2) Typeface.BOLD else Typeface.NORMAL
-                        )
-                        paint.color = if (cIdx == 2) Color.rgb(180, 83, 9) else Color.rgb(15, 23, 42)
-                        val ellipsized = TextUtils.ellipsize(
-                            cellVal,
-                            TextPaint(paint),
-                            tWidths[cIdx] - 7f,
-                            TextUtils.TruncateAt.END
-                        ).toString()
-                        canvas.drawText(ellipsized, cx + 4f, currentY + 13f, paint)
-                        cx += tWidths[cIdx]
-                    }
 
-                    paint.style = Paint.Style.STROKE
-                    paint.color = Color.rgb(226, 232, 240)
-                    paint.strokeWidth = 0.5f
-                    canvas.drawRect(marginX, currentY, contentRight, currentY + rowH, paint)
-                    paint.style = Paint.Style.FILL
-                    currentY += rowH
+                        // Kolom 6: Gambar foto kegiatan sebenarnya (1 atau 2 foto berdampingan) atau fallback teks
+                        val photoColW = tWidths[5]
+                        if (hasRealPhotos) {
+                            val padX = 4f
+                            val padY = 5f
+                            val thumbH = rowH - padY * 2f
+                            if (rowBitmaps.size == 1) {
+                                val thumbW = (photoColW - padX * 2f).coerceAtMost(96f)
+                                val thumbLeft = cx + (photoColW - thumbW) / 2f
+                                val rect = RectF(thumbLeft, currentY + padY, thumbLeft + thumbW, currentY + padY + thumbH)
+                                drawCenterCropBitmap(rowBitmaps[0], rect)
+                                paint.style = Paint.Style.STROKE
+                                paint.color = Color.rgb(251, 191, 36)
+                                paint.strokeWidth = 0.8f
+                                canvas.drawRoundRect(rect, 4f, 4f, paint)
+                            } else {
+                                val gap = 4f
+                                val thumbW = (photoColW - padX * 2f - gap) / 2f
+                                rowBitmaps.take(2).forEachIndexed { bIdx, bmp ->
+                                    val thumbLeft = cx + padX + bIdx * (thumbW + gap)
+                                    val rect = RectF(thumbLeft, currentY + padY, thumbLeft + thumbW, currentY + padY + thumbH)
+                                    drawCenterCropBitmap(bmp, rect)
+                                    paint.style = Paint.Style.STROKE
+                                    paint.color = Color.rgb(251, 191, 36)
+                                    paint.strokeWidth = 0.8f
+                                    canvas.drawRoundRect(rect, 4f, 4f, paint)
+                                }
+                            }
+                        } else {
+                            val pCount = HinduWorshipHelper.photoCount(rec)
+                            val fallbackLabel = when {
+                                rec.isMediaPurgedFromServer || HinduWorshipHelper.isProofExpired(rec) ->
+                                    if (isEn) "Expired" else "Arsip"
+                                pCount > 0 ->
+                                    if (isEn) "$pCount (Offline)" else "$pCount (Offline)"
+                                else -> "-"
+                            }
+                            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+                            paint.textSize = 7.4f
+                            paint.color = Color.rgb(100, 116, 139)
+                            paint.textAlign = Paint.Align.CENTER
+                            canvas.drawText(fallbackLabel, cx + photoColW / 2f, currentY + 14f, paint)
+                            paint.textAlign = Paint.Align.LEFT
+                        }
+
+                        // Border sel & pemisah vertikal
+                        paint.style = Paint.Style.STROKE
+                        paint.color = Color.rgb(226, 232, 240)
+                        paint.strokeWidth = 0.5f
+                        canvas.drawRect(marginX, currentY, contentRight, currentY + rowH, paint)
+                        var gridX = marginX
+                        for (i in 0 until tWidths.size - 1) {
+                            gridX += tWidths[i]
+                            canvas.drawLine(gridX, currentY, gridX, currentY + rowH, paint)
+                        }
+                        paint.style = Paint.Style.FILL
+                        currentY += rowH
+                    } finally {
+                        rowBitmaps.forEach { bmp ->
+                            if (!bmp.isRecycled) bmp.recycle()
+                        }
+                    }
                 }
                 currentY += 12f
             }

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.ui.UserRole
@@ -112,8 +113,8 @@ fun buildGuideRoleOverviews(): List<GuideRoleOverview> = listOf(
         role = GuideRoleFilter.PARENT,
         titleId = "Portal Orang Tua",
         titleEn = "Parent Portal",
-        summaryId = "Pantau kesehatan, ibadah Islam/Kristen, kunjungan, tabungan, kirim pesan & unduh PDF.",
-        summaryEn = "Monitor health, Islamic/Christian worship, visits, savings, send notes & download PDF.",
+        summaryId = "Pantau kesehatan, ibadah Islam/Kristen/Hindu, kunjungan, tabungan, kirim pesan & unduh PDF.",
+        summaryEn = "Monitor health, Islamic/Christian/Hindu worship, visits, savings, send notes & download PDF.",
         icon = Icons.Default.FamilyRestroom,
         accent = Color(0xFF7C3AED)
     ),
@@ -251,6 +252,30 @@ fun buildGuideSections(
         tipEn = "Students claimed as Christian automatically unlock the Christian Worship menu and reports in their Parent Portal."
     ),
     GuideSection(
+        id = "agama_hindu",
+        titleId = "Menu Agama Hindu & Pustaka Suci Hindu",
+        titleEn = "Hindu Dharma & Sacred Scriptures",
+        subtitleId = "Klaim anak Hindu, Tri Sandhyā, Pura, Sloka, Seva & Pustaka Suci",
+        subtitleEn = "Hindu student claims, Tri Sandhya, temple prayers, Sloka & Sacred Texts",
+        roles = setOf(GuideRoleFilter.WALI, GuideRoleFilter.PARENT, GuideRoleFilter.ADMIN),
+        icon = Icons.Default.SelfImprovement,
+        accent = Color(0xFFC2410C),
+        stepsId = listOf(
+            "Buka menu Agama Hindu lalu lakukan Klaim Anak Beragama Hindu agar siswa tercatat dalam pembinaan Dharma.",
+            "Catat kegiatan harian siswa: Puja Tri Sandhyā (Pagi/Siang/Sore), Sembahyang Pura/Purnama, Hafalan Sloka & Dharma, Seva, serta Izin dengan foto kegiatan opsional.",
+            "Buka Pustaka Suci Hindu untuk membaca 18 Adhyāya Bhagavad Gītā, Sārasamuccaya, Puja Tri Sandhyā, Panca Sembah, Doa Harian, audio bacaan, bookmark, dan catatan Dharma.",
+            "Ekspor rekap kegiatan ke PDF atau bagikan ringkasan WhatsApp langsung kepada orang tua atau grup pembina."
+        ),
+        stepsEn = listOf(
+            "Open Hindu Dharma and claim Hindu students so they are grouped under Hindu spiritual care.",
+            "Log daily activities: Morning/Noon/Evening Tri Sandhya, Temple/Purnama prayer, Sloka & Dharma, Seva, and Leave with optional photos.",
+            "Open Hindu Sacred Scriptures for all 18 Bhagavad Gita chapters, Sarasamuccaya, Tri Sandhya, Panca Sembah, audio recitation, bookmarks, and Dharma notes.",
+            "Export summaries to PDF or share WhatsApp recaps directly with parents or caregivers."
+        ),
+        tipId = "Anak yang diklaim beragama Hindu otomatis menampilkan sapaan Om Swastyastu, menu Agama Hindu, dan Pustaka Suci Hindu di Portal Orang Tua.",
+        tipEn = "Students claimed as Hindu automatically show the Om Swastyastu greeting, Hindu Dharma tab, and Sacred Scriptures in the Parent Portal."
+    ),
+    GuideSection(
         id = "pendampingan",
         titleId = "Haid, Tabungan & Konseling",
         titleEn = "Menstruation, Savings & Counseling",
@@ -300,12 +325,12 @@ fun buildGuideSections(
         icon = Icons.Default.CalendarMonth,
         accent = Color(0xFF6D28D9),
         stepsId = listOf(
-            "Portal Orang Tua: Orang tua login menggunakan akun khusus untuk melihat perkembangan kesehatan, ibadah (Mengaji/Al-Qur'an atau Agama Kristen), tabungan, kunjungan, serta mengirim Ekspektasi Orang Tua.",
+            "Portal Orang Tua: Orang tua login menggunakan akun khusus untuk melihat perkembangan kesehatan, ibadah (Mengaji/Al-Qur'an, Agama Kristen, atau Agama Hindu), tabungan, kunjungan, serta mengirim Ekspektasi Orang Tua.",
             "Laporan Bulanan & PDF: Tersedia di menu Profil maupun Portal Orang Tua untuk mengunduh rekap aktivitas anak dalam format PDF.",
             "Pengaturan Profil: Ubah bahasa (Indonesia / English), tema Terang / Gelap, kata sandi akun, dan lakukan sinkronisasi data server."
         ),
         stepsEn = listOf(
-            "Parent Portal: Parents sign in with dedicated credentials to track health, worship (Quran/Islamic or Christian), savings, visits, and submit Parent Expectations.",
+            "Parent Portal: Parents sign in with dedicated credentials to track health, worship (Quran/Islamic, Christian, or Hindu), savings, visits, and submit Parent Expectations.",
             "Monthly & PDF Reports: Available in Profile and Parent Portal to export formatted activity summaries.",
             "Profile Settings: Switch language (Indonesian / English), toggle Light / Dark theme, update passwords, and sync server data."
         ),

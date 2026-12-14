@@ -42,6 +42,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -58,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,8 +88,12 @@ import com.example.data.model.HinduWorshipHelper
 import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.SchoolProfile
 import com.example.util.DateUtils
+import com.example.util.HinduWorshipPhotoLoader
 import com.example.util.PdfReportGenerator
 import com.example.util.i18n.LocalAppStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,10 +113,12 @@ fun HinduWorshipReportSheet(
     val lang = s.language
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
+    val coroutineScope = rememberCoroutineScope()
     var selectedTypeFilter by remember(initialTab) { mutableStateOf("ALL") }
     var selectedStudentId by remember { mutableStateOf<Long?>(null) }
     var previewState by remember { mutableStateOf<Pair<HinduWorshipRecord, Int>?>(null) }
     var readyPdfFile by remember { mutableStateOf<File?>(null) }
+    var isGeneratingPdf by remember { mutableStateOf(false) }
 
     val filteredRecords = remember(records, selectedTypeFilter, selectedStudentId) {
         records.filter { rec ->
@@ -246,26 +254,46 @@ fun HinduWorshipReportSheet(
                     ) {
                         Button(
                             onClick = {
-                                val pdf = PdfReportGenerator.generateHinduWorshipPdf(
-                                    context = context,
-                                    records = filteredRecords,
-                                    students = hinduStudents,
-                                    schoolProfile = schoolProfile,
-                                    filterTitle = selectedStudentId?.let { id ->
-                                        hinduStudents.firstOrNull { it.id == id }?.name
-                                    } ?: HinduWorshipHelper.activityLabel(selectedTypeFilter, isEn).takeIf { selectedTypeFilter != "ALL" }.orEmpty(),
-                                    waliName = waliName
-                                )
-                                if (pdf != null) {
-                                    readyPdfFile = pdf
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        if (isEn) "Failed to generate PDF report." else "Gagal membuat PDF laporan Hindu.",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                if (isGeneratingPdf) return@Button
+                                isGeneratingPdf = true
+                                val snapshotRecords = filteredRecords
+                                val filterSummary = selectedStudentId?.let { id ->
+                                    hinduStudents.firstOrNull { it.id == id }?.name
+                                } ?: HinduWorshipHelper.activityLabel(selectedTypeFilter, isEn)
+                                    .takeIf { selectedTypeFilter != "ALL" }
+                                    .orEmpty()
+                                coroutineScope.launch {
+                                    try {
+                                        val preloaded = HinduWorshipPhotoLoader.preloadPhotosForPdfRecords(
+                                            context = context,
+                                            records = snapshotRecords
+                                        )
+                                        val pdf = withContext(Dispatchers.IO) {
+                                            PdfReportGenerator.generateHinduWorshipPdf(
+                                                context = context,
+                                                records = snapshotRecords,
+                                                students = hinduStudents,
+                                                schoolProfile = schoolProfile,
+                                                filterTitle = filterSummary,
+                                                waliName = waliName,
+                                                preloadedPhotos = preloaded
+                                            )
+                                        }
+                                        if (pdf != null) {
+                                            readyPdfFile = pdf
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                if (isEn) "Failed to generate PDF report." else "Gagal membuat PDF laporan Hindu.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    } finally {
+                                        isGeneratingPdf = false
+                                    }
                                 }
                             },
+                            enabled = !isGeneratingPdf,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB45309)),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
@@ -273,9 +301,27 @@ fun HinduWorshipReportSheet(
                                 .heightIn(min = 48.dp)
                                 .testTag("btn_hindu_export_pdf")
                         ) {
-                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                            if (isGeneratingPdf) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White
+                                )
+                            } else {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isEn) "Print PDF" else "Cetak PDF", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (isGeneratingPdf) {
+                                    if (isEn) "Preparing PDF..." else "Menyiapkan PDF..."
+                                } else {
+                                    if (isEn) "Print PDF" else "Cetak PDF"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         OutlinedButton(

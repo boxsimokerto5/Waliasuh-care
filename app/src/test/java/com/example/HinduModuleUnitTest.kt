@@ -235,4 +235,37 @@ class HinduModuleUnitTest {
         assertFalse(candidates.any { it.category == ParentNotifCategory.SHOLAT })
         assertFalse(candidates.any { it.category == ParentNotifCategory.MENGAJI })
     }
+
+    @Test
+    fun `hindu worship helper merges local path, gallery uri, and remote fallback entries cleanly for PDF photos`() {
+        val now = 1_760_000_000_000L
+        val rec = HinduWorshipRecord(
+            id = 777L,
+            studentId = 101L,
+            studentName = "Ni Komang Devi",
+            activityType = HinduWorshipRecord.TYPE_SEMBAHYANG_PURA,
+            activityDate = now,
+            title = "Galungan",
+            localPhotoPath = "/tmp/local_1.jpg\n/tmp/local_2.jpg",
+            photoUrl = "https://cdn.example/1.jpg\nhttps://cdn.example/2.jpg",
+            photoFallbackUrl = "https://pb.example/1.jpg\nhttps://pb.example/2.jpg",
+            proofUploadedAt = now,
+            proofExpiresAt = now + 90L * 86_400_000L
+        )
+        val localSave = HinduWorshipLocalSave(
+            recordId = 777L,
+            localGalleryUri = "content://media/external/images/media/101\ncontent://media/external/images/media/102"
+        )
+
+        val entries = HinduWorshipHelper.extractPhotoEntries(rec, localSave)
+        assertEquals(2, entries.size)
+        assertEquals("/tmp/local_1.jpg", entries[0].localPath)
+        assertEquals("https://cdn.example/1.jpg", entries[0].remoteUrl)
+        assertEquals("https://pb.example/1.jpg", entries[0].fallbackUrl)
+        assertEquals("content://media/external/images/media/101", entries[0].galleryUri)
+        assertEquals("/tmp/local_2.jpg", entries[1].localPath)
+        assertEquals("https://cdn.example/2.jpg", entries[1].remoteUrl)
+        assertEquals("https://pb.example/2.jpg", entries[1].fallbackUrl)
+        assertEquals("content://media/external/images/media/102", entries[1].galleryUri)
+    }
 }

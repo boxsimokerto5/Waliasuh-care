@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,9 +92,13 @@ import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
 import com.example.ui.components.ParentReadyPdfDialogData
 import com.example.ui.dialogs.RewardAdDeclarationDialog
 import com.example.util.DateUtils
+import com.example.util.HinduWorshipPhotoLoader
 import com.example.util.PdfReportGenerator
 import com.example.util.TopOnAdManager
 import com.example.util.i18n.LocalAppStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -132,11 +137,13 @@ fun ParentHinduWorshipContent(
     val isEn = s.isEnglish
     val lang = s.language
 
+    val coroutineScope = rememberCoroutineScope()
     var selectedTypeFilter by remember { mutableStateOf("ALL") }
     var monthOnly by remember { mutableStateOf(false) }
     var previewState by remember { mutableStateOf<Pair<HinduWorshipRecord, Int>?>(null) }
     var readyPdfFile by remember { mutableStateOf<File?>(null) }
     var pendingHinduPdfReward by remember { mutableStateOf(false) }
+    var isGeneratingPdf by remember { mutableStateOf(false) }
 
     val periodLabel = remember(monthOnly, isEn) {
         if (monthOnly) currentHinduMonthLabel(isEn) else if (isEn) "All History" else "Semua Riwayat"
@@ -166,6 +173,76 @@ fun ParentHinduWorshipContent(
     val sevaExtraCount = activeRecords.count {
         val norm = HinduWorshipHelper.normalizeType(it.activityType)
         norm == HinduWorshipRecord.TYPE_SEVA_KEBAIKAN || norm == HinduWorshipRecord.TYPE_IZIN_IBADAH
+    }
+
+    fun executeHinduPdfExport() {
+        if (isGeneratingPdf) return
+        isGeneratingPdf = true
+        val snapshotRecords = filteredRecords
+        val snapshotLocalSaves = localSavesByRecordId
+        val filterSummaryTitle = buildString {
+            append(student?.name.orEmpty())
+            if (periodLabel.isNotBlank()) {
+                if (isNotEmpty()) append(" • ")
+                append(periodLabel)
+            }
+        }
+        coroutineScope.launch {
+            try {
+                val preloaded = HinduWorshipPhotoLoader.preloadPhotosForPdfRecords(
+                    context = context,
+                    records = snapshotRecords,
+                    localSavesByRecordId = snapshotLocalSaves
+                )
+                val pdf = withContext(Dispatchers.IO) {
+                    PdfReportGenerator.generateHinduWorshipPdf(
+                        context = context,
+                        records = snapshotRecords,
+                        students = listOfNotNull(student),
+                        schoolProfile = schoolProfile,
+                        filterTitle = filterSummaryTitle,
+                        waliName = waliName,
+                        preloadedPhotos = preloaded
+                    )
+                }
+                if (pdf != null) {
+                    val ready = ParentReadyPdfDialogData(
+                        file = pdf,
+                        title = if (isEn) "Hindu Worship PDF Ready" else "PDF Laporan Ibadah Hindu Siap",
+                        description = if (isEn) {
+                            "Open or share your child's Hindu daily activity report PDF ($periodLabel)."
+                        } else {
+                            "Pilih buka PDF atau bagikan laporan kegiatan harian Hindu ananda ($periodLabel)."
+                        },
+                        shareSubject = if (isEn) {
+                            "Hindu Worship Report - ${student?.name.orEmpty()}"
+                        } else {
+                            "Laporan Ibadah Hindu - ${student?.name.orEmpty()}"
+                        },
+                        shareText = HinduWorshipHelper.buildDailyWhatsappSummary(
+                            records = snapshotRecords,
+                            students = listOfNotNull(student),
+                            filterTitle = filterSummaryTitle,
+                            waliName = waliName,
+                            isEn = isEn
+                        )
+                    )
+                    if (onPdfReady != null) {
+                        onPdfReady(ready)
+                    } else {
+                        readyPdfFile = pdf
+                    }
+                } else {
+                    Toast.makeText(
+                        context,
+                        if (isEn) "Failed to generate PDF report." else "Gagal membuat laporan PDF.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } finally {
+                isGeneratingPdf = false
+            }
+        }
     }
 
     Column(
@@ -286,60 +363,9 @@ fun ParentHinduWorshipContent(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            fun executeHinduPdfExport() {
-                                val filterSummaryTitle = buildString {
-                                    append(student?.name.orEmpty())
-                                    if (periodLabel.isNotBlank()) {
-                                        if (isNotEmpty()) append(" • ")
-                                        append(periodLabel)
-                                    }
-                                }
-                                val pdf = PdfReportGenerator.generateHinduWorshipPdf(
-                                    context = context,
-                                    records = filteredRecords,
-                                    students = listOfNotNull(student),
-                                    schoolProfile = schoolProfile,
-                                    filterTitle = filterSummaryTitle,
-                                    waliName = waliName
-                                )
-                                if (pdf != null) {
-                                    val ready = ParentReadyPdfDialogData(
-                                        file = pdf,
-                                        title = if (isEn) "Hindu Worship PDF Ready" else "PDF Laporan Ibadah Hindu Siap",
-                                        description = if (isEn) {
-                                            "Open or share your child's Hindu daily activity report PDF ($periodLabel)."
-                                        } else {
-                                            "Pilih buka PDF atau bagikan laporan kegiatan harian Hindu ananda ($periodLabel)."
-                                        },
-                                        shareSubject = if (isEn) {
-                                            "Hindu Worship Report - ${student?.name.orEmpty()}"
-                                        } else {
-                                            "Laporan Ibadah Hindu - ${student?.name.orEmpty()}"
-                                        },
-                                        shareText = HinduWorshipHelper.buildDailyWhatsappSummary(
-                                            records = filteredRecords,
-                                            students = listOfNotNull(student),
-                                            filterTitle = filterSummaryTitle,
-                                            waliName = waliName,
-                                            isEn = isEn
-                                        )
-                                    )
-                                    if (onPdfReady != null) {
-                                        onPdfReady(ready)
-                                    } else {
-                                        readyPdfFile = pdf
-                                    }
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        if (isEn) "Failed to generate PDF report." else "Gagal membuat laporan PDF.",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            }
-
                             Button(
                                 onClick = {
+                                    if (isGeneratingPdf) return@Button
                                     if (TopOnAdManager.isRewardAdReady()) {
                                         pendingHinduPdfReward = true
                                     } else {
@@ -348,6 +374,7 @@ fun ParentHinduWorshipContent(
                                         }
                                     }
                                 },
+                                enabled = !isGeneratingPdf,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color.White,
                                     contentColor = Color(0xFF9A3412)
@@ -358,9 +385,27 @@ fun ParentHinduWorshipContent(
                                     .heightIn(min = 48.dp)
                                     .testTag("btn_parent_hindu_pdf")
                             ) {
-                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                if (isGeneratingPdf) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color(0xFF9A3412)
+                                    )
+                                } else {
+                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isEn) "Print PDF" else "Cetak PDF", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (isGeneratingPdf) {
+                                        if (isEn) "Preparing..." else "Menyiapkan..."
+                                    } else {
+                                        if (isEn) "Print PDF" else "Cetak PDF"
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
 
                             if (pendingPhotoRecords.isNotEmpty()) {
@@ -998,55 +1043,7 @@ fun ParentHinduWorshipContent(
             onConfirmWatchAd = {
                 pendingHinduPdfReward = false
                 TopOnAdManager.showRewardAdForPdfReport(context) {
-                    val filterSummaryTitle = buildString {
-                        append(student?.name.orEmpty())
-                        if (periodLabel.isNotBlank()) {
-                            if (isNotEmpty()) append(" • ")
-                            append(periodLabel)
-                        }
-                    }
-                    val pdf = PdfReportGenerator.generateHinduWorshipPdf(
-                        context = context,
-                        records = filteredRecords,
-                        students = listOfNotNull(student),
-                        schoolProfile = schoolProfile,
-                        filterTitle = filterSummaryTitle,
-                        waliName = waliName
-                    )
-                    if (pdf != null) {
-                        val ready = ParentReadyPdfDialogData(
-                            file = pdf,
-                            title = if (isEn) "Hindu Worship PDF Ready" else "PDF Laporan Ibadah Hindu Siap",
-                            description = if (isEn) {
-                                "Open or share your child's Hindu daily activity report PDF ($periodLabel)."
-                            } else {
-                                "Pilih buka PDF atau bagikan laporan kegiatan harian Hindu ananda ($periodLabel)."
-                            },
-                            shareSubject = if (isEn) {
-                                "Hindu Worship Report - ${student?.name.orEmpty()}"
-                            } else {
-                                "Laporan Ibadah Hindu - ${student?.name.orEmpty()}"
-                            },
-                            shareText = HinduWorshipHelper.buildDailyWhatsappSummary(
-                                records = filteredRecords,
-                                students = listOfNotNull(student),
-                                filterTitle = filterSummaryTitle,
-                                waliName = waliName,
-                                isEn = isEn
-                            )
-                        )
-                        if (onPdfReady != null) {
-                            onPdfReady(ready)
-                        } else {
-                            readyPdfFile = pdf
-                        }
-                    } else {
-                        Toast.makeText(
-                            context,
-                            if (isEn) "Failed to generate PDF report." else "Gagal membuat laporan PDF.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    executeHinduPdfExport()
                 }
             },
             onDismiss = { pendingHinduPdfReward = false }
