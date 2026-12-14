@@ -40,6 +40,7 @@ import com.example.data.model.ParentExpectation
 import com.example.data.model.ParentMessage
 import com.example.data.model.PelanggaranLog
 import com.example.data.model.PelanggaranRecord
+import com.example.data.model.PelanggaranRule
 import com.example.data.model.SchoolProfile
 import com.example.data.model.SchoolRegistration
 import com.example.data.model.SchoolCalendarNote
@@ -4023,8 +4024,9 @@ object PocketBaseSyncManager {
                 syncSchoolCalendarNotesMerged(service, cleanSchoolId, filter, repository)
             }
 
-            // 18. Sinkronkan Catatan Pelanggaran & Log Audit (pelanggaran_records & pelanggaran_logs)
+            // 18. Sinkronkan Catatan Pelanggaran, Pasal & Poin Sekolah, dan Log Audit
             runCatching {
+                syncPelanggaranRulesMerged(service, cleanSchoolId, filter, repository)
                 syncPelanggaranRecordsMerged(service, cleanSchoolId, filter, repository)
                 syncPelanggaranLogsMerged(service, cleanSchoolId, filter, repository)
             }
@@ -6854,6 +6856,119 @@ object PocketBaseSyncManager {
         }
     }
 
+    suspend fun uploadSinglePelanggaranRule(context: Context, rule: PelanggaranRule): Boolean =
+        withContext(Dispatchers.IO) {
+            if (!PocketBaseConfig.isConfigured(context)) return@withContext false
+            try {
+                val service = PocketBaseClient.getService(context) ?: return@withContext false
+                val probe = service.listPelanggaranRules(page = 1, perPage = 1, filter = buildSchoolFilter(rule.schoolId))
+                if (probe.code() == 404) {
+                    val mirrorDto = PbPelanggaranRuleDto.toMirrorJournalDto(rule)
+                    return@withContext upsertSingleDto(service, "shared_journal_notes", mirrorDto.id!!, mirrorDto)
+                }
+                val dto = PbPelanggaranRuleDto.fromDomain(rule)
+                upsertSingleDto(service, "pelanggaran_rules", dto.id!!, dto)
+            } catch (e: Exception) {
+                Log.e(TAG, "Silent error uploadSinglePelanggaranRule ke PocketBase", e)
+                false
+            }
+        }
+
+    suspend fun uploadPelanggaranRules(context: Context, rules: List<PelanggaranRule>): Boolean =
+        withContext(Dispatchers.IO) {
+            if (rules.isEmpty() || !PocketBaseConfig.isConfigured(context)) return@withContext false
+            try {
+                val service = PocketBaseClient.getService(context) ?: return@withContext false
+                val schoolId = rules.first().schoolId
+                val probe = service.listPelanggaranRules(page = 1, perPage = 1, filter = buildSchoolFilter(schoolId))
+                if (probe.code() == 404) {
+                    val pairs = rules.map { item ->
+                        val dto = PbPelanggaranRuleDto.toMirrorJournalDto(item)
+                        dto.id!! to dto
+                    }
+                    upsertBatchOrFallback(service, "shared_journal_notes", pairs)
+                } else {
+                    val pairs = rules.map { item ->
+                        val dto = PbPelanggaranRuleDto.fromDomain(item)
+                        dto.id!! to dto
+                    }
+                    upsertBatchOrFallback(service, "pelanggaran_rules", pairs)
+                }
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "Silent error uploadPelanggaranRules ke PocketBase", e)
+                false
+            }
+        }
+
+    private suspend fun syncPelanggaranRulesMerged(
+        service: PocketBaseService,
+        schoolId: String,
+        filter: String,
+        repository: HealthRepository
+    ) {
+        val localAll = repository.getAllPelanggaranRulesIncludingDeletedList()
+            .filter { it.schoolId.equals(schoolId, ignoreCase = true) }
+
+        val firstResp = service.listPelanggaranRules(page = 1, perPage = 500, filter = filter)
+        val useMirrorFallback = firstResp.code() == 404
+
+        val remoteList: List<PelanggaranRule> = if (useMirrorFallback) {
+            val notes = fetchAllPages { page ->
+                service.listSharedJournalNotes(page = page, perPage = 500, filter = filter)
+            }.getOrNull() ?: return
+            notes.mapNotNull { PbPelanggaranRuleDto.fromMirrorJournalDto(it, schoolId) }
+        } else {
+            if (!firstResp.isSuccessful) return
+            val allDtos = mutableListOf<PbPelanggaranRuleDto>()
+            val firstBody = firstResp.body() ?: return
+            allDtos.addAll(firstBody.items)
+            if (firstBody.totalPages > 1) {
+                var page = 2
+                while (page <= firstBody.totalPages) {
+                    val pageResp = service.listPelanggaranRules(page = page, perPage = 500, filter = filter)
+                    if (!pageResp.isSuccessful) break
+                    val pageBody = pageResp.body() ?: break
+                    allDtos.addAll(pageBody.items)
+                    if (pageBody.items.isEmpty()) break
+                    page++
+                }
+            }
+            allDtos.map { it.toDomainModel(schoolId) }
+        }
+
+        val localById = localAll.associateBy { it.id }
+        val remoteById = remoteList.associateBy { it.id }
+
+        val toInsertLocal = remoteList.filter { rem ->
+            val loc = localById[rem.id]
+            loc == null || rem.updatedAt >= loc.updatedAt
+        }
+        if (toInsertLocal.isNotEmpty()) {
+            repository.insertAllPelanggaranRules(toInsertLocal)
+        }
+
+        val toPushRemote = localAll.filter { loc ->
+            val rem = remoteById[loc.id]
+            rem == null || loc.updatedAt > rem.updatedAt
+        }
+        if (toPushRemote.isNotEmpty()) {
+            if (useMirrorFallback) {
+                val pairs = toPushRemote.map { item ->
+                    val dto = PbPelanggaranRuleDto.toMirrorJournalDto(item)
+                    dto.id!! to dto
+                }
+                upsertBatchOrFallback(service, "shared_journal_notes", pairs)
+            } else {
+                val pairs = toPushRemote.map { item ->
+                    val dto = PbPelanggaranRuleDto.fromDomain(item)
+                    dto.id!! to dto
+                }
+                upsertBatchOrFallback(service, "pelanggaran_rules", pairs)
+            }
+        }
+    }
+
     suspend fun syncPelanggaranOnlineQuietly(
         context: Context,
         schoolId: String,
@@ -6864,6 +6979,7 @@ object PocketBaseSyncManager {
         val cleanSchoolId = schoolId.trim().ifBlank { "SRT1-KDR" }
         val filter = buildSchoolFilter(cleanSchoolId)
         runCatching {
+            syncPelanggaranRulesMerged(service, cleanSchoolId, filter, repository)
             syncPelanggaranRecordsMerged(service, cleanSchoolId, filter, repository)
             syncPelanggaranLogsMerged(service, cleanSchoolId, filter, repository)
         }

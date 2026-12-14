@@ -159,6 +159,7 @@ import com.example.data.model.VisitSessionSwap
 import com.example.data.model.FastingJenjangHelper
 import com.example.data.model.FastingSession
 import com.example.data.model.MengajiHelper
+import com.example.data.model.PedomanPelanggaranCatalog
 import com.example.data.model.PelanggaranRecord
 import com.example.data.model.StudentReligionHelper
 import com.example.data.model.VisitHelper
@@ -192,6 +193,7 @@ import com.example.ui.dialogs.JadwalMatriksSheet
 import com.example.ui.dialogs.JadwalPersonalSheet
 import com.example.ui.dialogs.KartuMengajiSheet
 import com.example.ui.dialogs.KelolaAnakAdminDialog
+import com.example.ui.dialogs.KelolaPasalPelanggaranSheet
 import com.example.ui.dialogs.ManageShiftCodesDialog
 import com.example.ui.dialogs.PenyematanTugasSheet
 import com.example.ui.dialogs.PetugasJamIniDialog
@@ -244,6 +246,9 @@ fun AdminScreen(
     val haidRecords by viewModel.allHaidRecords.collectAsStateWithLifecycle()
     val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
     val pelanggaranLogs by viewModel.pelanggaranLogs.collectAsStateWithLifecycle()
+    val pelanggaranRules by viewModel.pelanggaranRules.collectAsStateWithLifecycle()
+    val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
+    val allPelanggaranRuleSpecsForLookup by viewModel.allPelanggaranRuleSpecsForLookup.collectAsStateWithLifecycle()
     val visitSessions by viewModel.visitSessions.collectAsStateWithLifecycle()
     val visitRecords by viewModel.visitRecords.collectAsStateWithLifecycle()
     val visitSessionSwaps by viewModel.visitSessionSwaps.collectAsStateWithLifecycle()
@@ -297,6 +302,7 @@ fun AdminScreen(
     var showCsvBackupSheet by remember { mutableStateOf(false) }
     var showAdminClaimChristianSheet by remember { mutableStateOf(false) }
     var showAdminClaimHinduSheet by remember { mutableStateOf(false) }
+    var showKelolaPasalPelanggaranSheet by remember { mutableStateOf(false) }
     var showSecurityMaintenanceSheet by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showImportStudentsDialog by remember { mutableStateOf(false) }
@@ -407,6 +413,13 @@ fun AdminScreen(
         if (activeAdminPage == 4 || showJadwalMatriksSheet || showManageShiftCodes || showImportJadwalMatriks || showSerahTerimaShiftSheet) {
             viewModel.ensureSchoolShiftCodesSeeded(activeSchoolCode)
             viewModel.syncShiftHandoversOnlineQuietly()
+        }
+    }
+
+    LaunchedEffect(showKelolaPasalPelanggaranSheet, activeSchoolCode) {
+        if (showKelolaPasalPelanggaranSheet) {
+            viewModel.ensureSchoolPelanggaranRulesSeeded(activeSchoolCode)
+            viewModel.syncPelanggaranOnlineQuietly()
         }
     }
 
@@ -952,10 +965,12 @@ fun AdminScreen(
                             activeVisitCount = schoolVisitSessions.count { it.isActive },
                             christianCount = christianSchoolStudents.size,
                             hinduCount = hinduSchoolStudents.size,
+                            pelanggaranRulesCount = activePelanggaranRuleSpecs.size,
                             isEn = isEn,
                             onSelectTab = { tabIdx -> activeAdminPage = tabIdx },
                             onOpenClaimChristian = { showAdminClaimChristianSheet = true },
                             onOpenClaimHindu = { showAdminClaimHinduSheet = true },
+                            onOpenKelolaPasalPelanggaran = { showKelolaPasalPelanggaranSheet = true },
                             onOpenSchoolProfile = { showEditSchoolDialog = true },
                             onOpenCsvBackupSheet = { showCsvBackupSheet = true },
                             onOpenSecuritySheet = { showSecurityMaintenanceSheet = true }
@@ -4081,6 +4096,7 @@ fun AdminScreen(
             haidRecords = haidRecords,
             pelanggaranRecords = pelanggaranRecords,
             pelanggaranLogs = pelanggaranLogs,
+            pelanggaranRuleSpecs = allPelanggaranRuleSpecsForLookup,
             currentUsername = currentUsername,
             isAdminUser = true,
             userRole = com.example.ui.UserRole.ADMIN,
@@ -4147,6 +4163,8 @@ fun AdminScreen(
             existingRecords = pelanggaranRecords,
             initialStudent = target,
             recordToEdit = pelanggaranRecordToEdit,
+            availableRules = activePelanggaranRuleSpecs,
+            allRulesForLookup = allPelanggaranRuleSpecsForLookup,
             onDismiss = {
                 studentForPelanggaranInput = null
                 pelanggaranRecordToEdit = null
@@ -5252,6 +5270,50 @@ fun AdminScreen(
                 showImportJadwalMatriks = true
             },
             onDismiss = { showPenyematanTugas = false }
+        )
+    }
+
+    if (showKelolaPasalPelanggaranSheet) {
+        val ruleUsageCounts = remember(pelanggaranRecords, activeSchoolCode) {
+            pelanggaranRecords
+                .filter { !it.isDeleted && it.schoolId.equals(activeSchoolCode, ignoreCase = true) }
+                .groupingBy { it.ruleCode.trim().uppercase(Locale.ROOT) }
+                .eachCount()
+        }
+        KelolaPasalPelanggaranSheet(
+            rules = pelanggaranRules,
+            schoolId = activeSchoolCode,
+            usageCountsByCode = ruleUsageCounts,
+            onDismiss = { showKelolaPasalPelanggaranSheet = false },
+            onSaveRule = { existing, code, category, desc, pts, handling, isSensitive, isActive ->
+                viewModel.savePelanggaranRule(
+                    existing = existing,
+                    code = code,
+                    category = category,
+                    description = desc,
+                    defaultPoints = pts,
+                    initialHandling = handling,
+                    isMandatorySensitive = isSensitive,
+                    isActive = isActive
+                ) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onToggleRuleActive = { rule, active ->
+                viewModel.togglePelanggaranRuleActive(rule, active) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDeleteRule = { rule ->
+                viewModel.deletePelanggaranRule(rule) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onResetToDefault = {
+                viewModel.resetSchoolPelanggaranRulesToDefault { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            }
         )
     }
 

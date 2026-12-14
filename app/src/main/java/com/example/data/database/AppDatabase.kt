@@ -44,6 +44,7 @@ import com.example.data.dao.SharedJournalNoteDao
 import com.example.data.dao.ShiftHandoverDao
 import com.example.data.dao.PelanggaranLogDao
 import com.example.data.dao.PelanggaranRecordDao
+import com.example.data.dao.PelanggaranRuleDao
 import com.example.data.dao.SchoolCalendarNoteDao
 import com.example.data.dao.ChatMediaLocalSaveDao
 import com.example.data.dao.BibleBookmarkDao
@@ -81,6 +82,7 @@ import com.example.data.model.ParentExpectation
 import com.example.data.model.ParentMessage
 import com.example.data.model.PelanggaranLog
 import com.example.data.model.PelanggaranRecord
+import com.example.data.model.PelanggaranRule
 import com.example.data.model.SharedJournalNote
 import com.example.data.model.ShiftHandoverReport
 import com.example.data.model.SchoolCalendarNote
@@ -137,12 +139,13 @@ import com.example.data.model.WaliShiftCode
         SchoolCalendarNote::class,
         PelanggaranRecord::class,
         PelanggaranLog::class,
+        PelanggaranRule::class,
         HinduWorshipRecord::class,
         HinduWorshipLocalSave::class,
         HinduScriptureBookmark::class,
         HinduScriptureNote::class
     ],
-    version = 49,
+    version = 50,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -185,6 +188,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun schoolCalendarNoteDao(): SchoolCalendarNoteDao
     abstract fun pelanggaranRecordDao(): PelanggaranRecordDao
     abstract fun pelanggaranLogDao(): PelanggaranLogDao
+    abstract fun pelanggaranRuleDao(): PelanggaranRuleDao
     abstract fun hinduWorshipDao(): HinduWorshipDao
     abstract fun hinduWorshipLocalSaveDao(): HinduWorshipLocalSaveDao
     abstract fun hinduScriptureDao(): HinduScriptureDao
@@ -1448,6 +1452,31 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_49_50 = object : androidx.room.migration.Migration(49, 50) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS pelanggaran_rules (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        schoolId TEXT NOT NULL DEFAULT 'SRT1-KDR',
+                        sortOrder INTEGER NOT NULL DEFAULT 1,
+                        code TEXT NOT NULL DEFAULT 'R-01',
+                        riskCategory TEXT NOT NULL DEFAULT 'RINGAN',
+                        description TEXT NOT NULL DEFAULT '',
+                        defaultPoints INTEGER NOT NULL DEFAULT 5,
+                        initialHandling TEXT NOT NULL DEFAULT '',
+                        isMandatorySensitive INTEGER NOT NULL DEFAULT 0,
+                        isActive INTEGER NOT NULL DEFAULT 1,
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        updatedBy TEXT NOT NULL DEFAULT 'Admin Sekolah',
+                        createdAt INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val appContext = context.applicationContext
@@ -1497,7 +1526,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_45_46,
                         MIGRATION_46_47,
                         MIGRATION_47_48,
-                        MIGRATION_48_49
+                        MIGRATION_48_49,
+                        MIGRATION_49_50
                     )
                     .addCallback(DatabaseCallback(appContext))
                     .fallbackToDestructiveMigration()

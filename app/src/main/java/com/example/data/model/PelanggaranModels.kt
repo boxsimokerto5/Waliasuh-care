@@ -124,6 +124,36 @@ data class PelanggaranRuleSpec(
     val slaHours: Int get() = category.slaHours
 }
 
+@Entity(tableName = "pelanggaran_rules")
+data class PelanggaranRule(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val schoolId: String = "SRT1-KDR",
+    val sortOrder: Int = 1,
+    val code: String = "R-01",
+    val riskCategory: String = PedomanRiskCategory.RINGAN.code,
+    val description: String = "",
+    val defaultPoints: Int = 5,
+    val initialHandling: String = "",
+    val isMandatorySensitive: Boolean = false,
+    val isActive: Boolean = true,
+    val isDeleted: Boolean = false,
+    val updatedBy: String = "Admin Sekolah",
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L
+) {
+    fun toRuleSpec(): PelanggaranRuleSpec {
+        return PelanggaranRuleSpec(
+            number = sortOrder.coerceAtLeast(1),
+            code = code.trim().uppercase(Locale.ROOT),
+            category = PedomanRiskCategory.fromCode(riskCategory),
+            description = description.trim(),
+            defaultPoints = defaultPoints.coerceAtLeast(0),
+            initialHandling = initialHandling.trim(),
+            isMandatorySensitive = isMandatorySensitive
+        )
+    }
+}
+
 @Entity(tableName = "pelanggaran_records")
 data class PelanggaranRecord(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -281,6 +311,87 @@ object PedomanPelanggaranCatalog {
     fun findRule(code: String?): PelanggaranRuleSpec? {
         val clean = code?.trim()?.uppercase(Locale.ROOT).orEmpty()
         return byCodeMap[clean]
+    }
+
+    fun findRule(
+        code: String?,
+        schoolRules: List<PelanggaranRule>,
+        schoolId: String = ""
+    ): PelanggaranRuleSpec? {
+        val clean = code?.trim()?.uppercase(Locale.ROOT).orEmpty()
+        if (clean.isBlank()) return null
+        val customMatch = schoolRules
+            .filter { !it.isDeleted && (schoolId.isBlank() || it.schoolId.equals(schoolId, ignoreCase = true)) }
+            .firstOrNull { it.code.trim().uppercase(Locale.ROOT) == clean }
+        return customMatch?.toRuleSpec() ?: byCodeMap[clean]
+    }
+
+    fun defaultSchoolRules(
+        schoolId: String,
+        updatedBy: String = "Sistem",
+        nowMillis: Long = 0L
+    ): List<PelanggaranRule> {
+        val cleanSchool = schoolId.trim().ifBlank { "SRT1-KDR" }
+        return RULES.map { spec ->
+            PelanggaranRule(
+                id = 0L,
+                schoolId = cleanSchool,
+                sortOrder = spec.number,
+                code = spec.code,
+                riskCategory = spec.category.code,
+                description = spec.description,
+                defaultPoints = spec.defaultPoints,
+                initialHandling = spec.initialHandling,
+                isMandatorySensitive = spec.isMandatorySensitive,
+                isActive = true,
+                isDeleted = false,
+                updatedBy = updatedBy,
+                createdAt = nowMillis,
+                updatedAt = nowMillis
+            )
+        }
+    }
+
+    fun resolveRulesForSchool(
+        schoolRules: List<PelanggaranRule>,
+        schoolId: String = "",
+        includeInactive: Boolean = false
+    ): List<PelanggaranRuleSpec> {
+        val activeScoped = schoolRules
+            .filter { !it.isDeleted && (schoolId.isBlank() || it.schoolId.equals(schoolId, ignoreCase = true)) }
+        if (activeScoped.isEmpty()) return RULES
+        return activeScoped
+            .filter { includeInactive || it.isActive }
+            .sortedWith(
+                compareBy<PelanggaranRule> { PedomanRiskCategory.fromCode(it.riskCategory).ordinal }
+                    .thenBy { it.sortOrder }
+                    .thenBy { it.code.uppercase(Locale.ROOT) }
+            )
+            .mapIndexed { idx, rule ->
+                rule.toRuleSpec().let { spec ->
+                    if (spec.number <= 0) spec.copy(number = idx + 1) else spec
+                }
+            }
+    }
+
+    fun suggestNextCode(
+        existingRules: List<PelanggaranRule>,
+        category: PedomanRiskCategory
+    ): String {
+        val prefix = when (category) {
+            PedomanRiskCategory.RINGAN -> "R"
+            PedomanRiskCategory.SEDANG -> "S"
+            PedomanRiskCategory.BERAT -> "B"
+        }
+        val existingNums = existingRules
+            .filter { !it.isDeleted }
+            .mapNotNull { rule ->
+                val clean = rule.code.trim().uppercase(Locale.ROOT)
+                if (!clean.startsWith("$prefix-")) null
+                else clean.removePrefix("$prefix-").toIntOrNull()
+            }
+        val nextNum = (existingNums.maxOrNull() ?: 0) + 1
+        return "$prefix-${nextNum.toString().padStart(2, '0')}"
     }
 
     fun rulesByCategory(category: PedomanRiskCategory?): List<PelanggaranRuleSpec> {

@@ -372,6 +372,14 @@ interface PocketBaseService {
         @Query("sort") sort: String? = "-created_at"
     ): Response<PbListResponse<PbPelanggaranLogDto>>
 
+    @GET("api/collections/pelanggaran_rules/records")
+    suspend fun listPelanggaranRules(
+        @Query("page") page: Int = 1,
+        @Query("perPage") perPage: Int = 500,
+        @Query("filter") filter: String? = null,
+        @Query("sort") sort: String? = "sort_order,code"
+    ): Response<PbListResponse<PbPelanggaranRuleDto>>
+
     // --- Generic Record IDs & CRUD ---
     @GET("api/collections/{collection}/records")
     suspend fun listRecordIds(

@@ -48,6 +48,8 @@ import com.example.data.model.PedomanRiskCategory
 import com.example.data.model.PelanggaranHelper
 import com.example.data.model.PelanggaranLog
 import com.example.data.model.PelanggaranRecord
+import com.example.data.model.PelanggaranRule
+import com.example.data.model.PelanggaranRuleSpec
 import com.example.data.model.SchoolProfile
 import com.example.data.model.SchoolRegistration
 import com.example.data.model.SchoolCalendarHelper
@@ -288,7 +290,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             db.pelanggaranLogDao(),
             db.hinduWorshipDao(),
             db.hinduWorshipLocalSaveDao(),
-            db.hinduScriptureDao()
+            db.hinduScriptureDao(),
+            db.pelanggaranRuleDao()
         )
     }
 
@@ -1160,7 +1163,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                             PocketBaseSyncManager.syncHinduWorshipOnlineQuietly(getApplication(), activeCode, repository)
                         }
                         else -> {
-                            if (trigger == "pelanggaran_records" || trigger == "pelanggaran_logs") {
+                            if (trigger == "pelanggaran_records" || trigger == "pelanggaran_logs" || trigger == "pelanggaran_rules") {
                                 if (role == UserRole.WALI || role == UserRole.ADMIN) {
                                     PocketBaseSyncManager.syncPelanggaranOnlineQuietly(
                                         getApplication(),
@@ -12077,6 +12080,322 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             .sortedByDescending { it.createdAt }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    val pelanggaranRules: StateFlow<List<PelanggaranRule>> = combine(
+        repository.allPelanggaranRules,
+        _schoolProfile
+    ) { allRules, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        allRules
+            .filter { !it.isDeleted && it.schoolId.equals(tenant, ignoreCase = true) }
+            .sortedWith(
+                compareBy<PelanggaranRule> { PedomanRiskCategory.fromCode(it.riskCategory).ordinal }
+                    .thenBy { it.sortOrder }
+                    .thenBy { it.code.uppercase() }
+            )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val activePelanggaranRuleSpecs: StateFlow<List<PelanggaranRuleSpec>> = combine(
+        pelanggaranRules,
+        _schoolProfile
+    ) { rules, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        PedomanPelanggaranCatalog.resolveRulesForSchool(rules, tenant, includeInactive = false)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, PedomanPelanggaranCatalog.RULES)
+
+    val allPelanggaranRuleSpecsForLookup: StateFlow<List<PelanggaranRuleSpec>> = combine(
+        pelanggaranRules,
+        _schoolProfile
+    ) { rules, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        PedomanPelanggaranCatalog.resolveRulesForSchool(rules, tenant, includeInactive = true)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, PedomanPelanggaranCatalog.RULES)
+
+    fun canManagePelanggaranRules(): Boolean {
+        val role = _currentUserRole.value
+        return role == UserRole.ADMIN || role == UserRole.SUPERADMIN || isAnakSuperAdmin.value
+    }
+
+    fun ensureSchoolPelanggaranRulesSeeded(schoolId: String = _schoolProfile.value.tenantCode) {
+        val tenant = schoolId.trim().ifBlank { "SRT1-KDR" }
+        viewModelScope.launch {
+            val existingAll = repository.getAllPelanggaranRulesIncludingDeletedList()
+                .filter { it.schoolId.equals(tenant, ignoreCase = true) }
+            if (existingAll.isEmpty()) {
+                val now = System.currentTimeMillis()
+                val seeded = PedomanPelanggaranCatalog.defaultSchoolRules(
+                    schoolId = tenant,
+                    updatedBy = "Sistem",
+                    nowMillis = now
+                ).map { rule ->
+                    rule.copy(
+                        id = com.example.data.remote.pocketbase.PbPelanggaranRuleDto.deterministicId(tenant, rule.code)
+                    )
+                }
+                repository.insertAllPelanggaranRules(seeded)
+            } else {
+                // Bersihkan duplikat kode pasal jika pernah ter-seed ganda lintas perangkat
+                val grouped = existingAll.filter { !it.isDeleted }.groupBy { it.code.trim().uppercase() }
+                grouped.values.forEach { dupList ->
+                    if (dupList.size > 1) {
+                        val keep = dupList.maxWithOrNull(compareBy<PelanggaranRule> { it.updatedAt }.thenBy { it.id })
+                        dupList.filter { it.id != keep?.id }.forEach { extra ->
+                            repository.deletePelanggaranRuleById(extra.id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun materializeDefaultRulesIfNeeded(tenant: String): List<PelanggaranRule> {
+        val existingAll = repository.getAllPelanggaranRulesIncludingDeletedList()
+            .filter { it.schoolId.equals(tenant, ignoreCase = true) }
+        if (existingAll.isNotEmpty()) return existingAll
+        val now = System.currentTimeMillis()
+        val seeded = PedomanPelanggaranCatalog.defaultSchoolRules(
+            schoolId = tenant,
+            updatedBy = _waliName.value.trim().ifBlank { "Admin Sekolah" },
+            nowMillis = now
+        ).map { rule ->
+            rule.copy(
+                id = com.example.data.remote.pocketbase.PbPelanggaranRuleDto.deterministicId(tenant, rule.code)
+            )
+        }
+        repository.insertAllPelanggaranRules(seeded)
+        if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+            PocketBaseSyncManager.uploadPelanggaranRules(getApplication(), seeded)
+        }
+        return seeded
+    }
+
+    fun savePelanggaranRule(
+        existing: PelanggaranRule?,
+        code: String,
+        category: PedomanRiskCategory,
+        description: String,
+        defaultPoints: Int,
+        initialHandling: String,
+        isMandatorySensitive: Boolean,
+        isActive: Boolean = true,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        if (!canManagePelanggaranRules()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin can manage violation rules & points."
+                else "Hanya Admin Sekolah utama yang dapat mengatur pasal dan poin pelanggaran."
+            )
+            return
+        }
+        val cleanCode = code.trim().uppercase()
+        val cleanDesc = description.trim()
+        val cleanHandling = initialHandling.trim().ifBlank { category.slaLabelId }
+        if (cleanCode.isBlank()) {
+            onResult(false, if (isEn) "Rule code is required." else "Kode pasal wajib diisi.")
+            return
+        }
+        if (cleanDesc.isBlank()) {
+            onResult(false, if (isEn) "Violation description is required." else "Uraian pasal pelanggaran wajib diisi.")
+            return
+        }
+        if (defaultPoints < 0) {
+            onResult(false, if (isEn) "Points cannot be negative." else "Bobot poin tidak boleh kurang dari 0.")
+            return
+        }
+
+        viewModelScope.launch {
+            val tenant = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+            val currentAll = materializeDefaultRulesIfNeeded(tenant)
+            val duplicate = currentAll.firstOrNull {
+                !it.isDeleted &&
+                    it.code.trim().equals(cleanCode, ignoreCase = true) &&
+                    it.id != (existing?.id ?: -1L)
+            }
+            if (duplicate != null) {
+                onResult(
+                    false,
+                    if (isEn) "Rule code $cleanCode already exists."
+                    else "Kode pasal $cleanCode sudah digunakan. Gunakan kode lain atau edit pasal tersebut."
+                )
+                return@launch
+            }
+            val now = System.currentTimeMillis()
+            val actorName = _waliName.value.trim().ifBlank { "Admin Sekolah" }
+            val nextSort = existing?.sortOrder
+                ?: ((currentAll.filter { !it.isDeleted }.maxOfOrNull { it.sortOrder } ?: PedomanPelanggaranCatalog.RULES.size) + 1)
+            val targetId = existing?.id?.takeIf { it > 0L }
+                ?: com.example.data.remote.pocketbase.PbPelanggaranRuleDto.deterministicId(tenant, cleanCode)
+            val savedRule = PelanggaranRule(
+                id = targetId,
+                schoolId = tenant,
+                sortOrder = nextSort,
+                code = cleanCode,
+                riskCategory = category.code,
+                description = cleanDesc,
+                defaultPoints = defaultPoints.coerceIn(0, 500),
+                initialHandling = cleanHandling,
+                isMandatorySensitive = isMandatorySensitive,
+                isActive = isActive,
+                isDeleted = false,
+                updatedBy = actorName,
+                createdAt = existing?.createdAt?.takeIf { it > 0L } ?: now,
+                updatedAt = maxOf(now, (existing?.updatedAt ?: 0L) + 1L)
+            )
+            repository.insertPelanggaranRule(savedRule)
+            onResult(
+                true,
+                if (existing != null) {
+                    if (isEn) "Rule $cleanCode updated (+${savedRule.defaultPoints} pts)."
+                    else "Pasal $cleanCode diperbarui (+${savedRule.defaultPoints} poin)."
+                } else {
+                    if (isEn) "Rule $cleanCode added (+${savedRule.defaultPoints} pts)."
+                    else "Pasal baru $cleanCode ditambahkan (+${savedRule.defaultPoints} poin)."
+                }
+            )
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSinglePelanggaranRule(getApplication(), savedRule)
+            }
+        }
+    }
+
+    fun togglePelanggaranRuleActive(
+        rule: PelanggaranRule,
+        isActive: Boolean,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        if (!canManagePelanggaranRules()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin can change rule status."
+                else "Hanya Admin Sekolah utama yang dapat mengaktifkan atau menonaktifkan pasal."
+            )
+            return
+        }
+        viewModelScope.launch {
+            val tenant = rule.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
+            materializeDefaultRulesIfNeeded(tenant)
+            val now = System.currentTimeMillis()
+            val actorName = _waliName.value.trim().ifBlank { "Admin Sekolah" }
+            val updated = rule.copy(
+                id = rule.id.takeIf { it > 0L }
+                    ?: com.example.data.remote.pocketbase.PbPelanggaranRuleDto.deterministicId(tenant, rule.code),
+                schoolId = tenant,
+                isActive = isActive,
+                updatedBy = actorName,
+                createdAt = rule.createdAt.takeIf { it > 0L } ?: now,
+                updatedAt = maxOf(now, rule.updatedAt + 1L)
+            )
+            repository.insertPelanggaranRule(updated)
+            onResult(
+                true,
+                if (isActive) {
+                    if (isEn) "Rule ${updated.code} activated." else "Pasal ${updated.code} diaktifkan."
+                } else {
+                    if (isEn) "Rule ${updated.code} deactivated." else "Pasal ${updated.code} dinonaktifkan."
+                }
+            )
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSinglePelanggaranRule(getApplication(), updated)
+            }
+        }
+    }
+
+    fun deletePelanggaranRule(
+        rule: PelanggaranRule,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        if (!canManagePelanggaranRules()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin can delete rules."
+                else "Hanya Admin Sekolah utama yang dapat menghapus pasal pelanggaran."
+            )
+            return
+        }
+        viewModelScope.launch {
+            val tenant = rule.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
+            materializeDefaultRulesIfNeeded(tenant)
+            val now = System.currentTimeMillis()
+            val actorName = _waliName.value.trim().ifBlank { "Admin Sekolah" }
+            val deleted = rule.copy(
+                id = rule.id.takeIf { it > 0L }
+                    ?: com.example.data.remote.pocketbase.PbPelanggaranRuleDto.deterministicId(tenant, rule.code),
+                schoolId = tenant,
+                isActive = false,
+                isDeleted = true,
+                updatedBy = actorName,
+                createdAt = rule.createdAt.takeIf { it > 0L } ?: now,
+                updatedAt = maxOf(now, rule.updatedAt + 1L)
+            )
+            repository.insertPelanggaranRule(deleted)
+            onResult(
+                true,
+                if (isEn) "Rule ${deleted.code} deleted." else "Pasal ${deleted.code} dihapus dari pedoman aktif."
+            )
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSinglePelanggaranRule(getApplication(), deleted)
+            }
+        }
+    }
+
+    fun resetSchoolPelanggaranRulesToDefault(
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        if (!canManagePelanggaranRules()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin can reset violation rules."
+                else "Hanya Admin Sekolah utama yang dapat mereset pedoman 52 pasal."
+            )
+            return
+        }
+        viewModelScope.launch {
+            val tenant = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+            val now = System.currentTimeMillis()
+            val actorName = _waliName.value.trim().ifBlank { "Admin Sekolah" }
+            val existingAll = repository.getAllPelanggaranRulesIncludingDeletedList()
+                .filter { it.schoolId.equals(tenant, ignoreCase = true) }
+            val defaultCodes = PedomanPelanggaranCatalog.RULES.map { it.code.uppercase() }.toSet()
+            val softDeletedCustoms = existingAll
+                .filter { !it.isDeleted && it.code.trim().uppercase() !in defaultCodes }
+                .map { old ->
+                    old.copy(
+                        isActive = false,
+                        isDeleted = true,
+                        updatedBy = actorName,
+                        updatedAt = maxOf(now, old.updatedAt + 1L)
+                    )
+                }
+            val restoredDefaults = PedomanPelanggaranCatalog.defaultSchoolRules(
+                schoolId = tenant,
+                updatedBy = actorName,
+                nowMillis = now
+            ).map { defRule ->
+                val detId = com.example.data.remote.pocketbase.PbPelanggaranRuleDto.deterministicId(tenant, defRule.code)
+                val prev = existingAll.firstOrNull { it.id == detId || it.code.equals(defRule.code, ignoreCase = true) }
+                defRule.copy(
+                    id = prev?.id?.takeIf { it > 0L } ?: detId,
+                    createdAt = prev?.createdAt?.takeIf { it > 0L } ?: now,
+                    updatedAt = maxOf(now, (prev?.updatedAt ?: 0L) + 1L)
+                )
+            }
+            val batch = softDeletedCustoms + restoredDefaults
+            repository.insertAllPelanggaranRules(batch)
+            onResult(
+                true,
+                if (isEn) "52 default rules & points restored."
+                else "Pedoman 52 pasal & bobot poin resmi berhasil dipulihkan."
+            )
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadPelanggaranRules(getApplication(), batch)
+            }
+        }
+    }
+
     fun syncPelanggaranOnlineQuietly() {
         if (isUnitTestEnvironment()) return
         val role = _currentUserRole.value
@@ -12129,7 +12448,10 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val cleanChronology = chronology.trim()
-        val ruleSpec = PedomanPelanggaranCatalog.findRule(ruleCode) ?: PedomanPelanggaranCatalog.RULES.first()
+        val activeSchoolHint = student.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
+        val currentRules = pelanggaranRules.value
+        val ruleSpec = PedomanPelanggaranCatalog.findRule(ruleCode, currentRules, activeSchoolHint)
+            ?: PedomanPelanggaranCatalog.RULES.first()
         val resolvedTitle = title.trim().ifBlank { ruleSpec.description }
         if (cleanChronology.isBlank() && title.trim().isBlank()) {
             onResult(

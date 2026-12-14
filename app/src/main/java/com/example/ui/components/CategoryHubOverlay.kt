@@ -74,8 +74,10 @@ import com.example.data.model.MengajiRecord
 import com.example.data.model.ParentAccessLink
 import com.example.data.model.ParentExpectation
 import com.example.data.model.ParentMessage
+import com.example.data.model.PedomanPelanggaranCatalog
 import com.example.data.model.PelanggaranHelper
 import com.example.data.model.PelanggaranRecord
+import com.example.data.model.PelanggaranRuleSpec
 import com.example.data.model.SchoolProfile
 import com.example.data.model.ShiftMessage
 import com.example.data.model.SholatHelper
@@ -211,6 +213,7 @@ fun CategoryHubOverlay(
     onOpenHinduReport: (initialTab: Int) -> Unit = {},
     onOpenHinduScripture: () -> Unit = {},
     pelanggaranRecords: List<PelanggaranRecord> = emptyList(),
+    pelanggaranRuleSpecs: List<PelanggaranRuleSpec> = PedomanPelanggaranCatalog.RULES,
     currentUserRole: com.example.ui.UserRole = com.example.ui.UserRole.WALI,
     onOpenInputPelanggaran: (ChildStudent?, String?) -> Unit = { _, _ -> },
     onOpenPelanggaranRekamAnak: (String) -> Unit = {},
@@ -382,10 +385,11 @@ fun CategoryHubOverlay(
             }
             DashboardCategoryHub.PELANGGARAN -> {
                 val stats = PelanggaranHelper.computeSchoolStats(pelanggaranRecords)
+                val ruleCount = pelanggaranRuleSpecs.size.takeIf { it > 0 } ?: PedomanPelanggaranCatalog.RULES.size
                 if (isEn) {
-                    "${stats.activeCases} Active Cases • ${stats.overdueSlaCount} SLA Alerts • 52 Rules"
+                    "${stats.activeCases} Active Cases • ${stats.overdueSlaCount} SLA Alerts • $ruleCount Rules"
                 } else {
-                    "${stats.activeCases} Kasus Aktif • ${stats.overdueSlaCount} Lewat SLA • 52 Pasal"
+                    "${stats.activeCases} Kasus Aktif • ${stats.overdueSlaCount} Lewat SLA • $ruleCount Pasal"
                 }
             }
         }
@@ -811,6 +815,7 @@ fun CategoryHubOverlay(
                                     isEn = isEn,
                                     allStudents = students,
                                     records = pelanggaranRecords,
+                                    pelanggaranRuleSpecs = pelanggaranRuleSpecs,
                                     currentUsername = currentUsername,
                                     currentWaliName = currentWaliName,
                                     isAdmin = isAdmin,

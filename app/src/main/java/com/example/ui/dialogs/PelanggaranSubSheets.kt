@@ -624,6 +624,7 @@ fun PelanggaranRekapSheet(
     currentWaliName: String,
     isAdminUser: Boolean,
     userRole: UserRole,
+    ruleSpecs: List<com.example.data.model.PelanggaranRuleSpec> = PedomanPelanggaranCatalog.RULES,
     onDismiss: () -> Unit,
     onExportSchoolRecapPdf: () -> Unit,
     onExportBeritaAcaraPdf: (PelanggaranRecord) -> Unit
@@ -721,7 +722,8 @@ fun PelanggaranRekapSheet(
                                         fontWeight = FontWeight.Bold
                                     )
                                     topCodes.forEach { (code, list) ->
-                                        val spec = PedomanPelanggaranCatalog.findRule(code)
+                                        val spec = ruleSpecs.firstOrNull { it.code.equals(code, ignoreCase = true) }
+                                            ?: PedomanPelanggaranCatalog.findRule(code)
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween

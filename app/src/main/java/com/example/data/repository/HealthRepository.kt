@@ -28,6 +28,7 @@ import com.example.data.dao.SharedJournalNoteDao
 import com.example.data.dao.ShiftHandoverDao
 import com.example.data.dao.PelanggaranLogDao
 import com.example.data.dao.PelanggaranRecordDao
+import com.example.data.dao.PelanggaranRuleDao
 import com.example.data.dao.SchoolCalendarNoteDao
 import com.example.data.dao.ParentAccessLinkDao
 import com.example.data.dao.ParentExpectationDao
@@ -74,6 +75,7 @@ import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.ParentMessage
 import com.example.data.model.PelanggaranLog
 import com.example.data.model.PelanggaranRecord
+import com.example.data.model.PelanggaranRule
 import com.example.data.model.SharedJournalNote
 import com.example.data.model.ShiftHandoverReport
 import com.example.data.model.SchoolCalendarNote
@@ -131,7 +133,8 @@ class HealthRepository(
     private val pelanggaranLogDao: PelanggaranLogDao? = null,
     private val hinduWorshipDao: HinduWorshipDao? = null,
     private val hinduWorshipLocalSaveDao: HinduWorshipLocalSaveDao? = null,
-    private val hinduScriptureDao: HinduScriptureDao? = null
+    private val hinduScriptureDao: HinduScriptureDao? = null,
+    private val pelanggaranRuleDao: PelanggaranRuleDao? = null
 ) {
     val allStudents: Flow<List<ChildStudent>> = studentDao.getAllStudents()
     val allRecords: Flow<List<MedicalRecord>> = recordDao.getAllRecords()
@@ -168,6 +171,8 @@ class HealthRepository(
         pelanggaranRecordDao?.getAllRecords() ?: emptyFlow()
     val allPelanggaranLogs: Flow<List<PelanggaranLog>> =
         pelanggaranLogDao?.getAllLogs() ?: emptyFlow()
+    val allPelanggaranRules: Flow<List<PelanggaranRule>> =
+        pelanggaranRuleDao?.getAllRules() ?: emptyFlow()
     val allKonselingRecords: Flow<List<KonselingRecord>> =
         konselingRecordDao?.getAllRecords() ?: emptyFlow()
     val allKonselingLogs: Flow<List<KonselingLog>> =
@@ -1247,6 +1252,31 @@ class HealthRepository(
 
     suspend fun deletePelanggaranLogsBySchool(schoolId: String) {
         pelanggaranLogDao?.deleteBySchool(schoolId)
+    }
+
+    suspend fun insertPelanggaranRule(rule: PelanggaranRule): Long =
+        pelanggaranRuleDao?.insert(rule) ?: 0L
+
+    suspend fun insertAllPelanggaranRules(rules: List<PelanggaranRule>) {
+        pelanggaranRuleDao?.insertAll(rules)
+    }
+
+    suspend fun updatePelanggaranRule(rule: PelanggaranRule) {
+        pelanggaranRuleDao?.update(rule)
+    }
+
+    suspend fun getAllPelanggaranRulesIncludingDeletedList(): List<PelanggaranRule> =
+        pelanggaranRuleDao?.getAllRulesIncludingDeletedList() ?: emptyList()
+
+    suspend fun getPelanggaranRulesBySchoolList(schoolId: String): List<PelanggaranRule> =
+        pelanggaranRuleDao?.getRulesBySchoolList(schoolId) ?: emptyList()
+
+    suspend fun deletePelanggaranRuleById(id: Long) {
+        pelanggaranRuleDao?.deleteById(id)
+    }
+
+    suspend fun deletePelanggaranRulesBySchool(schoolId: String) {
+        pelanggaranRuleDao?.deleteBySchool(schoolId)
     }
 
     // --- Modul Agama Hindu (Tri Sandhya, Sembahyang Pura, Sloka/Dharma + Pustaka Suci) ---

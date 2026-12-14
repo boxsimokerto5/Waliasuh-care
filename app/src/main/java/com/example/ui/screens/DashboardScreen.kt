@@ -266,6 +266,7 @@ fun DashboardScreen(
     val konselingLogs by viewModel.konselingLogs.collectAsStateWithLifecycle()
     val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
     val pelanggaranLogs by viewModel.pelanggaranLogs.collectAsStateWithLifecycle()
+    val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
     val incomingTandemBundles by viewModel.incomingTandemRequestBundles.collectAsStateWithLifecycle()
     val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
     val schoolScheduleEntries by viewModel.schoolScheduleEntries.collectAsStateWithLifecycle()
@@ -1637,6 +1638,7 @@ fun DashboardScreen(
                     modalState.showHinduScriptureSheet = true
                 },
                 pelanggaranRecords = pelanggaranRecords,
+                pelanggaranRuleSpecs = activePelanggaranRuleSpecs,
                 currentUserRole = currentUserRole,
                 onOpenInputPelanggaran = { targetStudent, preselectedCode ->
                     TopOnAdManager.onUserActionClick(context)
@@ -2656,6 +2658,7 @@ private fun DashboardVisitAndParentModalsHost(
         chatMediaLocalSaves.associateBy { it.messageId }
     }
     val waliGalleryPosts by viewModel.waliGalleryPosts.collectAsStateWithLifecycle()
+    val allPelanggaranRuleSpecsForLookup by viewModel.allPelanggaranRuleSpecsForLookup.collectAsStateWithLifecycle()
     val isPublishingGalleryPost by viewModel.isPublishingGalleryPost.collectAsStateWithLifecycle()
     val galleryUploadProgress by viewModel.galleryUploadProgress.collectAsStateWithLifecycle()
     val dashboardIconOrder by viewModel.dashboardIconOrder.collectAsStateWithLifecycle()
@@ -2892,6 +2895,7 @@ private fun DashboardVisitAndParentModalsHost(
             haidRecords = activeHaidRecords + suciRecords,
             pelanggaranRecords = pelanggaranRecords,
             pelanggaranLogs = pelanggaranLogs,
+            pelanggaranRuleSpecs = allPelanggaranRuleSpecsForLookup,
             currentUsername = currentUsername,
             isAdminUser = isAdminUser,
             userRole = currentUserRole,

@@ -65,6 +65,7 @@ import com.example.util.i18n.LocalAppStrings
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PelanggaranPedomanSheet(
+    rules: List<PelanggaranRuleSpec> = PedomanPelanggaranCatalog.RULES,
     onDismiss: () -> Unit,
     onSelectRuleToReport: (PelanggaranRuleSpec) -> Unit
 ) {
@@ -73,13 +74,27 @@ fun PelanggaranPedomanSheet(
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<PedomanRiskCategory?>(null) }
 
-    val filteredRules = remember(selectedCategory, searchQuery) {
+    val effectiveRules = remember(rules) {
+        rules.ifEmpty { PedomanPelanggaranCatalog.RULES }
+    }
+    val ringanCount = remember(effectiveRules) {
+        effectiveRules.count { it.category == PedomanRiskCategory.RINGAN }
+    }
+    val sedangCount = remember(effectiveRules) {
+        effectiveRules.count { it.category == PedomanRiskCategory.SEDANG }
+    }
+    val beratCount = remember(effectiveRules) {
+        effectiveRules.count { it.category == PedomanRiskCategory.BERAT }
+    }
+
+    val filteredRules = remember(effectiveRules, selectedCategory, searchQuery) {
         val q = searchQuery.trim()
-        PedomanPelanggaranCatalog.rulesByCategory(selectedCategory).filter { rule ->
-            q.isBlank() ||
-                rule.code.contains(q, ignoreCase = true) ||
-                rule.description.contains(q, ignoreCase = true) ||
-                rule.initialHandling.contains(q, ignoreCase = true)
+        effectiveRules.filter { rule ->
+            (selectedCategory == null || rule.category == selectedCategory) &&
+                (q.isBlank() ||
+                    rule.code.contains(q, ignoreCase = true) ||
+                    rule.description.contains(q, ignoreCase = true) ||
+                    rule.initialHandling.contains(q, ignoreCase = true))
         }
     }
 
@@ -102,8 +117,8 @@ fun PelanggaranPedomanSheet(
                     .testTag("pelanggaran_pedoman_sheet")
             ) {
                 PopupGradientHeader(
-                    title = if (isEn) "52-Rule Conduct Guidelines" else "Pedoman Acuan 52 Pasal Pelanggaran",
-                    subtitle = if (isEn) "24 Minor • 16 Moderate • 12 Severe • Cumulative Bands" else "24 Ringan • 16 Sedang • 12 Berat • Ambang Akumulasi",
+                    title = if (isEn) "${effectiveRules.size}-Rule Conduct Guidelines" else "Pedoman Acuan ${effectiveRules.size} Pasal Pelanggaran",
+                    subtitle = if (isEn) "$ringanCount Minor • $sedangCount Moderate • $beratCount Severe • Cumulative Bands" else "$ringanCount Ringan • $sedangCount Sedang • $beratCount Berat • Ambang Akumulasi",
                     icon = Icons.Default.MenuBook,
                     palette = PopupHeaderPalettes.AmberBronze,
                     onDismiss = onDismiss,
@@ -179,7 +194,7 @@ fun PelanggaranPedomanSheet(
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
-                                placeholder = { Text(if (isEn) "Search R-01..B-12 or violation text..." else "Cari kode pasal R-01..B-12 atau uraian...") },
+                                placeholder = { Text(if (isEn) "Search rule code or violation text..." else "Cari kode pasal atau uraian...") },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(10.dp),
@@ -196,10 +211,10 @@ fun PelanggaranPedomanSheet(
                                 FilterChip(
                                     selected = selectedCategory == null,
                                     onClick = { selectedCategory = null },
-                                    label = { Text(if (isEn) "All (${PedomanPelanggaranCatalog.RULES.size})" else "Semua (${PedomanPelanggaranCatalog.RULES.size})", fontSize = 11.5.sp) }
+                                    label = { Text(if (isEn) "All (${effectiveRules.size})" else "Semua (${effectiveRules.size})", fontSize = 11.5.sp) }
                                 )
                                 PedomanRiskCategory.entries.forEach { cat ->
-                                    val count = PedomanPelanggaranCatalog.rulesByCategory(cat).size
+                                    val count = effectiveRules.count { it.category == cat }
                                     FilterChip(
                                         selected = selectedCategory == cat,
                                         onClick = { selectedCategory = cat },

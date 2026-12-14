@@ -21,10 +21,13 @@ import com.example.data.model.PedomanRiskCategory
 import com.example.data.model.PelanggaranHelper
 import com.example.data.model.PelanggaranLog
 import com.example.data.model.PelanggaranRecord
+import com.example.data.model.PelanggaranRule
+import com.example.data.model.PelanggaranRuleSpec
 import com.example.data.model.SchoolProfile
 import com.example.ui.UserRole
 import com.example.ui.components.CategoryHubOverlay
 import com.example.ui.components.DashboardCategoryHub
+import com.example.ui.dialogs.KelolaPasalPelanggaranSheet
 import com.example.ui.dialogs.PelanggaranInputSheet
 import com.example.ui.dialogs.PelanggaranPedomanSheet
 import com.example.ui.dialogs.StudentDetailDialog
@@ -501,5 +504,192 @@ class PelanggaranRobolectricTest {
         )
         assertNotNull(baPdf)
         assertTrue(baPdf!!.exists() && baPdf.length() > 50L)
+    }
+
+    @Test
+    fun `room pelanggaran rule dao CRUD and dynamic catalog helpers work end to end`() = runBlocking(Dispatchers.IO) {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val db = AppDatabase.getDatabase(ctx)
+        db.clearAllTables()
+
+        val schoolId = "SRT1-KDR"
+        val seeded = PedomanPelanggaranCatalog.defaultSchoolRules(schoolId)
+        assertEquals(52, seeded.size)
+        db.pelanggaranRuleDao().insertAll(seeded)
+
+        val stored = db.pelanggaranRuleDao().getRulesBySchoolList(schoolId)
+        assertEquals(52, stored.size)
+        assertEquals("R-25", PedomanPelanggaranCatalog.suggestNextCode(stored, PedomanRiskCategory.RINGAN))
+
+        val r01 = stored.first { it.code == "R-01" }
+        db.pelanggaranRuleDao().update(r01.copy(defaultPoints = 12, updatedAt = System.currentTimeMillis()))
+
+        val customRule = PelanggaranRule(
+            code = "R-25",
+            riskCategory = PedomanRiskCategory.RINGAN.code,
+            description = "Tidak merapikan tempat tidur setelah subuh",
+            defaultPoints = 15,
+            initialHandling = "Teguran lisan & rapikan bersama wali kamar.",
+            isActive = true,
+            sortOrder = 53,
+            schoolId = schoolId
+        )
+        db.pelanggaranRuleDao().insert(customRule)
+
+        val updatedList = db.pelanggaranRuleDao().getRulesBySchoolList(schoolId)
+        assertEquals(53, updatedList.size)
+        val activeSpecs = PedomanPelanggaranCatalog.resolveRulesForSchool(updatedList, schoolId, includeInactive = false)
+        assertEquals(53, activeSpecs.size)
+        assertEquals(12, PedomanPelanggaranCatalog.findRule("R-01", updatedList, schoolId)?.defaultPoints)
+        assertEquals(15, PedomanPelanggaranCatalog.findRule("R-25", updatedList, schoolId)?.defaultPoints)
+
+        // Nonaktifkan pasal tidak menghapus rule dari lookup riwayat lama
+        db.pelanggaranRuleDao().update(customRule.copy(id = updatedList.first { it.code == "R-25" }.id, isActive = false))
+        val afterDisable = db.pelanggaranRuleDao().getRulesBySchoolList(schoolId)
+        assertEquals(52, PedomanPelanggaranCatalog.resolveRulesForSchool(afterDisable, schoolId, includeInactive = false).size)
+        assertEquals(53, PedomanPelanggaranCatalog.resolveRulesForSchool(afterDisable, schoolId, includeInactive = true).size)
+    }
+
+    @Test
+    fun `kelola pasal pelanggaran sheet supports adding rule and smart delete deactivation`() {
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val initialRules = PedomanPelanggaranCatalog.defaultSchoolRules("SRT1-KDR")
+        var savedCode: String? = null
+        var savedPoints: Int? = null
+        var savedDesc: String? = null
+        var deactivatedCode: String? = null
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                KelolaPasalPelanggaranSheet(
+                    rules = initialRules,
+                    schoolId = "SRT1-KDR",
+                    usageCountsByCode = mapOf("R-01" to 3),
+                    onDismiss = {},
+                    onSaveRule = { _, code, _, desc, pts, _, _, _ ->
+                        savedCode = code
+                        savedDesc = desc
+                        savedPoints = pts
+                    },
+                    onToggleRuleActive = { rule, active ->
+                        if (!active) deactivatedCode = rule.code
+                    },
+                    onDeleteRule = {},
+                    onResetToDefault = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("kelola_pasal_pelanggaran_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_add_pelanggaran_rule").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("input_editor_rule_code").performTextReplacement("R-25")
+        composeTestRule.onNodeWithTag("input_editor_rule_points").performTextReplacement("18")
+        composeTestRule.onNodeWithTag("input_editor_rule_desc").performTextInput("Membawa jajanan ke dalam ruang kelas")
+        composeTestRule.onNodeWithTag("btn_save_pelanggaran_rule_editor").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals("R-25", savedCode)
+        assertEquals(18, savedPoints)
+        assertEquals("Membawa jajanan ke dalam ruang kelas", savedDesc)
+
+        composeTestRule.onNodeWithTag("input_search_manage_pasal").performTextReplacement("R-01")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("btn_delete_pelanggaran_rule_R-01").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("btn_deactivate_instead_delete").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("R-01", deactivatedCode)
+    }
+
+    @Test
+    fun `pelanggaran pedoman and input sheet render custom rules and updated points dynamically`() {
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val customSpecs = PedomanPelanggaranCatalog.RULES.map {
+            if (it.code == "R-01") it.copy(defaultPoints = 12) else it
+        } + PelanggaranRuleSpec(
+            number = 53,
+            code = "R-25",
+            category = PedomanRiskCategory.RINGAN,
+            description = "Pasal Kustom Asrama",
+            defaultPoints = 15,
+            initialHandling = "Pembinaan langsung wali asuh"
+        )
+        var pickedCode: String? = null
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                PelanggaranPedomanSheet(
+                    rules = customSpecs,
+                    onDismiss = {},
+                    onSelectRuleToReport = { pickedCode = it.code }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Pedoman Acuan 53 Pasal Pelanggaran").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("input_search_pedoman").performTextInput("R-25")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("list_pedoman_rules")
+            .performScrollToNode(hasTestTag("btn_use_rule_R-25"))
+        composeTestRule.onNodeWithTag("btn_use_rule_R-25").performClick()
+        assertEquals("R-25", pickedCode)
+    }
+
+    @Test
+    fun `pelanggaran input sheet submits preselected custom rule with custom points`() {
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val customSpecs = listOf(
+            PelanggaranRuleSpec(
+                number = 1,
+                code = "R-25",
+                category = PedomanRiskCategory.RINGAN,
+                description = "Pasal Kustom Sekolah",
+                defaultPoints = 15,
+                initialHandling = "Pembinaan positif wali asuh"
+            )
+        )
+        val student = ChildStudent(
+            id = 606L,
+            name = "Farhan Hakim",
+            nis = "20260606",
+            gender = "L",
+            age = 15,
+            dormitory = "Asrama Putra",
+            classGrade = "IX-A",
+            schoolId = "SRT1-KDR"
+        )
+        var savedCode: String? = null
+        var savedTitle: String? = null
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                PelanggaranInputSheet(
+                    students = listOf(student),
+                    existingRecords = emptyList(),
+                    initialStudent = student,
+                    preselectedRuleCode = "R-25",
+                    availableRules = customSpecs,
+                    allRulesForLookup = customSpecs,
+                    onDismiss = {},
+                    onSave = { _, ruleCode, title, _, _, _, _, _, _, _, _, _, _, _ ->
+                        savedCode = ruleCode
+                        savedTitle = title
+                    }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Simpan (+15 Poin)").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_save_pelanggaran").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals("R-25", savedCode)
+        assertEquals("Pasal Kustom Sekolah", savedTitle)
     }
 }

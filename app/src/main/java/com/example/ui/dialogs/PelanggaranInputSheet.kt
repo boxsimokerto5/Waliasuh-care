@@ -84,6 +84,7 @@ import com.example.data.model.PedomanPelanggaranCatalog
 import com.example.data.model.PedomanRiskCategory
 import com.example.data.model.PelanggaranHelper
 import com.example.data.model.PelanggaranRecord
+import com.example.data.model.PelanggaranRuleSpec
 import com.example.data.model.TandemWaliHelper
 import com.example.ui.components.PopupGradientHeader
 import com.example.ui.components.PopupHeaderPalettes
@@ -101,6 +102,8 @@ fun PelanggaranInputSheet(
     preselectedRuleCode: String? = null,
     currentUsername: String? = null,
     currentWaliName: String = "",
+    availableRules: List<PelanggaranRuleSpec> = PedomanPelanggaranCatalog.RULES,
+    allRulesForLookup: List<PelanggaranRuleSpec> = availableRules,
     onDismiss: () -> Unit,
     onSave: (
         student: ChildStudent,
@@ -122,6 +125,12 @@ fun PelanggaranInputSheet(
     val context = LocalContext.current
     val isEn = LocalAppStrings.current.isEnglish
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val effectiveAvailableRules = remember(availableRules) {
+        availableRules.ifEmpty { PedomanPelanggaranCatalog.RULES }
+    }
+    val effectiveLookupRules = remember(allRulesForLookup, effectiveAvailableRules) {
+        allRulesForLookup.ifEmpty { effectiveAvailableRules }
+    }
 
     val hasIdentity = !currentUsername.isNullOrBlank() || currentWaliName.isNotBlank()
     val sortedStudents = remember(students, currentUsername, currentWaliName) {
@@ -147,9 +156,15 @@ fun PelanggaranInputSheet(
         mutableStateOf(recordToEdit == null && initialStudent == null)
     }
 
-    val initialRule = remember(recordToEdit, preselectedRuleCode) {
-        PedomanPelanggaranCatalog.findRule(recordToEdit?.ruleCode ?: preselectedRuleCode)
-            ?: PedomanPelanggaranCatalog.RULES.first()
+    val initialRule = remember(recordToEdit, preselectedRuleCode, effectiveLookupRules, effectiveAvailableRules) {
+        val code = recordToEdit?.ruleCode ?: preselectedRuleCode
+        if (!code.isNullOrBlank()) {
+            effectiveLookupRules.firstOrNull { it.code.equals(code, ignoreCase = true) }
+                ?: PedomanPelanggaranCatalog.findRule(code)
+                ?: effectiveAvailableRules.first()
+        } else {
+            effectiveAvailableRules.first()
+        }
     }
     var selectedRule by remember(initialRule) { mutableStateOf(initialRule) }
     var ruleCategoryFilter by remember(initialRule) { mutableStateOf<PedomanRiskCategory?>(initialRule.category) }
@@ -203,13 +218,14 @@ fun PelanggaranInputSheet(
         }
     }
 
-    val filteredRules = remember(ruleCategoryFilter, ruleSearch) {
+    val filteredRules = remember(effectiveAvailableRules, ruleCategoryFilter, ruleSearch) {
         val q = ruleSearch.trim()
-        PedomanPelanggaranCatalog.rulesByCategory(ruleCategoryFilter).filter { r ->
-            q.isBlank() ||
-                r.code.contains(q, ignoreCase = true) ||
-                r.description.contains(q, ignoreCase = true) ||
-                r.initialHandling.contains(q, ignoreCase = true)
+        effectiveAvailableRules.filter { r ->
+            (ruleCategoryFilter == null || r.category == ruleCategoryFilter) &&
+                (q.isBlank() ||
+                    r.code.contains(q, ignoreCase = true) ||
+                    r.description.contains(q, ignoreCase = true) ||
+                    r.initialHandling.contains(q, ignoreCase = true))
         }
     }
 
@@ -253,9 +269,9 @@ fun PelanggaranInputSheet(
                         if (isEn) "Log Student Violation" else "Catat Pelanggaran & Pembinaan"
                     },
                     subtitle = if (isEn) {
-                        "52-Rule Pedoman Matrix • Auto SLA & Cumulative Points"
+                        "${effectiveAvailableRules.size}-Rule Pedoman Matrix • Auto SLA & Cumulative Points"
                     } else {
-                        "Mengacu Pedoman 52 Pasal • Hitung Poin & SLA Otomatis"
+                        "Mengacu Pedoman ${effectiveAvailableRules.size} Pasal • Hitung Poin & SLA Otomatis"
                     },
                     icon = Icons.Default.Warning,
                     palette = PopupHeaderPalettes.CrimsonRed,
@@ -464,9 +480,9 @@ fun PelanggaranInputSheet(
                         }
                     }
 
-                    // 3. Pilih Pasal Pedoman 52 Pasal
+                    // 3. Pilih Pasal Pedoman
                     Text(
-                        text = if (isEn) "2. Rule Code (52-Rule Pedoman)" else "2. Pilih Pasal Pelanggaran (52 Pasal)",
+                        text = if (isEn) "2. Rule Code (${effectiveAvailableRules.size}-Rule Pedoman)" else "2. Pilih Pasal Pelanggaran (${effectiveAvailableRules.size} Pasal)",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -479,11 +495,11 @@ fun PelanggaranInputSheet(
                         FilterChip(
                             selected = ruleCategoryFilter == null,
                             onClick = { ruleCategoryFilter = null },
-                            label = { Text(if (isEn) "All (52)" else "Semua (52)", fontSize = 11.5.sp) },
+                            label = { Text(if (isEn) "All (${effectiveAvailableRules.size})" else "Semua (${effectiveAvailableRules.size})", fontSize = 11.5.sp) },
                             modifier = Modifier.testTag("filter_rule_all")
                         )
                         PedomanRiskCategory.entries.forEach { cat ->
-                            val count = PedomanPelanggaranCatalog.rulesByCategory(cat).size
+                            val count = effectiveAvailableRules.count { it.category == cat }
                             FilterChip(
                                 selected = ruleCategoryFilter == cat,
                                 onClick = { ruleCategoryFilter = cat },

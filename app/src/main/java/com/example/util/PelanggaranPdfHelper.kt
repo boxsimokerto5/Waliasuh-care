@@ -17,6 +17,7 @@ import com.example.data.model.PedomanPelanggaranCatalog
 import com.example.data.model.PedomanRiskCategory
 import com.example.data.model.PelanggaranHelper
 import com.example.data.model.PelanggaranRecord
+import com.example.data.model.PelanggaranRuleSpec
 import com.example.data.model.SchoolProfile
 import com.example.util.i18n.AppLanguage
 import com.example.util.i18n.AppLanguageManager
@@ -263,14 +264,16 @@ object PelanggaranPdfHelper {
         cumulativePoints: Int,
         thresholdBand: CumulativeThresholdBand,
         reporterName: String = record.reportedByName,
-        schoolProfile: SchoolProfile = SchoolProfile()
+        schoolProfile: SchoolProfile = SchoolProfile(),
+        ruleSpecs: List<PelanggaranRuleSpec> = PedomanPelanggaranCatalog.RULES
     ): File? {
         return try {
             val lang = AppLanguageManager.getLanguage(context)
             val localizedContext = AppLanguageManager.createLocalizedContext(context, lang)
             val isEn = lang == AppLanguage.ENGLISH
             val cat = PedomanRiskCategory.fromCode(record.riskCategory)
-            val ruleSpec = PedomanPelanggaranCatalog.findRule(record.ruleCode)
+            val ruleSpec = ruleSpecs.firstOrNull { it.code.equals(record.ruleCode, ignoreCase = true) }
+                ?: PedomanPelanggaranCatalog.findRule(record.ruleCode)
             val isConf = PelanggaranHelper.isRecordConfidential(record)
 
             val document = PdfDocument()
@@ -322,8 +325,8 @@ object PelanggaranPdfHelper {
             }
             y += 8f
 
-            // B. Klasifikasi Pedoman 52 Pasal & Ambang Akumulasi
-            y = drawSectionHeading(canvas, paint, "B. KLASIFIKASI PEDOMAN 52 PASAL & AKUMULASI POIN", y)
+            // B. Klasifikasi Pedoman Pasal & Ambang Akumulasi
+            y = drawSectionHeading(canvas, paint, "B. KLASIFIKASI PEDOMAN ${ruleSpecs.size} PASAL & AKUMULASI POIN", y)
             y = drawKeyValueRow(canvas, paint, "Kode & Kategori Pasal", "${record.ruleCode} (${cat.labelId} • +${record.points} Poin)", y)
             y = drawKeyValueRow(canvas, paint, "Batas Waktu (SLA)", if (record.verbalWarningOrder in 1..3 && cat == PedomanRiskCategory.RINGAN) "Teguran Lisan ke-${record.verbalWarningOrder}/3" else cat.slaLabelId, y)
             y = drawKeyValueRow(canvas, paint, "Akumulasi Poin Anak", "$cumulativePoints Poin — ${thresholdBand.titleId} (${thresholdBand.pointRangeLabel})", y)

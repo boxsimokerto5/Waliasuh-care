@@ -474,6 +474,7 @@ private fun WaliAsuhCareAppContent(
     val christianWorshipRecords by viewModel.christianWorshipRecords.collectAsStateWithLifecycle()
     val hinduWorshipRecords by viewModel.hinduWorshipRecords.collectAsStateWithLifecycle()
     val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
+    val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
     val waliGalleryPosts by viewModel.waliGalleryPosts.collectAsStateWithLifecycle()
     val deletionLogs by viewModel.deletionLogs.collectAsStateWithLifecycle()
     val unreadDeletionLogsCount by viewModel.unreadDeletionLogsCount.collectAsStateWithLifecycle()
@@ -1302,6 +1303,7 @@ private fun WaliAsuhCareAppContent(
                     dashboardModalState.showHinduScriptureSheet = true
                 },
                 pelanggaranRecords = pelanggaranRecords,
+                pelanggaranRuleSpecs = activePelanggaranRuleSpecs,
                 currentUserRole = currentUserRole,
                 onOpenInputPelanggaran = { targetStudent, preselectedCode ->
                     TopOnAdManager.onUserActionClick(context)

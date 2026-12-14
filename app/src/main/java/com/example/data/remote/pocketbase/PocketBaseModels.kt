@@ -32,6 +32,7 @@ import com.example.data.model.PedomanRiskCategory
 import com.example.data.model.PelanggaranHelper
 import com.example.data.model.PelanggaranLog
 import com.example.data.model.PelanggaranRecord
+import com.example.data.model.PelanggaranRule
 import com.example.data.model.SchoolProfile
 import com.example.data.model.SchoolRegistration
 import com.example.data.model.SchoolCalendarHelper
@@ -3897,6 +3898,145 @@ data class PbPelanggaranLogDto(
                     actorName = obj.optString("actorName", note.authorName.orEmpty()).ifBlank { "Wali Asuh" },
                     actorUsername = obj.optString("actorUsername", note.authorUsername.orEmpty()),
                     createdAt = note.createdAt?.takeIf { it > 0L } ?: obj.optLong("createdAt", now)
+                )
+            }.getOrNull()
+        }
+    }
+}
+
+@JsonClass(generateAdapter = true)
+data class PbPelanggaranRuleDto(
+    @Json(name = "id") val id: String? = null,
+    @Json(name = "local_id") val localId: Long? = null,
+    @Json(name = "school_id") val schoolId: String? = null,
+    @Json(name = "sort_order") val sortOrder: Int? = null,
+    @Json(name = "code") val code: String? = null,
+    @Json(name = "risk_category") val riskCategory: String? = null,
+    @Json(name = "description") val description: String? = null,
+    @Json(name = "default_points") val defaultPoints: Int? = null,
+    @Json(name = "initial_handling") val initialHandling: String? = null,
+    @Json(name = "is_mandatory_sensitive") val isMandatorySensitive: Boolean? = null,
+    @Json(name = "is_active") val isActive: Boolean? = null,
+    @Json(name = "is_deleted") val isDeleted: Boolean? = null,
+    @Json(name = "updated_by") val updatedBy: String? = null,
+    @Json(name = "created_at") val createdAt: Long? = null,
+    @Json(name = "updated_at") val updatedAt: Long? = null
+) {
+    fun toDomainModel(fallbackSchoolId: String = "SRT1-KDR"): PelanggaranRule {
+        val now = System.currentTimeMillis()
+        val resolvedSchool = schoolId?.takeIf { it.isNotBlank() } ?: fallbackSchoolId
+        return PelanggaranRule(
+            id = PocketBaseIdCodec.resolveLocalId(localId, id),
+            schoolId = resolvedSchool,
+            sortOrder = sortOrder ?: 1,
+            code = code?.trim()?.uppercase().orEmpty().ifBlank { "R-01" },
+            riskCategory = PedomanRiskCategory.fromCode(riskCategory).code,
+            description = description.orEmpty(),
+            defaultPoints = (defaultPoints ?: 5).coerceAtLeast(0),
+            initialHandling = initialHandling.orEmpty(),
+            isMandatorySensitive = isMandatorySensitive ?: false,
+            isActive = isActive ?: true,
+            isDeleted = isDeleted ?: false,
+            updatedBy = updatedBy?.takeIf { it.isNotBlank() } ?: "Admin Sekolah",
+            createdAt = createdAt?.takeIf { it > 0L } ?: now,
+            updatedAt = updatedAt?.takeIf { it > 0L } ?: now
+        )
+    }
+
+    companion object {
+        fun deterministicId(schoolId: String, code: String): Long =
+            PocketBaseIdCodec.stablePositiveHash(
+                "pelanggaran_rule:${schoolId.trim().uppercase()}:${code.trim().uppercase()}"
+            )
+
+        fun safeId(model: PelanggaranRule): Long =
+            if (model.id > 0L) model.id else deterministicId(model.schoolId, model.code)
+
+        fun fromDomain(model: PelanggaranRule): PbPelanggaranRuleDto {
+            val safeId = safeId(model)
+            return PbPelanggaranRuleDto(
+                id = PocketBaseIdCodec.toPbId(safeId),
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                sortOrder = model.sortOrder,
+                code = model.code.trim().uppercase(),
+                riskCategory = PedomanRiskCategory.fromCode(model.riskCategory).code,
+                description = model.description,
+                defaultPoints = model.defaultPoints.coerceAtLeast(0),
+                initialHandling = model.initialHandling,
+                isMandatorySensitive = model.isMandatorySensitive,
+                isActive = model.isActive,
+                isDeleted = model.isDeleted,
+                updatedBy = model.updatedBy,
+                createdAt = model.createdAt,
+                updatedAt = model.updatedAt
+            )
+        }
+
+        fun toMirrorJournalDto(model: PelanggaranRule): PbSharedJournalNoteDto {
+            val safeId = safeId(model)
+            val envelope = org.json.JSONObject()
+                .put("localId", safeId)
+                .put("schoolId", model.schoolId.ifBlank { "SRT1-KDR" })
+                .put("sortOrder", model.sortOrder)
+                .put("code", model.code.trim().uppercase())
+                .put("riskCategory", PedomanRiskCategory.fromCode(model.riskCategory).code)
+                .put("description", model.description)
+                .put("defaultPoints", model.defaultPoints.coerceAtLeast(0))
+                .put("initialHandling", model.initialHandling)
+                .put("isMandatorySensitive", model.isMandatorySensitive)
+                .put("isActive", model.isActive)
+                .put("isDeleted", model.isDeleted)
+                .put("updatedBy", model.updatedBy)
+                .put("createdAt", model.createdAt)
+                .put("updatedAt", model.updatedAt)
+                .toString()
+            return PbSharedJournalNoteDto(
+                id = PocketBaseIdCodec.toPbId(safeId),
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                category = SharedJournalHelper.CATEGORY_PELANGGARAN_RULE_MIRROR,
+                title = "${model.code} (+${model.defaultPoints})",
+                content = envelope,
+                checklistJson = "",
+                imageUrlsJson = "",
+                isPinned = false,
+                authorUsername = model.updatedBy,
+                authorName = model.updatedBy,
+                isDeleted = model.isDeleted,
+                createdAt = model.createdAt,
+                updatedAt = model.updatedAt
+            )
+        }
+
+        fun fromMirrorJournalDto(
+            note: PbSharedJournalNoteDto,
+            fallbackSchoolId: String = "SRT1-KDR"
+        ): PelanggaranRule? {
+            if (!note.category.equals(SharedJournalHelper.CATEGORY_PELANGGARAN_RULE_MIRROR, ignoreCase = true)) {
+                return null
+            }
+            val raw = note.content.orEmpty()
+            if (raw.isBlank()) return null
+            return runCatching {
+                val obj = org.json.JSONObject(raw)
+                val now = System.currentTimeMillis()
+                val resolvedSchool = obj.optString("schoolId", note.schoolId.orEmpty()).ifBlank { fallbackSchoolId }
+                PelanggaranRule(
+                    id = PocketBaseIdCodec.resolveLocalId(note.localId ?: obj.optLong("localId", 0L), note.id),
+                    schoolId = resolvedSchool,
+                    sortOrder = obj.optInt("sortOrder", 1),
+                    code = obj.optString("code", "R-01").trim().uppercase().ifBlank { "R-01" },
+                    riskCategory = PedomanRiskCategory.fromCode(obj.optString("riskCategory", "RINGAN")).code,
+                    description = obj.optString("description", ""),
+                    defaultPoints = obj.optInt("defaultPoints", 5).coerceAtLeast(0),
+                    initialHandling = obj.optString("initialHandling", ""),
+                    isMandatorySensitive = obj.optBoolean("isMandatorySensitive", false),
+                    isActive = obj.optBoolean("isActive", true),
+                    isDeleted = note.isDeleted ?: obj.optBoolean("isDeleted", false),
+                    updatedBy = obj.optString("updatedBy", note.authorName.orEmpty()).ifBlank { "Admin Sekolah" },
+                    createdAt = note.createdAt?.takeIf { it > 0L } ?: obj.optLong("createdAt", now),
+                    updatedAt = note.updatedAt?.takeIf { it > 0L } ?: obj.optLong("updatedAt", now)
                 )
             }.getOrNull()
         }

@@ -108,6 +108,8 @@ fun StudentsScreen(
     val haidRecords by viewModel.allHaidRecords.collectAsStateWithLifecycle()
     val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
     val pelanggaranLogs by viewModel.pelanggaranLogs.collectAsStateWithLifecycle()
+    val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
+    val allPelanggaranRuleSpecsForLookup by viewModel.allPelanggaranRuleSpecsForLookup.collectAsStateWithLifecycle()
     val isUploadingStudentPhoto by viewModel.isUploadingStudentPhoto.collectAsStateWithLifecycle()
     var showAddStudentDialog by remember { mutableStateOf(false) }
     var showCardGeneratorSheet by remember { mutableStateOf(false) }
@@ -490,6 +492,7 @@ fun StudentsScreen(
             haidRecords = if (medicalOnlyMode) emptyList() else haidRecords,
             pelanggaranRecords = if (medicalOnlyMode) emptyList() else pelanggaranRecords,
             pelanggaranLogs = if (medicalOnlyMode) emptyList() else pelanggaranLogs,
+            pelanggaranRuleSpecs = allPelanggaranRuleSpecsForLookup,
             currentUsername = currentUsername,
             isAdminUser = currentUserRole == com.example.ui.UserRole.ADMIN || currentUserRole == com.example.ui.UserRole.SUPERADMIN,
             userRole = currentUserRole,
@@ -566,6 +569,8 @@ fun StudentsScreen(
             recordToEdit = pelanggaranRecordToEdit,
             currentUsername = currentUsername,
             currentWaliName = waliName,
+            availableRules = activePelanggaranRuleSpecs,
+            allRulesForLookup = allPelanggaranRuleSpecsForLookup,
             onDismiss = {
                 studentForPelanggaranInput = null
                 pelanggaranRecordToEdit = null

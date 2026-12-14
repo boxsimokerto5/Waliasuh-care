@@ -111,6 +111,7 @@ import com.example.data.model.PedomanPelanggaranCatalog
 import com.example.data.model.PedomanRiskCategory
 import com.example.data.model.PelanggaranHelper
 import com.example.data.model.PelanggaranRecord
+import com.example.data.model.PelanggaranRuleSpec
 import com.example.data.model.PinnedTaskItem
 import com.example.data.model.SchoolProfile
 import com.example.data.model.ShiftMessage
@@ -4201,6 +4202,7 @@ internal fun LazyListScope.pelanggaranCategoryItems(
     isEn: Boolean,
     allStudents: List<ChildStudent>,
     records: List<PelanggaranRecord>,
+    pelanggaranRuleSpecs: List<PelanggaranRuleSpec> = PedomanPelanggaranCatalog.RULES,
     currentUsername: String?,
     currentWaliName: String,
     isAdmin: Boolean,
@@ -4219,6 +4221,7 @@ internal fun LazyListScope.pelanggaranCategoryItems(
         )
     val stats = PelanggaranHelper.computeSchoolStats(activeRecords)
     val openCases = activeRecords.filter { it.followUpStatus != PelanggaranHelper.STATUS_SELESAI }
+    val rulesCount = pelanggaranRuleSpecs.size.takeIf { it > 0 } ?: PedomanPelanggaranCatalog.RULES.size
 
     item(key = "hub_pelanggaran_declaration") {
         Card(
@@ -4253,9 +4256,9 @@ internal fun LazyListScope.pelanggaranCategoryItems(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = if (isEn) {
-                            "52 Rules • 4 Score Thresholds • Auto SLA"
+                            "$rulesCount Rules • 4 Score Thresholds • Auto SLA"
                         } else {
-                            "52 Pasal Pedoman • 4 Ambang Poin • SLA Otomatis"
+                            "$rulesCount Pasal Pedoman • 4 Ambang Poin • SLA Otomatis"
                         },
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -4418,10 +4421,10 @@ internal fun LazyListScope.pelanggaranCategoryItems(
                     modifier = Modifier.weight(1f)
                 )
                 CartoonMenuCard(
-                    title = if (isEn) "52 Rules Matrix" else "Pedoman 52 Pasal",
+                    title = if (isEn) "$rulesCount Rules Matrix" else "Pedoman $rulesCount Pasal",
                     subtitle = if (isEn) "Minor, Moderate & Severe" else "Ringan, Sedang, Berat & Poin",
                     imageRes = R.drawable.img_menu_jurnal_aturan,
-                    badgeText = "52 Pasal",
+                    badgeText = "$rulesCount Pasal",
                     badgeBg = Color(0xFFE0E7FF),
                     badgeColor = Color(0xFF4338CA),
                     bgGradient = listOf(Color(0xFFEEF2FF), Color(0xFFE0E7FF).copy(alpha = 0.6f)),
@@ -4501,9 +4504,9 @@ internal fun LazyListScope.pelanggaranCategoryItems(
                     )
                     Text(
                         text = if (isEn) {
-                            "Record disciplinary cases using the 52-rule matrix or browse the rules guide first."
+                            "Record disciplinary cases using the $rulesCount-rule matrix or browse the rules guide first."
                         } else {
-                            "Catat pelanggaran sesuai 52 pasal pedoman atau pelajari kategori dan ambang batas poinnya."
+                            "Catat pelanggaran sesuai $rulesCount pasal pedoman atau pelajari kategori dan ambang batas poinnya."
                         },
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -4645,7 +4648,8 @@ internal fun LazyListScope.pelanggaranCategoryItems(
                     } else {
                         Text(
                             text = record.title.ifBlank {
-                                PedomanPelanggaranCatalog.findRule(record.ruleCode)?.description ?: record.ruleCode
+                                (pelanggaranRuleSpecs.firstOrNull { it.code.equals(record.ruleCode, ignoreCase = true) }
+                                    ?: PedomanPelanggaranCatalog.findRule(record.ruleCode))?.description ?: record.ruleCode
                             },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,

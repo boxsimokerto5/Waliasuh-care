@@ -7,7 +7,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.ChildStudent
 import com.example.data.model.ChristianWorshipRecord
 import com.example.data.model.FastingRecord
@@ -59,10 +61,13 @@ fun DashboardPelanggaranModalsHost(
 ) {
     val context = LocalContext.current
     val isEn = LocalAppStrings.current.isEnglish
+    val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
+    val allPelanggaranRuleSpecsForLookup by viewModel.allPelanggaranRuleSpecsForLookup.collectAsStateWithLifecycle()
 
     LaunchedEffect(
         modalState.activeCategoryHub,
         modalState.showPelanggaranInputDialog,
+        modalState.showPelanggaranPedomanSheet,
         modalState.showPelanggaranRekamAnakSheet,
         modalState.showPelanggaranTindakLanjutSheet,
         modalState.showPelanggaranRekapSheet,
@@ -70,11 +75,13 @@ fun DashboardPelanggaranModalsHost(
     ) {
         if (modalState.activeCategoryHub == DashboardCategoryHub.PELANGGARAN ||
             modalState.showPelanggaranInputDialog ||
+            modalState.showPelanggaranPedomanSheet ||
             modalState.showPelanggaranRekamAnakSheet ||
             modalState.showPelanggaranTindakLanjutSheet ||
             modalState.showPelanggaranRekapSheet ||
             modalState.pelanggaranStudentForDetail != null
         ) {
+            viewModel.ensureSchoolPelanggaranRulesSeeded(schoolProfile.tenantCode)
             viewModel.syncPelanggaranOnlineQuietly()
         }
     }
@@ -88,6 +95,8 @@ fun DashboardPelanggaranModalsHost(
             preselectedRuleCode = modalState.pelanggaranPreselectedRuleCode,
             currentUsername = currentUsername,
             currentWaliName = waliName,
+            availableRules = activePelanggaranRuleSpecs,
+            allRulesForLookup = allPelanggaranRuleSpecsForLookup,
             onDismiss = {
                 modalState.showPelanggaranInputDialog = false
                 modalState.pelanggaranInputTargetStudent = null
@@ -195,7 +204,8 @@ fun DashboardPelanggaranModalsHost(
                             rec.escalatedToSatgasPusat
                         ),
                     reporterName = rec.reportedByName.ifBlank { waliName },
-                    schoolProfile = schoolProfile
+                    schoolProfile = schoolProfile,
+                    ruleSpecs = allPelanggaranRuleSpecsForLookup
                 )
                 if (pdf != null) {
                     modalState.pelanggaranReadyPdfTitle = "Berita Acara ${rec.ruleCode} — ${rec.studentName}"
@@ -213,6 +223,7 @@ fun DashboardPelanggaranModalsHost(
 
     if (modalState.showPelanggaranPedomanSheet) {
         PelanggaranPedomanSheet(
+            rules = activePelanggaranRuleSpecs,
             onDismiss = { modalState.showPelanggaranPedomanSheet = false },
             onSelectRuleToReport = { rule ->
                 modalState.showPelanggaranPedomanSheet = false
@@ -232,6 +243,7 @@ fun DashboardPelanggaranModalsHost(
             currentWaliName = waliName,
             isAdminUser = isAdminUser,
             userRole = currentUserRole,
+            ruleSpecs = allPelanggaranRuleSpecsForLookup,
             onDismiss = { modalState.showPelanggaranRekapSheet = false },
             onExportSchoolRecapPdf = {
                 TopOnAdManager.onUserActionClick(context)
@@ -267,7 +279,8 @@ fun DashboardPelanggaranModalsHost(
                             rec.escalatedToSatgasPusat
                         ),
                     reporterName = rec.reportedByName.ifBlank { waliName },
-                    schoolProfile = schoolProfile
+                    schoolProfile = schoolProfile,
+                    ruleSpecs = allPelanggaranRuleSpecsForLookup
                 )
                 if (pdf != null) {
                     modalState.pelanggaranReadyPdfTitle = "Berita Acara ${rec.ruleCode} — ${rec.studentName}"
@@ -293,6 +306,7 @@ fun DashboardPelanggaranModalsHost(
             haidRecords = haidRecords,
             pelanggaranRecords = pelanggaranRecords,
             pelanggaranLogs = pelanggaranLogs,
+            pelanggaranRuleSpecs = allPelanggaranRuleSpecsForLookup,
             currentUsername = currentUsername,
             isAdminUser = isAdminUser,
             userRole = currentUserRole,
@@ -332,7 +346,8 @@ fun DashboardPelanggaranModalsHost(
                     cumulativePoints = summary.totalPoints,
                     thresholdBand = summary.thresholdBand,
                     reporterName = rec.reportedByName.ifBlank { waliName },
-                    schoolProfile = schoolProfile
+                    schoolProfile = schoolProfile,
+                    ruleSpecs = allPelanggaranRuleSpecsForLookup
                 )
                 if (pdf != null) {
                     modalState.pelanggaranReadyPdfTitle = "Berita Acara ${rec.ruleCode} — ${detailStudent.name}"

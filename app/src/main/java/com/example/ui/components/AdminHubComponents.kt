@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
@@ -333,10 +334,12 @@ fun AdminQuickMenuGridCard(
     activeVisitCount: Int,
     christianCount: Int = 0,
     hinduCount: Int = 0,
+    pelanggaranRulesCount: Int = 52,
     isEn: Boolean,
     onSelectTab: (Int) -> Unit,
     onOpenClaimChristian: () -> Unit = {},
     onOpenClaimHindu: () -> Unit = {},
+    onOpenKelolaPasalPelanggaran: () -> Unit = {},
     onOpenSchoolProfile: () -> Unit,
     onOpenCsvBackupSheet: () -> Unit,
     onOpenSecuritySheet: () -> Unit,
@@ -459,6 +462,17 @@ fun AdminQuickMenuGridCard(
                 isActive = false,
                 testTag = "tile_admin_hub_hindu",
                 onClick = onOpenClaimHindu
+            ),
+            AdminMenuTileSpec(
+                title = if (isEn) "Rule Points" else "Pasal & Poin",
+                icon = Icons.Default.Gavel,
+                tileBg = Color(0xFFFEE2E2),
+                iconTint = Color(0xFFB91C1C),
+                badgeText = "$pelanggaranRulesCount Pasal",
+                badgeBg = Color(0xFFDC2626),
+                isActive = false,
+                testTag = "tile_admin_hub_pelanggaran_rules",
+                onClick = onOpenKelolaPasalPelanggaran
             )
         )
     )

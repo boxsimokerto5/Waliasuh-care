@@ -33,7 +33,7 @@ data class PocketBaseCollectionMeta(
 )
 
 object PocketBaseSchemaProvider {
-    const val SCHEMA_VERSION = "PocketBase v0.54.0 • 33 Koleksi Multi-Tenant + Modul Agama Hindu (2026.12)"
+    const val SCHEMA_VERSION = "PocketBase v0.55.0 • 34 Koleksi Multi-Tenant + Pasal Pelanggaran Kustom (2026.12)"
 
     val COLLECTIONS = listOf(
         PocketBaseCollectionMeta(
@@ -1195,6 +1195,28 @@ object PocketBaseSchemaProvider {
                 PbFieldDef("created_at", "number")
             ),
             indexes = listOf("CREATE INDEX idx_pl_school_record ON pelanggaran_logs (school_id, record_id, created_at)")
+        ),
+        PocketBaseCollectionMeta(
+            collectionName = "pelanggaran_rules",
+            description = "Pedoman pasal dan poin pelanggaran yang dapat dikustomisasi Admin Sekolah (multi-tenant per sekolah)",
+            multiTenantField = "school_id",
+            fields = listOf(
+                PbFieldDef("local_id", "number"),
+                PbFieldDef("school_id", "text"),
+                PbFieldDef("sort_order", "number"),
+                PbFieldDef("code", "text"),
+                PbFieldDef("risk_category", "text"),
+                PbFieldDef("description", "text"),
+                PbFieldDef("default_points", "number"),
+                PbFieldDef("initial_handling", "text"),
+                PbFieldDef("is_mandatory_sensitive", "bool"),
+                PbFieldDef("is_active", "bool"),
+                PbFieldDef("is_deleted", "bool"),
+                PbFieldDef("updated_by", "text"),
+                PbFieldDef("created_at", "number"),
+                PbFieldDef("updated_at", "number")
+            ),
+            indexes = listOf("CREATE INDEX idx_prule_school_code ON pelanggaran_rules (school_id, code, updated_at)")
         )
     )
 

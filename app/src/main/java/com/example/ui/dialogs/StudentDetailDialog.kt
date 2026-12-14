@@ -119,6 +119,7 @@ import com.example.data.model.PedomanRiskCategory
 import com.example.data.model.PelanggaranHelper
 import com.example.data.model.PelanggaranLog
 import com.example.data.model.PelanggaranRecord
+import com.example.data.model.PelanggaranRuleSpec
 import com.example.data.model.SchoolProfile
 import com.example.data.model.SholatDisciplineTag
 import com.example.data.model.SholatHelper
@@ -166,6 +167,7 @@ fun StudentDetailDialog(
     haidRecords: List<HaidRecord> = emptyList(),
     pelanggaranRecords: List<PelanggaranRecord> = emptyList(),
     pelanggaranLogs: List<PelanggaranLog> = emptyList(),
+    pelanggaranRuleSpecs: List<PelanggaranRuleSpec> = PedomanPelanggaranCatalog.RULES,
     currentUsername: String? = null,
     isAdminUser: Boolean = false,
     userRole: UserRole = UserRole.WALI,
@@ -2713,7 +2715,8 @@ fun StudentDetailDialog(
                                                 } else {
                                                     Text(
                                                         text = rec.title.ifBlank {
-                                                            PedomanPelanggaranCatalog.findRule(rec.ruleCode)?.description ?: rec.ruleCode
+                                                            (pelanggaranRuleSpecs.firstOrNull { it.code.equals(rec.ruleCode, ignoreCase = true) }
+                                                                ?: PedomanPelanggaranCatalog.findRule(rec.ruleCode))?.description ?: rec.ruleCode
                                                         },
                                                         fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold
@@ -2768,7 +2771,8 @@ fun StudentDetailDialog(
                                                                         cumulativePoints = pelanggaranSummary.totalPoints,
                                                                         thresholdBand = pelanggaranSummary.thresholdBand,
                                                                         reporterName = rec.reportedByName.ifBlank { waliName },
-                                                                        schoolProfile = schoolProfile
+                                                                        schoolProfile = schoolProfile,
+                                                                        ruleSpecs = pelanggaranRuleSpecs
                                                                     )
                                                                     if (file != null) {
                                                                         PdfReportGenerator.shareDocumentPdf(
@@ -3231,7 +3235,8 @@ fun StudentDetailDialog(
             },
             text = {
                 val descText = target.title.ifBlank {
-                    PedomanPelanggaranCatalog.findRule(target.ruleCode)?.description ?: target.ruleCode
+                    (pelanggaranRuleSpecs.firstOrNull { it.code.equals(target.ruleCode, ignoreCase = true) }
+                        ?: PedomanPelanggaranCatalog.findRule(target.ruleCode))?.description ?: target.ruleCode
                 }
                 Text(
                     text = if (isEn) {
