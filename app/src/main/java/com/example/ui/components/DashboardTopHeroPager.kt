@@ -264,7 +264,7 @@ fun DashboardTopHeroPager(
             HeroPagerIndicatorChip(
                 label = if (isEn) "Today's Care" else "Berobat",
                 selected = pagerState.currentPage == 0,
-                activeColor = if (isDarkSurface) Color(0xFF10B981) else Color(0xFF047857),
+                activeColor = if (isDarkSurface) Color(0xFFF59E0B) else Color(0xFFB45309),
                 onClick = { scope.launch { pagerState.animateScrollToPage(0) } },
                 modifier = Modifier.testTag("hero_pager_tab_care")
             )
@@ -393,20 +393,20 @@ private fun TodayCareHeroCard(
     onOpenCalendar: () -> Unit = {}
 ) {
     val heroGradient = if (isDarkSurface) {
-        listOf(Color(0xFF064E3B), Color(0xFF065F46), Color(0xFF047857))
+        listOf(Color(0xFF2C1B0E), Color(0xFF451A03), Color(0xFF78350F))
     } else {
-        listOf(Color(0xFFF0FDF4), Color(0xFFDCFCE7), Color(0xFFD1FAE5))
+        listOf(Color(0xFFFFFBF2), Color(0xFFFEF3C7), Color(0xFFFFEDD5))
     }
     val heroBorderColor = if (isDarkSurface) {
-        Color(0xFF34D399).copy(alpha = 0.45f)
+        Color(0xFFF59E0B).copy(alpha = 0.48f)
     } else {
-        Color(0xFF86EFAC)
+        Color(0xFFFCD34D)
     }
-    val heroTitleColor = if (isDarkSurface) Color(0xFFECFDF5) else Color(0xFF064E3B)
-    val heroSubtitleColor = if (isDarkSurface) Color(0xFFA7F3D0) else Color(0xFF14532D)
-    val heroAccentGreen = if (isDarkSurface) Color(0xFF10B981) else Color(0xFF047857)
-    val heroDateBg = if (isDarkSurface) Color(0xFF022C22).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.88f)
-    val heroDateText = if (isDarkSurface) Color(0xFF6EE7B7) else Color(0xFF065F46)
+    val heroTitleColor = if (isDarkSurface) Color(0xFFFEF3C7) else Color(0xFF78350F)
+    val heroSubtitleColor = if (isDarkSurface) Color(0xFFFDE68A) else Color(0xFF92400E)
+    val heroAccentWarm = if (isDarkSurface) Color(0xFFF59E0B) else Color(0xFFB45309)
+    val heroDateBg = if (isDarkSurface) Color(0xFF271508).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.90f)
+    val heroDateText = if (isDarkSurface) Color(0xFFFCD34D) else Color(0xFFB45309)
 
     ElevatedCard(
         modifier = Modifier
@@ -493,14 +493,14 @@ private fun TodayCareHeroCard(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .background(heroAccentGreen)
+                            .background(heroAccentWarm)
                             .clickable(onClick = onAddPlan)
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                             .testTag("fab_dashboard_add"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        val ctaTextColor = if (isDarkSurface) Color(0xFF022C22) else Color.White
+                        val ctaTextColor = if (isDarkSurface) Color(0xFF2C1B0E) else Color.White
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = if (isEn) "Add Sick Student / Treatment Plan" else "Tambah Anak Sakit / Rencana",
@@ -529,20 +529,20 @@ private fun TodayCareHeroCard(
                         val hasActive = count > 0 || faskesInpatients.isNotEmpty()
                         val faskesSlug = faskesName.lowercase().replace(" ", "_")
                         val pillBg = when {
-                            isDarkSurface && hasActive -> Color(0xFF022C22).copy(alpha = 0.85f)
-                            isDarkSurface -> Color(0xFF022C22).copy(alpha = 0.55f)
+                            isDarkSurface && hasActive -> Color(0xFF271508).copy(alpha = 0.85f)
+                            isDarkSurface -> Color(0xFF271508).copy(alpha = 0.55f)
                             hasActive -> Color.White
-                            else -> Color.White.copy(alpha = 0.85f)
+                            else -> Color.White.copy(alpha = 0.88f)
                         }
                         val pillBorder = when {
-                            isDarkSurface && hasActive -> Color(0xFF6EE7B7).copy(alpha = 0.7f)
-                            isDarkSurface -> Color(0xFF34D399).copy(alpha = 0.3f)
-                            hasActive -> Color(0xFF34D399)
-                            else -> Color(0xFFA7F3D0)
+                            isDarkSurface && hasActive -> Color(0xFFFBBF24).copy(alpha = 0.7f)
+                            isDarkSurface -> Color(0xFFF59E0B).copy(alpha = 0.35f)
+                            hasActive -> Color(0xFFF59E0B)
+                            else -> Color(0xFFFDE68A)
                         }
                         val pillLabelColor = when {
-                            isDarkSurface -> Color(0xFFECFDF5)
-                            hasActive -> Color(0xFF064E3B)
+                            isDarkSurface -> Color(0xFFFEF3C7)
+                            hasActive -> Color(0xFF78350F)
                             else -> Color(0xFF1E293B)
                         }
                         Row(
@@ -562,8 +562,8 @@ private fun TodayCareHeroCard(
                                     .background(
                                         when {
                                             faskesInpatients.isNotEmpty() -> Color(0xFFDC2626)
-                                            count > 0 -> heroAccentGreen
-                                            else -> if (isDarkSurface) Color(0xFF6EE7B7).copy(alpha = 0.6f) else Color(0xFF64748B).copy(alpha = 0.55f)
+                                            count > 0 -> heroAccentWarm
+                                            else -> if (isDarkSurface) Color(0xFFFCD34D).copy(alpha = 0.55f) else Color(0xFF94A3B8).copy(alpha = 0.65f)
                                         }
                                     )
                             )
@@ -577,9 +577,9 @@ private fun TodayCareHeroCard(
                             Surface(
                                 shape = CircleShape,
                                 color = when {
-                                    count > 0 -> heroAccentGreen
-                                    isDarkSurface -> Color(0xFF065F46)
-                                    else -> Color(0xFFECFDF5)
+                                    count > 0 -> heroAccentWarm
+                                    isDarkSurface -> Color(0xFF78350F)
+                                    else -> Color(0xFFFFFBEB)
                                 }
                             ) {
                                 Text(
@@ -591,9 +591,9 @@ private fun TodayCareHeroCard(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = when {
-                                        count > 0 -> if (isDarkSurface) Color(0xFF022C22) else Color.White
-                                        isDarkSurface -> Color(0xFFA7F3D0)
-                                        else -> Color(0xFF065F46)
+                                        count > 0 -> if (isDarkSurface) Color(0xFF2C1B0E) else Color.White
+                                        isDarkSurface -> Color(0xFFFDE68A)
+                                        else -> Color(0xFF92400E)
                                     },
                                     maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
@@ -708,8 +708,8 @@ private fun TodayCareHeroCard(
                             .fillMaxWidth()
                             .height(3.5.dp)
                             .clip(RoundedCornerShape(2.dp)),
-                        color = heroAccentGreen,
-                        trackColor = if (isDarkSurface) Color(0xFF022C22).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.75f)
+                        color = heroAccentWarm,
+                        trackColor = if (isDarkSurface) Color(0xFF271508).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.80f)
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -746,7 +746,7 @@ private fun TodayCareHeroCard(
                         Surface(
                             onClick = onOpenCalendar,
                             shape = RoundedCornerShape(9.dp),
-                            color = if (isDarkSurface) Color(0xFF022C22).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.94f),
+                            color = if (isDarkSurface) Color(0xFF271508).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.94f),
                             border = BorderStroke(1.dp, heroBorderColor),
                             shadowElevation = 1.dp,
                             modifier = Modifier
@@ -791,17 +791,17 @@ private fun TodayPrayerTimesHeroCard(
     onOpenAbsenSholat: () -> Unit
 ) {
     val bgGradient = if (isDarkSurface) {
-        listOf(Color(0xFF0F3D3E), Color(0xFF064E3B), Color(0xFF134E4A))
+        listOf(Color(0xFF2B2111), Color(0xFF3F2C14), Color(0xFF1F2E28))
     } else {
-        listOf(Color(0xFFF0FDFA), Color(0xFFECFDF5), Color(0xFFFEFCE8))
+        listOf(Color(0xFFFFFBF2), Color(0xFFFEF3C7), Color(0xFFFDF8EA))
     }
     val borderColor = if (isDarkSurface) {
-        Color(0xFF2DD4BF).copy(alpha = 0.45f)
+        Color(0xFFFBBF24).copy(alpha = 0.45f)
     } else {
-        Color(0xFF5EEAD4)
+        Color(0xFFFCD34D)
     }
-    val titleColor = if (isDarkSurface) Color(0xFFF0FDFA) else Color(0xFF0F766E)
-    val subColor = if (isDarkSurface) Color(0xFF99F6E4) else Color(0xFF115E59)
+    val titleColor = if (isDarkSurface) Color(0xFFFEF3C7) else Color(0xFF78350F)
+    val subColor = if (isDarkSurface) Color(0xFFFDE68A) else Color(0xFF92400E)
     val goldAccent = if (isDarkSurface) Color(0xFFFBBF24) else Color(0xFFB45309)
     val goldSoftBg = if (isDarkSurface) Color(0xFF78350F).copy(alpha = 0.55f) else Color(0xFFFEF3C7)
 
@@ -853,7 +853,7 @@ private fun TodayPrayerTimesHeroCard(
                             )
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = if (isDarkSurface) Color(0xFF042F2E) else Color.White.copy(alpha = 0.88f),
+                                color = if (isDarkSurface) Color(0xFF271508) else Color.White.copy(alpha = 0.90f),
                                 border = BorderStroke(0.8.dp, borderColor.copy(alpha = 0.7f))
                             ) {
                                 Text(
@@ -894,7 +894,7 @@ private fun TodayPrayerTimesHeroCard(
                     Surface(
                         onClick = onOpenCityPicker,
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isDarkSurface) Color(0xFF042F2E).copy(alpha = 0.85f) else Color.White,
+                        color = if (isDarkSurface) Color(0xFF271508).copy(alpha = 0.85f) else Color.White,
                         border = BorderStroke(1.dp, borderColor),
                         modifier = Modifier.testTag("btn_prayer_city_dropdown")
                     ) {
@@ -941,13 +941,13 @@ private fun TodayPrayerTimesHeroCard(
                         val slotBg = when {
                             isNext && isDarkSurface -> Color(0xFF78350F).copy(alpha = 0.55f)
                             isNext -> Color(0xFFFFFBEB)
-                            isDarkSurface -> Color(0xFF042F2E).copy(alpha = 0.65f)
+                            isDarkSurface -> Color(0xFF271508).copy(alpha = 0.65f)
                             else -> Color.White.copy(alpha = 0.88f)
                         }
                         val slotBorder = when {
                             isNext -> goldAccent
-                            isDarkSurface -> Color(0xFF2DD4BF).copy(alpha = 0.25f)
-                            else -> Color(0xFF99F6E4)
+                            isDarkSurface -> Color(0xFFFBBF24).copy(alpha = 0.25f)
+                            else -> Color(0xFFFDE68A)
                         }
                         Surface(
                             shape = RoundedCornerShape(9.dp),

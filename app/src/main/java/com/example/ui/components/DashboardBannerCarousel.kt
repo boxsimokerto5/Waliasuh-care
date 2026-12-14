@@ -232,7 +232,7 @@ fun DashboardBannerCarousel(
                 activeItems.forEachIndexed { index, _ ->
                     val isSelected = pagerState.currentPage == index
                     val dotColor by animateColorAsState(
-                        targetValue = if (isSelected) WaliPrimary else MaterialTheme.colorScheme.outlineVariant,
+                        targetValue = if (isSelected) Color(0xFFD97706) else MaterialTheme.colorScheme.outlineVariant,
                         label = "banner_dot_color"
                     )
                     Box(
@@ -297,17 +297,17 @@ private fun BannerSlideCard(
                     .heightIn(min = 84.dp)
                     .background(
                         Brush.horizontalGradient(
-                            listOf(Color(0xFFE0F2FE), Color(0xFFF0FDF4), Color(0xFFFFFFFF))
+                            listOf(Color(0xFFFFFBEB), Color(0xFFFFF7ED), Color(0xFFFFFFFF))
                         )
                     )
-                    .border(1.dp, Color(0xFFBAE6FD), RoundedCornerShape(14.dp))
+                    .border(1.dp, Color(0xFFFDE68A), RoundedCornerShape(14.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .shadow(3.dp, CircleShape, spotColor = Color(0xFF0284C7).copy(alpha = 0.2f))
+                        .shadow(3.dp, CircleShape, spotColor = Color(0xFFD97706).copy(alpha = 0.2f))
                         .clip(CircleShape)
                         .background(Color.White),
                     contentAlignment = Alignment.Center
@@ -340,14 +340,14 @@ private fun BannerSlideCard(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFFDCFCE7))
+                                    .background(Color(0xFFFFEDD5))
                                     .padding(horizontal = 5.dp, vertical = 1.dp)
                             ) {
                                 Text(
                                     text = resolvedBadge,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF16A34A),
+                                    color = Color(0xFFC2410C),
                                     maxLines = 1
                                 )
                             }

@@ -720,6 +720,8 @@ fun DashboardScreen(
     val totalSchoolStudents = students.size
     val progressRatio = (totalToday.toFloat() / 20f).coerceIn(0f, 1f)
 
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -727,6 +729,7 @@ fun DashboardScreen(
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            containerColor = if (isDarkSurface) MaterialTheme.colorScheme.background else Color(0xFFFFFCF5),
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
         ) { innerPadding ->
         Box(
@@ -1128,6 +1131,12 @@ fun DashboardScreen(
                         }
 
                         // Filter Chips: Hari Ini, Mendatang, Semua
+                        val warmChipColors = FilterChipDefaults.filterChipColors(
+                            containerColor = if (isDarkSurface) MaterialTheme.colorScheme.surface else Color.White,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = if (isDarkSurface) Color(0xFF78350F).copy(alpha = 0.65f) else Color(0xFFFEF3C7),
+                            selectedLabelColor = if (isDarkSurface) Color(0xFFFDE68A) else Color(0xFF92400E)
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1140,6 +1149,13 @@ fun DashboardScreen(
                                     selectedPlanFilter = "Hari Ini"
                                 },
                                 label = { Text(if (isEn) "Today (${todayPlans.size})" else "Hari Ini (${todayPlans.size})", fontSize = 11.sp) },
+                                colors = warmChipColors,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selectedPlanFilter == "Hari Ini",
+                                    borderColor = if (isDarkSurface) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE2E8F0),
+                                    selectedBorderColor = if (isDarkSurface) Color(0xFFF59E0B) else Color(0xFFFCD34D)
+                                ),
                                 modifier = Modifier
                                     .height(28.dp)
                                     .testTag("chip_filter_today_plans")
@@ -1151,6 +1167,13 @@ fun DashboardScreen(
                                     selectedPlanFilter = "Mendatang"
                                 },
                                 label = { Text(if (isEn) "Upcoming (${upcomingPlans.size})" else "Mendatang (${upcomingPlans.size})", fontSize = 11.sp) },
+                                colors = warmChipColors,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selectedPlanFilter == "Mendatang",
+                                    borderColor = if (isDarkSurface) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE2E8F0),
+                                    selectedBorderColor = if (isDarkSurface) Color(0xFFF59E0B) else Color(0xFFFCD34D)
+                                ),
                                 modifier = Modifier
                                     .height(28.dp)
                                     .testTag("chip_filter_upcoming_plans")
@@ -1162,6 +1185,13 @@ fun DashboardScreen(
                                     selectedPlanFilter = "Semua"
                                 },
                                 label = { Text(if (isEn) "All (${activePlans.size})" else "Semua (${activePlans.size})", fontSize = 11.sp) },
+                                colors = warmChipColors,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selectedPlanFilter == "Semua",
+                                    borderColor = if (isDarkSurface) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE2E8F0),
+                                    selectedBorderColor = if (isDarkSurface) Color(0xFFF59E0B) else Color(0xFFFCD34D)
+                                ),
                                 modifier = Modifier
                                     .height(28.dp)
                                     .testTag("chip_filter_all_plans")
@@ -1181,6 +1211,10 @@ fun DashboardScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isDarkSurface) MaterialTheme.colorScheme.outlineVariant else Color(0xFFFDE68A).copy(alpha = 0.75f)
+                            ),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
                             Box(
@@ -4709,7 +4743,8 @@ fun DashboardSickChildItem(
     onDelete: () -> Unit
 ) {
     val isEn = LocalAppStrings.current.isEnglish
-    val accentColor = if (record.faskes.contains("Wates", ignoreCase = true)) Color(0xFF00695C) else Color(0xFF2E7D32)
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val accentColor = if (record.faskes.contains("Wates", ignoreCase = true)) Color(0xFFB45309) else Color(0xFFD97706)
     val isToday = DateUtils.isToday(record.planDate)
 
     ElevatedCard(
@@ -4802,8 +4837,11 @@ fun DashboardSickChildItem(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .background(
-                            if (isToday) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f)
-                            else accentColor.copy(alpha = 0.08f)
+                            if (isToday) {
+                                if (isDarkSurface) Color(0xFF78350F).copy(alpha = 0.28f) else Color(0xFFFEF3C7).copy(alpha = 0.72f)
+                            } else {
+                                accentColor.copy(alpha = 0.09f)
+                            }
                         )
                         .padding(horizontal = 8.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
