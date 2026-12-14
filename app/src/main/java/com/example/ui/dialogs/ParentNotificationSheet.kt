@@ -440,6 +440,7 @@ fun ParentNotificationSheet(
         }
     }
 }
+}
 
 private fun categoryVisual(category: ParentNotifCategory): Pair<ImageVector, Color> {
     return when (category) {

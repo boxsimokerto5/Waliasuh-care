@@ -1047,6 +1047,7 @@ fun DaftarHaidSheet(
                 }
             }
         }
+        }
     }
 
     // Pop-up Laporan Haid Hari Ini (Cetak/Bagikan PDF Berkop Multi-Tenant & Teks WA)

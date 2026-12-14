@@ -885,6 +885,7 @@ fun PilihAnakAsuhSheet(
             }
         }
     }
+    }
 
     if (showInviteTandemDialog) {
         InviteTandemDialog(
