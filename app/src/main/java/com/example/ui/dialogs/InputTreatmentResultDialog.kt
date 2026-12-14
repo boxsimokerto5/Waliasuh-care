@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MedicalRecord
 import com.example.ui.components.FaskesBadge
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 import java.util.Calendar
@@ -116,9 +118,10 @@ fun InputTreatmentResultDialog(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
+        val isUks = record.faskes.contains("UKS", ignoreCase = true)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -130,33 +133,27 @@ fun InputTreatmentResultDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val isUks = record.faskes.contains("UKS", ignoreCase = true)
-
-                // Header Title
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.MedicalServices,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isUks) {
-                            if (isEn) "Enter Diagnosis & UKS Handling" else "Input Diagnosa & Penanganan UKS"
-                        } else {
-                            if (isEn) "Enter Diagnosis & Treatment Result" else "Input Diagnosa & Hasil Berobat"
-                        },
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                PopupGradientHeader(
+                    title = if (isUks) {
+                        if (isEn) "Enter Diagnosis & UKS Handling" else "Input Diagnosa & Penanganan UKS"
+                    } else {
+                        if (isEn) "Enter Diagnosis & Treatment Result" else "Input Diagnosa & Hasil Berobat"
+                    },
+                    subtitle = "${record.studentName} • ${record.faskes}",
+                    icon = Icons.Default.MedicalServices,
+                    palette = PopupHeaderPalettes.EmeraldGreen,
+                    onDismiss = onDismiss,
+                    closeContentDescription = s.cancel
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 12.dp, bottom = 24.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
 
                 // Info Banner (Compact)
                 Card(
@@ -585,6 +582,7 @@ fun InputTreatmentResultDialog(
                         )
                     }
                 }
+            }
             }
         }
     }

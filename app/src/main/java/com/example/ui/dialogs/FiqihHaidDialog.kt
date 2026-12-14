@@ -1,5 +1,8 @@
 package com.example.ui.dialogs
 
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,7 +72,7 @@ fun FiqihHaidDialog(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -80,64 +83,22 @@ fun FiqihHaidDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                PopupGradientHeader(
+                    title = if (isEn) "Fiqih Haid & Women's Guide" else "Panduan & Fiqih Haid Wanita",
+                    subtitle = if (isEn) "Islamic Shariah Rules & App Instructions" else "Kaidah Syariat Islam & Petunjuk Aplikasi",
+                    icon = Icons.Default.MenuBook,
+                    palette = PopupHeaderPalettes.PlumMagenta,
+                    onDismiss = onDismiss,
+                    closeContentDescription = s.nav.close,
+                    closeTestTag = "btn_close_fiqih_guide"
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 10.dp, bottom = 24.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFCCFBF1)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MenuBook,
-                                contentDescription = null,
-                                tint = Color(0xFF0F766E),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = if (isEn) "Fiqih Haid & Women's Guide" else "Panduan & Fiqih Haid Wanita",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (isEn) "Islamic Shariah Rules & App Instructions" else "Kaidah Syariat Islam & Petunjuk Aplikasi",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_fiqih_guide")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = s.nav.close,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
 
                 // Tabs Navigation
                 PrimaryTabRow(
@@ -178,6 +139,7 @@ fun FiqihHaidDialog(
                         2 -> AmalanHaidSection()
                         3 -> PanduanScanSection()
                     }
+                }
                 }
             }
         }

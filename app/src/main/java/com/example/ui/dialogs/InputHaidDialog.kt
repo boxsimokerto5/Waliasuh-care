@@ -50,6 +50,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -184,7 +186,7 @@ fun InputHaidDialog(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -195,63 +197,24 @@ fun InputHaidDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 28.dp)
-                    .verticalScroll(rememberScrollState())
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                PopupGradientHeader(
+                    title = if (isEn) "Input Haid Record" else "Input Pendataan Haid",
+                    subtitle = if (isEn) "Select student, set Haid day, & add notes" else "Pilih siswi, tentukan hari haid ke-..., & catatan",
+                    icon = Icons.Default.Female,
+                    palette = PopupHeaderPalettes.RosePink,
+                    onDismiss = onDismiss,
+                    closeContentDescription = appStrings.nav.close,
+                    closeTestTag = "btn_close_input_haid"
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 12.dp, bottom = 28.dp)
+                        .verticalScroll(rememberScrollState())
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFFCE7F3)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Female,
-                                contentDescription = null,
-                                tint = Color(0xFFDB2777),
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = if (isEn) "Input Haid Record" else "Input Pendataan Haid",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (isEn) "Select student, set Haid day, & add notes" else "Pilih siswi, tentukan hari haid ke-..., & catatan",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_input_haid")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = appStrings.nav.close,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -697,6 +660,7 @@ fun InputHaidDialog(
                         fontWeight = FontWeight.Bold
                     )
                 }
+                }
             }
         }
     }
@@ -772,7 +736,7 @@ fun InputHaidDialog(
             onDismissRequest = { pendingAlreadyActiveHaid = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
+            dragHandle = null,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Box(
@@ -783,44 +747,23 @@ fun InputHaidDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 540.dp)
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 28.dp)
-                        .testTag("sheet_active_haid_checkin"),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .testTag("sheet_active_haid_checkin")
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    PopupGradientHeader(
+                        title = if (isEn) "Student Still in Daftar Haid" else "Siswi Masih di Daftar Haid",
+                        subtitle = "${student.name} • ${if (isEn) "Haid Day ${activeRec.durationDays}" else "Haid Hari ke-${activeRec.durationDays}"}",
+                        icon = if (alreadyCheckedToday) Icons.Default.VerifiedUser else Icons.Default.Warning,
+                        palette = PopupHeaderPalettes.RosePink,
+                        onDismiss = { pendingAlreadyActiveHaid = null },
+                        closeContentDescription = appStrings.nav.close
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 12.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFFCE7F3)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (alreadyCheckedToday) Icons.Default.VerifiedUser else Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = if (alreadyCheckedToday) Color(0xFF059669) else Color(0xFFD97706),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isEn) "Student Still in Daftar Haid" else "Siswi Masih di Daftar Haid",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "${student.name} • ${if (isEn) "Haid Day ${activeRec.durationDays}" else "Haid Hari ke-${activeRec.durationDays}"}",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFDB2777)
-                            )
-                        }
-                    }
 
                     // Status Check-In Hari Ini
                     Row(
@@ -939,6 +882,7 @@ fun InputHaidDialog(
                                 fontWeight = FontWeight.Bold
                             )
                         }
+                    }
                     }
                 }
             }

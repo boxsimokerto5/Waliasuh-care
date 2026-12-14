@@ -1,5 +1,8 @@
 package com.example.ui.dialogs
 
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -283,7 +286,7 @@ fun SuciTissueVerificationSheet(
         onDismissRequest = onCancelStaySuci,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -294,48 +297,26 @@ fun SuciTissueVerificationSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header Peringatan
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                PopupGradientHeader(
+                    title = if (isEn) "Detected Still in Daftar Suci!" else "Terindikasi Masih di Daftar Suci!",
+                    subtitle = if (isEn) {
+                        "Suci Day $suciDay (less than 15 Suci days)"
+                    } else {
+                        "Suci Hari ke-$suciDay (belum genap 15 hari masa suci)"
+                    },
+                    icon = Icons.Default.Warning,
+                    palette = PopupHeaderPalettes.CrimsonRed,
+                    onDismiss = onCancelStaySuci,
+                    closeContentDescription = s.nav.close
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 12.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFFEE2E2)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = Color(0xFFDC2626),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = if (isEn) "Detected Still in Daftar Suci!" else "Terindikasi Masih di Daftar Suci!",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFB91C1C)
-                        )
-                        Text(
-                            text = if (isEn) {
-                                "Suci Day $suciDay (less than 15 Suci days)"
-                            } else {
-                                "Suci Hari ke-$suciDay (belum genap 15 hari masa suci)"
-                            },
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFD97706)
-                        )
-                    }
-                }
 
                 // Detail status siswi di Daftar Suci
                 Card(
@@ -458,6 +439,7 @@ fun SuciTissueVerificationSheet(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                }
                 }
             }
         }

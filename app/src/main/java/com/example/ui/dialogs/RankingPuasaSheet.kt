@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.FastingJenjangHelper
 import com.example.data.model.FastingRecord
 import com.example.data.model.FastingSession
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 import java.util.Calendar
@@ -151,7 +153,7 @@ fun RankingPuasaSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -162,42 +164,26 @@ fun RankingPuasaSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                PopupGradientHeader(
+                    title = if (isEn) "Puasa Ranking & Session History" else "Ranking & History Sesi Puasa",
+                    subtitle = if (isEn) {
+                        "Student Puasa participation ranking & complete session history"
+                    } else {
+                        "Peringkat keaktifan puasa siswa & riwayat seluruh sesi"
+                    },
+                    icon = Icons.Default.EmojiEvents,
+                    palette = PopupHeaderPalettes.AmberBronze,
+                    onDismiss = onDismiss,
+                    closeContentDescription = s.nav.close,
+                    closeTestTag = "btn_close_ranking_puasa"
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isEn) "Puasa Ranking & Session History" else "Ranking & History Sesi Puasa",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = if (isEn) {
-                                "Student Puasa participation ranking & complete session history"
-                            } else {
-                                "Peringkat keaktifan puasa siswa & riwayat seluruh sesi"
-                            },
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_ranking_puasa")
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = s.nav.close)
-                    }
-                }
 
                 TabRow(
                     selectedTabIndex = selectedTab,
@@ -487,6 +473,7 @@ fun RankingPuasaSheet(
                     }
                 }
             }
+        }
         }
     }
 

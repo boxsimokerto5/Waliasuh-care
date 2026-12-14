@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -59,6 +58,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -149,7 +150,7 @@ fun WaliGallerySheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -161,95 +162,26 @@ fun WaliGallerySheet(
                     .fillMaxWidth()
                     .widthIn(max = 620.dp)
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 16.dp)
-                    .testTag("sheet_wali_gallery"),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .testTag("sheet_wali_gallery")
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                PopupGradientHeader(
+                    title = if (isEn) "Caregiver Activity Gallery" else "Galeri Wali Asuh",
+                    subtitle = if (isEn) {
+                        "Share activity moments to parents' phone galleries"
+                    } else {
+                        "Bagikan momen kegiatan ke Galeri HP Orang Tua"
+                    },
+                    icon = Icons.Default.PhotoLibrary,
+                    palette = PopupHeaderPalettes.TealOcean,
+                    onDismiss = onDismiss,
+                    closeContentDescription = if (isEn) "Close" else "Tutup"
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFCCFBF1)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PhotoLibrary,
-                                contentDescription = null,
-                                tint = Color(0xFF0F766E),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = if (isEn) "Caregiver Activity Gallery" else "Galeri Wali Asuh",
-                                fontSize = 16.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (isEn) {
-                                    "Temporary R2 relay -> auto-saved to parents' phone galleries"
-                                } else {
-                                    "Relay R2 sementara -> tersimpan di Galeri HP Orang Tua"
-                                },
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = if (isEn) "Close" else "Tutup")
-                    }
-                }
-
-                // Info efisiensi penyimpanan R2 + PocketBase
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDFA)),
-                    border = BorderStroke(1.dp, Color(0xFF99F6E4))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(11.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CloudDone,
-                            contentDescription = null,
-                            tint = Color(0xFF0F766E),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = if (isEn) {
-                                "Photos are compressed (~150KB), relayed via PocketBase + Cloudflare R2, and auto-saved into each matching parent's phone gallery. Server media is automatically cleared once all parents download or when retention expires."
-                            } else {
-                                "Foto dikompresi otomatis (~150KB), ditampung sementara di PocketBase + Cloudflare R2, dan langsung tersimpan ke Galeri HP orang tua yang memiliki wali asuh sama. File di server otomatis dibersihkan saat masa aktif habis atau semua ortu sudah mengunduh."
-                            },
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            color = Color(0xFF134E4A),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
 
                 Button(
                     onClick = { showCreateDialog = true },
@@ -273,7 +205,7 @@ fun WaliGallerySheet(
                                 if (isEn) "Uploading ${uploadProgress.first}/${uploadProgress.second} photos..."
                                 else "Mengunggah ${uploadProgress.first}/${uploadProgress.second} foto..."
                             } else {
-                                if (isEn) "Compressing & Uploading..." else "Mengompresi & Mengunggah..."
+                                if (isEn) "Preparing & Uploading..." else "Menyiapkan & Mengunggah..."
                             },
                             fontWeight = FontWeight.Bold
                         )
@@ -357,10 +289,11 @@ fun WaliGallerySheet(
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Row(
+                                            modifier = Modifier.weight(1f),
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
@@ -373,6 +306,7 @@ fun WaliGallerySheet(
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = Color(0xFF0F766E),
+                                                    maxLines = 1,
                                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                                 )
                                             }
@@ -393,13 +327,14 @@ fun WaliGallerySheet(
                                                     )
                                                     Text(
                                                         text = if (post.isMediaPurgedFromServer) {
-                                                            if (isEn) "Server file cleared" else "File server dibersihkan"
+                                                            if (isEn) "Media cleared" else "Media dibersihkan"
                                                         } else {
                                                             WaliGalleryHelper.remainingDaysText(post.expiresAt, isEn = isEn)
                                                         },
                                                         fontSize = 9.5.sp,
                                                         fontWeight = FontWeight.SemiBold,
-                                                        color = if (post.isMediaPurgedFromServer) Color(0xFF475569) else Color(0xFF1D4ED8)
+                                                        color = if (post.isMediaPurgedFromServer) Color(0xFF475569) else Color(0xFF1D4ED8),
+                                                        maxLines = 1
                                                     )
                                                 }
                                             }
@@ -407,7 +342,8 @@ fun WaliGallerySheet(
                                         Text(
                                             text = DateUtils.formatDateTime(post.createdAt, lang),
                                             fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
                                         )
                                     }
 
@@ -442,9 +378,9 @@ fun WaliGallerySheet(
                                                 )
                                                 Text(
                                                     text = if (isEn) {
-                                                        "Server copy cleared to save storage; parents who downloaded still keep it in their phone gallery."
+                                                        "Photo cleared after delivery; parents who downloaded still keep it in their phone gallery."
                                                     } else {
-                                                        "File sementara di server/R2 sudah dibersihkan untuk hemat kuota. Orang tua yang sudah mengunduh tetap memilikinya di Galeri HP."
+                                                        "Foto sudah dibersihkan setelah dikirim. Orang tua yang sudah mengunduh tetap memilikinya di Galeri HP."
                                                     },
                                                     fontSize = 11.sp,
                                                     color = Color(0xFF475569)
@@ -466,10 +402,11 @@ fun WaliGallerySheet(
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Row(
+                                                modifier = Modifier.weight(1f),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
@@ -489,7 +426,9 @@ fun WaliGallerySheet(
                                                     },
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = Color(0xFF047857)
+                                                    color = Color(0xFF047857),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                             Text(
@@ -499,7 +438,8 @@ fun WaliGallerySheet(
                                                     if (isEn) "All Foster Kids" else "Semua Anak Binaan"
                                                 },
                                                 fontSize = 10.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1
                                             )
                                         }
                                         if (expectedCount > 0) {
@@ -542,7 +482,7 @@ fun WaliGallerySheet(
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Text(
-                                                    text = if (isEn) "Clear Server File" else "Hemat Server",
+                                                    text = if (isEn) "Clear Media" else "Bersihkan Media",
                                                     fontSize = 11.5.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = Color(0xFF0F766E),
@@ -582,6 +522,7 @@ fun WaliGallerySheet(
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -626,9 +567,9 @@ fun WaliGallerySheet(
             text = {
                 Text(
                     if (isEn) {
-                        "This removes the post from server/R2 and parent portals (parents who already saved to their phone gallery keep their local copy)."
+                        "This removes the post from parent portals (parents who already saved to their phone gallery keep their local copy)."
                     } else {
-                        "Postingan dan file di server/R2 akan dihapus dari daftar (orang tua yang sudah menyimpan ke Galeri HP tetap menyimpan salinannya)."
+                        "Postingan dan fotonya akan dihapus dari daftar (orang tua yang sudah menyimpan ke Galeri HP tetap menyimpan salinannya)."
                     }
                 )
             },
@@ -743,29 +684,25 @@ fun CreateWaliGalleryPostDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp)
-                        .testTag("dialog_create_wali_gallery"),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .testTag("dialog_create_wali_gallery")
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    PopupGradientHeader(
+                        title = if (isEn) "Post to Parent Gallery" else "Posting Galeri Wali Asuh",
+                        subtitle = if (isEn) "Up to $maxPhotos activity photos" else "Unggah hingga $maxPhotos foto kegiatan",
+                        icon = Icons.Default.AddPhotoAlternate,
+                        palette = PopupHeaderPalettes.TealOcean,
+                        showDragHandle = false,
+                        onDismiss = { if (!isPublishing) onDismiss() },
+                        closeContentDescription = if (isEn) "Close" else "Tutup"
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = if (isEn) "Post to Parent Gallery" else "Posting Galeri Wali Asuh",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(
-                            onClick = onDismiss,
-                            enabled = !isPublishing,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = if (isEn) "Close" else "Tutup")
-                        }
-                    }
 
                     // Zero-permission Multi-Photo Picker (Max 6)
                     Surface(
@@ -969,9 +906,9 @@ fun CreateWaliGalleryPostDialog(
                                 )
                                 Text(
                                     text = if (isEn) {
-                                        "Pick 1–$maxPhotos photos at once • Auto-compressed before upload"
+                                        "Pick 1–$maxPhotos activity photos at once"
                                     } else {
-                                        "Bisa pilih 1–$maxPhotos foto sekaligus • Otomatis dikompres agar hemat kuota & R2"
+                                        "Bisa pilih 1–$maxPhotos foto kegiatan sekaligus"
                                     },
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1116,7 +1053,7 @@ fun CreateWaliGalleryPostDialog(
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = if (isEn) "Temporary Server Retention (Auto-Clean R2)" else "Masa Simpan Sementara di Server R2",
+                        text = if (isEn) "Photo Display Duration" else "Masa Aktif Foto",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -1189,6 +1126,7 @@ fun CreateWaliGalleryPostDialog(
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
                 }
             }
             }

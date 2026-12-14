@@ -367,9 +367,9 @@ fun ParentChatMessagesList(
                                                     Spacer(modifier = Modifier.width(5.dp))
                                                     Text(
                                                         text = if (isEn) {
-                                                            if (msg.isDownloadedByRecipient) "Clean R2 Relay (Downloaded)" else "Clean R2 Relay"
+                                                            if (msg.isDownloadedByRecipient) "Clear Media (Downloaded)" else "Clear Media"
                                                         } else {
-                                                            if (msg.isDownloadedByRecipient) "Hemat R2 (Sudah Diunduh)" else "Hemat Server R2"
+                                                            if (msg.isDownloadedByRecipient) "Bersihkan (Sudah Diunduh)" else "Bersihkan Media"
                                                         },
                                                         fontSize = 10.5.sp,
                                                         fontWeight = FontWeight.Medium
@@ -405,9 +405,9 @@ fun ParentChatMessagesList(
                                                     )
                                                     Text(
                                                         text = if (isEn) {
-                                                            "Photo relay cleaned from server R2 after delivery."
+                                                            "Photo cleared after delivery."
                                                         } else {
-                                                            "Foto telah dibersihkan dari server R2 untuk menghemat ruang."
+                                                            "Foto telah dibersihkan setelah terkirim."
                                                         },
                                                         fontSize = 11.sp,
                                                         lineHeight = 14.sp,
@@ -556,9 +556,9 @@ fun ChatAutoSaveToggleStrip(
                 )
                 Text(
                     text = if (isEn) {
-                        "R2 temporary relay -> Pictures/WaliAsuhCare"
+                        "Saved neatly to your Phone Gallery"
                     } else {
-                        "Estafet R2 sementara -> Pictures/WaliAsuhCare"
+                        "Tersimpan rapi ke Galeri HP Anda"
                     },
                     fontSize = 10.sp,
                     color = Color(0xFF0F766E),
@@ -656,9 +656,9 @@ fun ChatPhotoComposerBar(
                         )
                         Text(
                             text = if (isEn) {
-                                "Compressed & relayed via R2 -> Phone Gallery"
+                                "Ready to send to recipient's Phone Gallery"
                             } else {
-                                "Dikompresi & estafet R2 -> Galeri HP penerima"
+                                "Siap dikirim ke Galeri HP penerima"
                             },
                             fontSize = 10.5.sp,
                             color = Color(0xFF0F766E),

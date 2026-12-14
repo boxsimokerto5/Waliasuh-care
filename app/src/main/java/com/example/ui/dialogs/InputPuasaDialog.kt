@@ -70,6 +70,8 @@ import com.example.data.model.FastingJenjangHelper
 import com.example.data.model.FastingRecord
 import com.example.data.model.FastingSession
 import com.example.ui.components.FastingSessionDropdown
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.ui.components.sortedNewestFirst
 import com.example.ui.theme.WaliPrimary
 import com.example.util.DateUtils
@@ -164,22 +166,7 @@ fun InputPuasaDialog(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-            }
-        },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -193,87 +180,28 @@ fun InputPuasaDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 620.dp)
-                    .padding(horizontal = 14.dp)
-                    .padding(bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Header ringkas 1 baris judul + 1 baris subjudul
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                PopupGradientHeader(
+                    title = if (isEn) "Input Student Puasa" else "Input Puasa Siswa",
+                    subtitle = if (selectedSession != null) {
+                        val badge = if (isEn) "${sessionRecords.size} Registered" else "${sessionRecords.size} Terdaftar"
+                        val hint = if (isEn) "Scan card or search student name" else "Scan kartu atau ketik nama siswa"
+                        "$badge • $hint"
+                    } else {
+                        if (isEn) "Scan card or search student name" else "Scan kartu atau ketik nama siswa"
+                    },
+                    icon = Icons.Default.RestaurantMenu,
+                    palette = PopupHeaderPalettes.GoldenYellow,
+                    onDismiss = onDismiss,
+                    closeContentDescription = appStrings.nav.close,
+                    closeTestTag = "btn_close_input_puasa"
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(tealLight),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.RestaurantMenu,
-                                contentDescription = null,
-                                tint = tealPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = if (isEn) "Input Student Puasa" else "Input Puasa Siswa",
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (selectedSession != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(tealLight)
-                                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isEn) "${sessionRecords.size} Registered" else "${sessionRecords.size} Terdaftar",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = tealPrimary,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                text = if (isEn) "Scan card or search student name" else "Scan kartu atau ketik nama siswa",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_input_puasa")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = appStrings.nav.close,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
 
                 if (availableSessions.isEmpty()) {
                     Card(
@@ -660,6 +588,7 @@ fun InputPuasaDialog(
                     }
                 }
             }
+        }
         }
     }
 

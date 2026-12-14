@@ -197,9 +197,9 @@ fun ParentGalleryContent(
                             )
                             Text(
                                 text = if (isEn) {
-                                    "Works like WhatsApp: saved locally to Pictures/WaliAsuhCare so server quota stays light."
+                                    "Automatically saved to your phone gallery so your child's activity moments stay safe."
                                 } else {
-                                    "Seperti WhatsApp: otomatis disimpan ke Pictures/WaliAsuhCare agar tetap ada walau file sementara di server dibersihkan."
+                                    "Otomatis tersimpan ke Galeri HP agar momen kegiatan ananda selalu aman di perangkat Anda."
                                 },
                                 fontSize = 10.5.sp,
                                 lineHeight = 14.sp,
@@ -452,9 +452,9 @@ fun ParentGalleryContent(
                                     )
                                     Text(
                                         text = if (isEn) {
-                                            "Temporary media on server has expired/been cleared to save storage."
+                                            "Photo display period has ended. Saved copies remain in your phone gallery."
                                         } else {
-                                            "Foto sementara di server sudah dibersihkan/kedaluwarsa karena melewati masa simpan untuk menghemat penyimpanan."
+                                            "Masa tampil foto sudah berakhir. Jika sudah sempat tersimpan, foto tetap ada di Galeri HP Anda."
                                         },
                                         fontSize = 11.5.sp,
                                         color = Color(0xFF475569)
@@ -528,7 +528,7 @@ fun ParentGalleryContent(
                                 }
                             } else {
                                 Text(
-                                    text = if (isEn) "Unavailable" else "Sudah tidak di server",
+                                    text = if (isEn) "Unavailable" else "Masa tampil berakhir",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

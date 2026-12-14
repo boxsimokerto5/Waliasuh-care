@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.ChildStudent
 import com.example.data.model.MedicalRecord
 import com.example.data.model.SchoolProfile
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.ui.theme.WaliPrimary
 import com.example.util.DateUtils
 import com.example.util.PdfReportGenerator
@@ -88,33 +90,53 @@ fun MonthlyReportDialog(
     schoolProfile: SchoolProfile = SchoolProfile(),
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val isEn = s.isEnglish
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetSubtitle = schoolProfile.schoolName.trim().ifBlank {
+        "Wali Asuh Care"
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            MonthlyReportContent(
-                records = records,
-                students = students,
-                waliName = waliName,
-                schoolProfile = schoolProfile,
-                showCloseButton = true,
-                fillAvailableHeight = false,
-                onDismiss = onDismiss,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 20.dp)
-            )
+            ) {
+                PopupGradientHeader(
+                    title = if (isEn) "Monthly Health Report" else "Laporan Bulanan Kesehatan",
+                    subtitle = sheetSubtitle,
+                    icon = Icons.Default.Assessment,
+                    palette = PopupHeaderPalettes.WarmOrange,
+                    onDismiss = onDismiss,
+                    closeContentDescription = s.close,
+                    closeTestTag = "btn_close_monthly_report"
+                )
+                MonthlyReportContent(
+                    records = records,
+                    students = students,
+                    waliName = waliName,
+                    schoolProfile = schoolProfile,
+                    showCloseButton = true,
+                    showHeader = false,
+                    fillAvailableHeight = false,
+                    onDismiss = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 10.dp, bottom = 20.dp)
+                )
+            }
         }
     }
 }
@@ -128,6 +150,7 @@ fun MonthlyReportContent(
     schoolProfile: SchoolProfile = SchoolProfile(),
     isPetugasKesehatan: Boolean = false,
     showCloseButton: Boolean = false,
+    showHeader: Boolean = true,
     fillAvailableHeight: Boolean = true,
     onDismiss: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -334,59 +357,61 @@ fun MonthlyReportContent(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (showHeader) {
+                    // Header
                     Row(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Assessment,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Assessment,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isEn) "Monthly Health Report" else "Laporan Bulanan Kesehatan",
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = activeSchoolTitle,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isEn) "Monthly Health Report" else "Laporan Bulanan Kesehatan",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = activeSchoolTitle,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    if (showCloseButton) {
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.size(48.dp).testTag("btn_close_monthly_report")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = s.close,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        if (showCloseButton) {
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.size(48.dp).testTag("btn_close_monthly_report")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = s.close,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }

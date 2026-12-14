@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MedicalRecord
 import com.example.data.model.SchoolProfile
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 
@@ -151,7 +153,7 @@ _${footerOrg}_
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -162,26 +164,23 @@ _${footerOrg}_
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isEn) "WhatsApp Report" else "Laporan WhatsApp",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                PopupGradientHeader(
+                    title = if (isEn) "WhatsApp Report" else "Laporan WhatsApp",
+                    subtitle = "${record.studentName} • ${record.faskes}",
+                    icon = Icons.Default.Share,
+                    palette = PopupHeaderPalettes.EmeraldGreen,
+                    onDismiss = onDismiss,
+                    closeContentDescription = s.close
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 12.dp, bottom = 24.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
 
                 Text(
                     text = if (isPetugasKesehatan) {
@@ -275,6 +274,7 @@ _${footerOrg}_
                         Text(if (isEn) "Send / Share" else "Kirim / Bagikan", fontSize = 11.sp)
                     }
                 }
+            }
             }
         }
     }

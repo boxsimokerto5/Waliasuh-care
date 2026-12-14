@@ -74,10 +74,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.data.model.ChildStudent
 import com.example.data.model.IncomingTandemRequestBundle
 import com.example.data.model.TandemWaliHelper
 import com.example.data.model.WaliAccount
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.ui.components.StudentAvatar
 import com.example.util.i18n.LocalAppStrings
 
@@ -204,7 +207,7 @@ fun PilihAnakAsuhSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -216,92 +219,57 @@ fun PilihAnakAsuhSheet(
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFE0E7FF)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PersonAdd,
-                                contentDescription = null,
-                                tint = Color(0xFF4338CA),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = if (isEn) "Foster Students & Tandem Team" else "Anak Asuh & Tim Tandem",
-                                fontSize = 16.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (isEn) {
-                                    "Caregiver: $currentWaliDisplayName • ${myClaimedStudents.size} active"
-                                } else {
-                                    "Pembina: $currentWaliDisplayName • ${myClaimedStudents.size} anak aktif"
-                                },
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (myPrimaryStudents.isNotEmpty() && invitableWalis.isNotEmpty()) {
+                PopupGradientHeader(
+                    title = if (isEn) "Foster Students & Tandem Team" else "Anak Asuh & Tim Tandem",
+                    subtitle = if (isEn) {
+                        "Caregiver: $currentWaliDisplayName • ${myClaimedStudents.size} active"
+                    } else {
+                        "Pembina: $currentWaliDisplayName • ${myClaimedStudents.size} anak aktif"
+                    },
+                    icon = Icons.Default.PersonAdd,
+                    palette = PopupHeaderPalettes.IndigoNavy,
+                    onDismiss = onDismiss,
+                    closeContentDescription = if (isEn) "Close" else "Tutup",
+                    trailingContent = if (myPrimaryStudents.isNotEmpty() && invitableWalis.isNotEmpty()) {
+                        {
                             OutlinedButton(
                                 onClick = { showInviteTandemDialog = true },
                                 shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                border = BorderStroke(1.dp, Color(0xFF4F46E5).copy(alpha = 0.45f)),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color.White.copy(alpha = 0.18f),
+                                    contentColor = Color.White
+                                ),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
                                 modifier = Modifier
-                                    .heightIn(min = 40.dp)
+                                    .heightIn(min = 36.dp)
                                     .testTag("btn_open_invite_tandem")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.GroupAdd,
                                     contentDescription = null,
-                                    tint = Color(0xFF4338CA),
-                                    modifier = Modifier.size(16.dp)
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (isEn) "Invite Tandem" else "Undang Tandem",
+                                    text = if (isEn) "Invite" else "Undang",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF4338CA)
+                                    color = Color.White
                                 )
                             }
-                            Spacer(modifier = Modifier.width(4.dp))
                         }
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = if (isEn) "Close" else "Tutup"
-                            )
-                        }
-                    }
-                }
+                    } else null
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 10.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
 
                 // Incoming Tandem Request Bundles (untuk Wali Utama)
                 if (incomingTandemBundles.isNotEmpty()) {
@@ -1147,150 +1115,169 @@ private fun InviteTandemDialog(
         mutableStateListOf<Long>().apply { addAll(eligibleStudents.map { it.id }) }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (isEn) "Invite Tandem Caregiver" else "Undang Rekan Wali Tandem",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = if (isEn) {
-                        "Select colleague (max 2 tandem partners per student):"
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                PopupGradientHeader(
+                    title = if (isEn) "Invite Tandem Caregiver" else "Undang Rekan Wali Tandem",
+                    subtitle = if (isEn) {
+                        "Share foster care duties (max 2 partners per student)"
                     } else {
-                        "Pilih rekan Wali Asuh (maksimal 2 tandem per anak):"
+                        "Bagikan pengasuhan bersama rekan wali asuh"
                     },
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    icon = Icons.Default.GroupAdd,
+                    palette = PopupHeaderPalettes.IndigoNavy,
+                    showDragHandle = false,
+                    onDismiss = onDismiss,
+                    closeContentDescription = if (isEn) "Close" else "Tutup"
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    invitableWalis.forEach { acc ->
-                        val isSel = selectedWali?.username == acc.username && selectedWali?.name == acc.name
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isSel) Color(0xFFEEF2FF) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                            border = BorderStroke(1.dp, if (isSel) Color(0xFF4F46E5) else MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedWali = acc }
-                                .testTag("invite_wali_option_${acc.username}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(acc.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                    if (acc.titlePosition.isNotBlank()) {
-                                        Text(acc.titlePosition, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                                if (isSel) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF4F46E5), modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                HorizontalDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = if (isEn) "Apply to Students (${chosenIds.size}/${eligibleStudents.size})" else "Anak Asuh (${chosenIds.size}/${eligibleStudents.size})",
+                        text = if (isEn) {
+                            "Select colleague (max 2 tandem partners per student):"
+                        } else {
+                            "Pilih rekan Wali Asuh (maksimal 2 tandem per anak):"
+                        },
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (eligibleStudents.isNotEmpty()) {
-                        TextButton(
-                            onClick = {
-                                if (chosenIds.size == eligibleStudents.size) chosenIds.clear()
-                                else {
-                                    chosenIds.clear()
-                                    chosenIds.addAll(eligibleStudents.map { it.id })
-                                }
-                            }
-                        ) {
-                            Text(
-                                text = if (chosenIds.size == eligibleStudents.size) {
-                                    if (isEn) "Clear All" else "Batal Semua"
-                                } else {
-                                    if (isEn) "Select All" else "Pilih Semua"
-                                },
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-                }
-                if (eligibleStudents.isEmpty()) {
-                    Text(
-                        text = if (isEn) "No eligible students with open tandem slots." else "Semua anak utama Anda sudah penuh atau sudah terhubung dengan rekan ini.",
-                        fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                } else {
-                    eligibleStudents.forEach { st ->
-                        val checked = st.id in chosenIds
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (checked) chosenIds.remove(st.id) else chosenIds.add(st.id)
-                                },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { c ->
-                                    if (c) {
-                                        if (st.id !in chosenIds) chosenIds.add(st.id)
-                                    } else {
-                                        chosenIds.remove(st.id)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        invitableWalis.forEach { acc ->
+                            val isSel = selectedWali?.username == acc.username && selectedWali?.name == acc.name
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSel) Color(0xFFEEF2FF) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                border = BorderStroke(1.dp, if (isSel) Color(0xFF4F46E5) else MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selectedWali = acc }
+                                    .testTag("invite_wali_option_${acc.username}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(acc.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                        if (acc.titlePosition.isNotBlank()) {
+                                            Text(acc.titlePosition, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    if (isSel) {
+                                        Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF4F46E5), modifier = Modifier.size(18.dp))
                                     }
                                 }
-                            )
-                            Text("${st.name} (${st.classGrade.ifBlank { "-" }})", fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isEn) "Apply to Students (${chosenIds.size}/${eligibleStudents.size})" else "Anak Asuh (${chosenIds.size}/${eligibleStudents.size})",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (eligibleStudents.isNotEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    if (chosenIds.size == eligibleStudents.size) chosenIds.clear()
+                                    else {
+                                        chosenIds.clear()
+                                        chosenIds.addAll(eligibleStudents.map { it.id })
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = if (chosenIds.size == eligibleStudents.size) {
+                                        if (isEn) "Clear All" else "Batal Semua"
+                                    } else {
+                                        if (isEn) "Select All" else "Pilih Semua"
+                                    },
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                    if (eligibleStudents.isEmpty()) {
+                        Text(
+                            text = if (isEn) "No eligible students with open tandem slots." else "Semua anak utama Anda sudah penuh atau sudah terhubung dengan rekan ini.",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        eligibleStudents.forEach { st ->
+                            val checked = st.id in chosenIds
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (checked) chosenIds.remove(st.id) else chosenIds.add(st.id)
+                                    },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { c ->
+                                        if (c) {
+                                            if (st.id !in chosenIds) chosenIds.add(st.id)
+                                        } else {
+                                            chosenIds.remove(st.id)
+                                        }
+                                    }
+                                )
+                                Text("${st.name} (${st.classGrade.ifBlank { "-" }})", fontSize = 12.sp)
+                            }
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val wali = selectedWali ?: return@Button
-                    val targetList = eligibleStudents.filter { it.id in chosenIds }
-                    onConfirmInvite(wali, targetList)
-                },
-                enabled = selectedWali != null && chosenIds.isNotEmpty(),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("btn_confirm_invite_tandem")
-            ) {
-                Text(if (isEn) "Add Tandem (${chosenIds.size})" else "Tambahkan (${chosenIds.size})")
-            }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) {
-                Text(if (isEn) "Cancel" else "Batal")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(if (isEn) "Cancel" else "Batal")
+                    }
+                    Button(
+                        onClick = {
+                            val wali = selectedWali ?: return@Button
+                            val targetList = eligibleStudents.filter { it.id in chosenIds }
+                            onConfirmInvite(wali, targetList)
+                        },
+                        enabled = selectedWali != null && chosenIds.isNotEmpty(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4338CA)),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_confirm_invite_tandem")
+                    ) {
+                        Text(if (isEn) "Add Tandem (${chosenIds.size})" else "Tambahkan (${chosenIds.size})")
+                    }
+                }
             }
         }
-    )
+    }
 }

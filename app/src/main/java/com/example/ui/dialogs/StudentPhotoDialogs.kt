@@ -83,6 +83,8 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.data.model.ChildStudent
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.ui.components.StudentAvatar
 import com.example.util.i18n.LocalAppStrings
 import java.io.File
@@ -471,7 +473,7 @@ fun StudentPhotoManagerDialog(
         onDismissRequest = { if (!isUploading) onDismiss() },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -482,52 +484,24 @@ fun StudentPhotoManagerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp)
-                    .testTag("dialog_student_photo_manager"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .testTag("dialog_student_photo_manager")
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AddAPhoto,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = if (isEn) "Student Profile Photo" else "Foto Profil Siswa",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        enabled = !isUploading,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = if (isEn) "Close" else "Tutup"
-                        )
-                    }
-                }
-
-                Text(
-                    text = "${student.name} • ${student.classGrade.ifBlank { "-" }}",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                PopupGradientHeader(
+                    title = if (isEn) "Student Profile Photo" else "Foto Profil Siswa",
+                    subtitle = "${student.name} • ${student.classGrade.ifBlank { "-" }}",
+                    icon = Icons.Default.AddAPhoto,
+                    palette = PopupHeaderPalettes.SkyCyan,
+                    onDismiss = { if (!isUploading) onDismiss() },
+                    closeContentDescription = if (isEn) "Close" else "Tutup"
                 )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 14.dp, bottom = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
 
                 Box(
                     modifier = Modifier
@@ -656,15 +630,16 @@ fun StudentPhotoManagerDialog(
 
                 Text(
                     text = if (isEn) {
-                        "Photos are automatically resized & compressed to lightweight WebP, synced to PocketBase, and shown on the Parent Portal."
+                        "Profile photos are automatically adjusted and shown on ID cards and the Parent Portal."
                     } else {
-                        "Foto otomatis dirapikan & dikompres ke format WebP ringan, disinkronkan ke server, dan langsung tampil di halaman Orang Tua."
+                        "Foto profil otomatis disesuaikan dan langsung tampil di kartu serta halaman Orang Tua."
                     },
                     fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     lineHeight = 16.sp
                 )
+                }
             }
         }
     }

@@ -85,6 +85,8 @@ import com.example.data.model.PedomanRiskCategory
 import com.example.data.model.PelanggaranHelper
 import com.example.data.model.PelanggaranRecord
 import com.example.data.model.TandemWaliHelper
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 import java.util.Calendar
@@ -229,7 +231,7 @@ fun PelanggaranInputSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -244,45 +246,23 @@ fun PelanggaranInputSheet(
                     .imePadding()
                     .testTag("pelanggaran_input_sheet")
             ) {
-                // Header
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (recordToEdit != null) {
-                                if (isEn) "Edit Violation Case" else "Edit Catatan Pelanggaran"
-                            } else {
-                                if (isEn) "Log Student Violation" else "Catat Pelanggaran & Pembinaan"
-                            },
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = if (isEn) {
-                                "52-Rule Pedoman Matrix • Auto SLA & Cumulative Points"
-                            } else {
-                                "Mengacu Pedoman 52 Pasal • Hitung Poin & SLA Otomatis"
-                            },
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_pelanggaran_input")
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = if (isEn) "Close" else "Tutup")
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                PopupGradientHeader(
+                    title = if (recordToEdit != null) {
+                        if (isEn) "Edit Violation Case" else "Edit Catatan Pelanggaran"
+                    } else {
+                        if (isEn) "Log Student Violation" else "Catat Pelanggaran & Pembinaan"
+                    },
+                    subtitle = if (isEn) {
+                        "52-Rule Pedoman Matrix • Auto SLA & Cumulative Points"
+                    } else {
+                        "Mengacu Pedoman 52 Pasal • Hitung Poin & SLA Otomatis"
+                    },
+                    icon = Icons.Default.Warning,
+                    palette = PopupHeaderPalettes.CrimsonRed,
+                    onDismiss = onDismiss,
+                    closeContentDescription = if (isEn) "Close" else "Tutup",
+                    closeTestTag = "btn_close_pelanggaran_input"
+                )
 
                 // Scrollable Form Body
                 Column(

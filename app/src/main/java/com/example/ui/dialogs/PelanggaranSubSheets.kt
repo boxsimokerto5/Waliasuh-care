@@ -54,6 +54,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -121,7 +123,7 @@ fun PelanggaranRekamAnakSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -132,33 +134,14 @@ fun PelanggaranRekamAnakSheet(
                     .navigationBarsPadding()
                     .testTag("pelanggaran_rekam_anak_sheet")
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isEn) "Student Conduct Records" else "Rekam Pelanggaran & Poin Anak",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = if (isEn) "Tap any student to open full attached discipline history" else "Ketuk anak untuk melihat riwayat poin & kasus melekat",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = if (isEn) "Close" else "Tutup")
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                PopupGradientHeader(
+                    title = if (isEn) "Student Conduct Records" else "Rekam Pelanggaran & Poin Anak",
+                    subtitle = if (isEn) "Tap any student to open full attached discipline history" else "Ketuk anak untuk melihat riwayat poin & kasus melekat",
+                    icon = Icons.Default.Search,
+                    palette = PopupHeaderPalettes.CrimsonRed,
+                    onDismiss = onDismiss,
+                    closeContentDescription = if (isEn) "Close" else "Tutup"
+                )
 
                 LazyColumn(
                     modifier = Modifier
@@ -326,7 +309,7 @@ fun PelanggaranTindakLanjutSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -337,30 +320,14 @@ fun PelanggaranTindakLanjutSheet(
                     .navigationBarsPadding()
                     .testTag("pelanggaran_tindak_lanjut_sheet")
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isEn) "Follow-Up, SLA & Sanctions" else "Tindak Lanjut, SLA & Sanksi",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = if (isEn) "24h Severe / 48h Moderate SLA Queue & Case Actions" else "Antrean SLA ≤24j / ≤48j, Pembinaan & Eskalasi",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = if (isEn) "Close" else "Tutup")
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                PopupGradientHeader(
+                    title = if (isEn) "Follow-Up, SLA & Sanctions" else "Tindak Lanjut, SLA & Sanksi",
+                    subtitle = if (isEn) "24h Severe / 48h Moderate SLA Queue & Case Actions" else "Antrean SLA ≤24j / ≤48j, Pembinaan & Eskalasi",
+                    icon = Icons.Default.Psychology,
+                    palette = PopupHeaderPalettes.PurpleViolet,
+                    onDismiss = onDismiss,
+                    closeContentDescription = if (isEn) "Close" else "Tutup"
+                )
 
                 Row(
                     modifier = Modifier
@@ -676,7 +643,7 @@ fun PelanggaranRekapSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -687,30 +654,14 @@ fun PelanggaranRekapSheet(
                     .navigationBarsPadding()
                     .testTag("pelanggaran_rekap_sheet")
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isEn) "Violation Recap & Official PDF" else "Rekapitulasi & Berita Acara PDF",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = if (isEn) "${students.size} students monitored • School Satgas SR Report" else "${students.size} siswa dipantau • Laporan Resmi Satgas SR",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = if (isEn) "Close" else "Tutup")
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                PopupGradientHeader(
+                    title = if (isEn) "Violation Recap & Official PDF" else "Rekapitulasi & Berita Acara PDF",
+                    subtitle = if (isEn) "${students.size} students monitored • School Satgas SR Report" else "${students.size} siswa dipantau • Laporan Resmi Satgas SR",
+                    icon = Icons.Default.PictureAsPdf,
+                    palette = PopupHeaderPalettes.RoyalBlue,
+                    onDismiss = onDismiss,
+                    closeContentDescription = if (isEn) "Close" else "Tutup"
+                )
 
                 LazyColumn(
                     modifier = Modifier

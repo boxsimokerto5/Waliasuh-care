@@ -722,7 +722,7 @@ fun ParentChristianWorshipContent(
                                 }
                             } else if (rec.isMediaPurgedFromServer || isExpired) {
                                 Text(
-                                    text = if (isEn) "Server photo retention (90 days) ended." else "Foto arsip server (masa simpan 90 hari selesai).",
+                                    text = if (isEn) "Photo display period (90 days) ended." else "Masa tampil foto (90 hari) telah selesai.",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

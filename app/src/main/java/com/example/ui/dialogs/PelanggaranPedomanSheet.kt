@@ -58,6 +58,8 @@ import com.example.data.model.CumulativeThresholdBand
 import com.example.data.model.PedomanPelanggaranCatalog
 import com.example.data.model.PedomanRiskCategory
 import com.example.data.model.PelanggaranRuleSpec
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.i18n.LocalAppStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,7 +87,7 @@ fun PelanggaranPedomanSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -99,48 +101,15 @@ fun PelanggaranPedomanSheet(
                     .navigationBarsPadding()
                     .testTag("pelanggaran_pedoman_sheet")
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MenuBook,
-                            contentDescription = null,
-                            tint = Color(0xFFB91C1C),
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column {
-                            Text(
-                                text = if (isEn) "52-Rule Conduct Guidelines" else "Pedoman Acuan 52 Pasal Pelanggaran",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = if (isEn) "24 Minor • 16 Moderate • 12 Severe • Cumulative Bands" else "24 Ringan • 16 Sedang • 12 Berat • Ambang Akumulasi",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_pelanggaran_pedoman")
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = if (isEn) "Close" else "Tutup")
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                PopupGradientHeader(
+                    title = if (isEn) "52-Rule Conduct Guidelines" else "Pedoman Acuan 52 Pasal Pelanggaran",
+                    subtitle = if (isEn) "24 Minor • 16 Moderate • 12 Severe • Cumulative Bands" else "24 Ringan • 16 Sedang • 12 Berat • Ambang Akumulasi",
+                    icon = Icons.Default.MenuBook,
+                    palette = PopupHeaderPalettes.AmberBronze,
+                    onDismiss = onDismiss,
+                    closeContentDescription = if (isEn) "Close" else "Tutup",
+                    closeTestTag = "btn_close_pelanggaran_pedoman"
+                )
 
                 LazyColumn(
                     modifier = Modifier

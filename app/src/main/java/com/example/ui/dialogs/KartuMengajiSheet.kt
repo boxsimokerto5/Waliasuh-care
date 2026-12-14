@@ -78,6 +78,8 @@ import com.example.data.model.FastingJenjangHelper
 import com.example.data.model.MengajiHelper
 import com.example.data.model.MengajiRecord
 import com.example.data.model.SchoolProfile
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.DateUtils
 import com.example.util.PdfReportGenerator
 import com.example.util.TopOnAdManager
@@ -155,22 +157,7 @@ fun KartuMengajiSheet(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
         ),
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-            }
-        },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -184,46 +171,26 @@ fun KartuMengajiSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 660.dp)
-                    .padding(horizontal = 14.dp)
-                    .padding(bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                PopupGradientHeader(
+                    title = if (isEn) "Print Mengaji Progress Card" else "Cetak Kartu Mengaji Bulanan",
+                    subtitle = if (isEn) {
+                        "Monthly columns: No, Date, Volume, Page, Fluency & Guardian Sign"
+                    } else {
+                        "Tabel bulanan: No, Tanggal, Jilid, Halaman, Keterangan & Paraf Wali"
+                    },
+                    icon = Icons.Default.Print,
+                    palette = PopupHeaderPalettes.TealOcean,
+                    onDismiss = onDismiss,
+                    closeContentDescription = s.nav.close,
+                    closeTestTag = "btn_close_kartu_mengaji"
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isEn) "Print Mengaji Progress Card" else "Cetak Kartu Mengaji Bulanan",
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (isEn) {
-                                "Monthly columns: No, Date, Volume, Page, Fluency & Guardian Sign"
-                            } else {
-                                "Tabel bulanan: No, Tanggal, Jilid, Halaman, Keterangan & Paraf Wali"
-                            },
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_kartu_mengaji")
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = s.nav.close, modifier = Modifier.size(20.dp))
-                    }
-                }
 
                 // Reward Ad Declaration before Printing/PDF
                 val currentStudent = selectedStudent
@@ -701,6 +668,7 @@ fun KartuMengajiSheet(
                     }
                 }
             }
+        }
         }
     }
 }

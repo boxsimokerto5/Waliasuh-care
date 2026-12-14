@@ -75,6 +75,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.DateUtils
 import com.example.util.WaliNotifCategory
 import com.example.util.WaliNotifPriority
@@ -126,7 +128,7 @@ fun WaliNotificationSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -137,73 +139,48 @@ fun WaliNotificationSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 620.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
-                    .testTag("sheet_wali_notifications"),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .testTag("sheet_wali_notifications")
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isLight) Color(0xFFE0F2FE) else accentBlue.copy(alpha = 0.2f),
-                            modifier = Modifier.size(42.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.NotificationsActive,
-                                    contentDescription = null,
-                                    tint = accentBlue,
-                                    modifier = Modifier.size(22.dp)
+                PopupGradientHeader(
+                    title = if (isEn) "Caregiver Notification Center" else "Pusat Notifikasi Wali Asuh",
+                    subtitle = if (unreadCount > 0) {
+                        if (isEn) {
+                            "$unreadCount active alerts • $highCount High • $mediumCount Med • $normalCount Routine"
+                        } else {
+                            "$unreadCount belum dibaca • $highCount Tinggi • $mediumCount Menengah • $normalCount Rutin"
+                        }
+                    } else {
+                        if (isEn) "All alerts have been reviewed" else "Semua notifikasi & pengingat sudah terbaca"
+                    },
+                    icon = Icons.Default.NotificationsActive,
+                    palette = PopupHeaderPalettes.SkyCyan,
+                    onDismiss = onDismiss,
+                    closeContentDescription = if (isEn) "Close" else "Tutup",
+                    trailingContent = if (unreadCount > 0) {
+                        {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color(0xFFDC2626)
+                            ) {
+                                Text(
+                                    text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                 )
                             }
                         }
-                        Column {
-                            Text(
-                                text = if (isEn) "Caregiver Notification Center" else "Pusat Notifikasi Wali Asuh",
-                                fontSize = 16.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (unreadCount > 0) {
-                                    if (isEn) {
-                                        "$unreadCount active alerts • $highCount High • $mediumCount Med • $normalCount Routine"
-                                    } else {
-                                        "$unreadCount belum dibaca • $highCount Tinggi • $mediumCount Menengah • $normalCount Rutin"
-                                    }
-                                } else {
-                                    if (isEn) "All alerts have been reviewed" else "Semua notifikasi & pengingat sudah terbaca"
-                                },
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (unreadCount > 0) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color(0xFFDC2626)
-                        ) {
-                            Text(
-                                text = if (unreadCount > 99) "99+" else unreadCount.toString(),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
+                    } else null
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 10.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
 
                 LazyColumn(
                     modifier = Modifier
@@ -711,6 +688,7 @@ fun WaliNotificationSheet(
                         )
                     }
                 }
+            }
             }
         }
     }

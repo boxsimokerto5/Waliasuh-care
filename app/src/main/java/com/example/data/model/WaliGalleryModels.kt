@@ -133,11 +133,11 @@ object WaliGalleryHelper {
     }
 
     fun remainingDaysText(expiresAt: Long, nowMillis: Long = System.currentTimeMillis(), isEn: Boolean): String {
-        if (expiresAt <= 0L) return if (isEn) "Temporary relay" else "Relay sementara"
+        if (expiresAt <= 0L) return if (isEn) "Active" else "Aktif"
         val diff = expiresAt - nowMillis
-        if (diff <= 0L) return if (isEn) "Expired on server" else "Kedaluwarsa di server"
+        if (diff <= 0L) return if (isEn) "Expired" else "Masa aktif habis"
         val days = ((diff + DAY_MILLIS - 1L) / DAY_MILLIS).toInt().coerceAtLeast(1)
-        return if (isEn) "$days day(s) left on server" else "Sisa $days hari di server"
+        return if (isEn) "Active $days d" else "Aktif $days hari"
     }
 
     fun matchesWaliOwner(

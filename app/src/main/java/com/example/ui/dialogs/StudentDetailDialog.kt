@@ -91,6 +91,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -125,6 +126,7 @@ import com.example.data.model.StudentReligionHelper
 import com.example.ui.UserRole
 import com.example.ui.components.ControlBadge
 import com.example.ui.components.FaskesBadge
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.ui.components.StudentAvatar
 import com.example.ui.components.StudentLargeProfilePhoto
 import com.example.util.DateUtils
@@ -320,7 +322,7 @@ fun StudentDetailDialog(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -331,155 +333,202 @@ fun StudentDetailDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 620.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 16.dp)
-                    .testTag("student_detail_sheet"),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .testTag("student_detail_sheet")
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // Full-bleed RoyalBlue Gradient Header
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.horizontalGradient(PopupHeaderPalettes.RoyalBlue.gradientColors))
+                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 14.dp)
                 ) {
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        val hasPhoto = student.photoUrl.isNotBlank() || student.photoFallbackUrl.isNotBlank()
                         Box(
                             modifier = Modifier
-                                .size(56.dp)
+                                .width(38.dp)
+                                .height(4.dp)
                                 .clip(CircleShape)
-                                .let { mod ->
-                                    when {
-                                        onUploadStudentPhoto != null -> mod.clickable { showPhotoManager = true }
-                                        hasPhoto -> mod.clickable { showPhotoPreview = true }
-                                        else -> mod
+                                .background(Color.White.copy(alpha = 0.45f))
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val hasPhoto = student.photoUrl.isNotBlank() || student.photoFallbackUrl.isNotBlank()
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                                    .let { mod ->
+                                        when {
+                                            onUploadStudentPhoto != null -> mod.clickable { showPhotoManager = true }
+                                            hasPhoto -> mod.clickable { showPhotoPreview = true }
+                                            else -> mod
+                                        }
+                                    }
+                                    .testTag("btn_student_photo_action"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                StudentAvatar(
+                                    name = student.name,
+                                    gender = student.gender,
+                                    size = 54.dp,
+                                    photoUrl = student.photoUrl,
+                                    photoFallbackUrl = student.photoFallbackUrl
+                                )
+                                if (onUploadStudentPhoto != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF1D4ED8))
+                                            .border(1.5.dp, Color.White, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.AddAPhoto,
+                                            contentDescription = if (isEn) "Manage Student Photo" else "Kelola Foto Siswa",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(11.dp)
+                                        )
                                     }
                                 }
-                                .testTag("btn_student_photo_action"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            StudentAvatar(
-                                name = student.name,
-                                gender = student.gender,
-                                size = 54.dp,
-                                photoUrl = student.photoUrl,
-                                photoFallbackUrl = student.photoFallbackUrl
-                            )
-                            if (onUploadStudentPhoto != null) {
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                Text(
+                                    text = student.name,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    StudentChipBadge(
+                                        text = if (isMale) "Putra (L)" else "Putri (P)",
+                                        bgColor = if (isMale) Color(0xFFDBEAFE) else Color(0xFFFCE7F3),
+                                        textColor = if (isMale) Color(0xFF1E40AF) else Color(0xFF9D174D)
+                                    )
+                                    if (resolvedJenjang.isNotBlank()) {
+                                        StudentChipBadge(
+                                            text = resolvedJenjang,
+                                            bgColor = Color(0xFFDCFCE7),
+                                            textColor = Color(0xFF166534)
+                                        )
+                                    }
+                                    if (student.classGrade.isNotBlank()) {
+                                        StudentChipBadge(
+                                            text = student.classGrade,
+                                            bgColor = Color.White.copy(alpha = 0.92f),
+                                            textColor = Color(0xFF1E3A8A)
+                                        )
+                                    }
+                                    if (isChristianStudent) {
+                                        Box(modifier = Modifier.testTag("tag_student_detail_christian_badge")) {
+                                            StudentChipBadge(
+                                                text = if (isEn) "✝ Christian" else "✝ Agama Kristen",
+                                                bgColor = Color(0xFFE0E7FF),
+                                                textColor = Color(0xFF3730A3)
+                                            )
+                                        }
+                                    }
+                                    if (StudentDetailTab.PELANGGARAN in effectiveAllowedTabs && pelanggaranSummary.totalPoints > 0) {
+                                        Box(modifier = Modifier.testTag("tag_student_detail_pelanggaran_points")) {
+                                            StudentChipBadge(
+                                                text = "${pelanggaranSummary.totalPoints} Poin",
+                                                bgColor = Color(pelanggaranSummary.thresholdBand.bgHex),
+                                                textColor = Color(pelanggaranSummary.thresholdBand.accentHex)
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "NIS / NISN: ${student.nis.ifBlank { "-" }} • ${if (isEn) "School ID" else "ID Sekolah"}: ${student.schoolId}",
+                                    fontSize = 11.sp,
+                                    color = Color.White.copy(alpha = 0.88f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (onEditStudent != null) {
+                                IconButton(
+                                    onClick = { onEditStudent(student) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("btn_edit_student_detail")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.20f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = if (isEn) "Edit Student Profile" else "Edit Profil Siswa",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("btn_close_student_detail")
+                            ) {
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .size(20.dp)
+                                        .size(32.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary)
-                                        .border(1.5.dp, Color.White, CircleShape),
+                                        .background(Color.White.copy(alpha = 0.20f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.AddAPhoto,
-                                        contentDescription = if (isEn) "Manage Student Photo" else "Kelola Foto Siswa",
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = s.nav.close,
                                         tint = Color.White,
-                                        modifier = Modifier.size(11.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f, fill = false)) {
-                            Text(
-                                text = student.name,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                StudentChipBadge(
-                                    text = if (isMale) "Putra (L)" else "Putri (P)",
-                                    bgColor = if (isMale) Color(0xFFDBEAFE) else Color(0xFFFCE7F3),
-                                    textColor = if (isMale) Color(0xFF1E40AF) else Color(0xFF9D174D)
-                                )
-                                if (resolvedJenjang.isNotBlank()) {
-                                    StudentChipBadge(
-                                        text = resolvedJenjang,
-                                        bgColor = Color(0xFFDCFCE7),
-                                        textColor = Color(0xFF166534)
-                                    )
-                                }
-                                if (student.classGrade.isNotBlank()) {
-                                    StudentChipBadge(
-                                        text = student.classGrade,
-                                        bgColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        textColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
-                                if (isChristianStudent) {
-                                    Box(modifier = Modifier.testTag("tag_student_detail_christian_badge")) {
-                                        StudentChipBadge(
-                                            text = if (isEn) "✝ Christian" else "✝ Agama Kristen",
-                                            bgColor = Color(0xFFE0E7FF),
-                                            textColor = Color(0xFF3730A3)
-                                        )
-                                    }
-                                }
-                                if (StudentDetailTab.PELANGGARAN in effectiveAllowedTabs && pelanggaranSummary.totalPoints > 0) {
-                                    Box(modifier = Modifier.testTag("tag_student_detail_pelanggaran_points")) {
-                                        StudentChipBadge(
-                                            text = "${pelanggaranSummary.totalPoints} Poin",
-                                            bgColor = Color(pelanggaranSummary.thresholdBand.bgHex),
-                                            textColor = Color(pelanggaranSummary.thresholdBand.accentHex)
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = "NIS / NISN: ${student.nis.ifBlank { "-" }} • ${if (isEn) "School ID" else "ID Sekolah"}: ${student.schoolId}",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (onEditStudent != null) {
-                            IconButton(
-                                onClick = { onEditStudent(student) },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("btn_edit_student_detail")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = if (isEn) "Edit Student Profile" else "Edit Profil Siswa",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("btn_close_student_detail")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = s.nav.close
-                            )
                         }
                     }
                 }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 10.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
 
                 // Peringatan frekuensi sakit / alergi
                 if (thisMonthCount >= 2) {
@@ -2545,6 +2594,7 @@ fun StudentDetailDialog(
                     ) {
                         Text(s.nav.close, fontSize = 12.sp)
                     }
+                }
                 }
                 }
             }

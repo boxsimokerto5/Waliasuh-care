@@ -1410,12 +1410,12 @@ internal fun LazyListScope.orangTuaCategoryItems(
                 )
                 CartoonMenuCard(
                     title = if (isEn) "Caregiver Gallery" else "Galeri Wali Asuh",
-                    subtitle = if (isEn) "Activity Photos • Auto-Save to Parent Gallery" else "Foto Kegiatan • Estafet ke Galeri HP Ortu",
+                    subtitle = if (isEn) "Activity Photos • Save to Parent Gallery" else "Foto Kegiatan • Galeri HP Ortu",
                     imageRes = R.drawable.img_menu_kunjungan,
                     badgeText = if (waliGalleryPostsCount > 0) {
                         "$waliGalleryPostsCount ${if (isEn) "Photos" else "Foto"}"
                     } else {
-                        if (isEn) "Relay R2" else "Estafet R2"
+                        if (isEn) "Gallery" else "Galeri"
                     },
                     badgeBg = Color(0xFFCCFBF1),
                     badgeColor = Color(0xFF0F766E),

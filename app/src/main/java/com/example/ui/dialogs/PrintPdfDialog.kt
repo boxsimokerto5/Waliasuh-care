@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.ChildStudent
 import com.example.data.model.MedicalRecord
 import com.example.data.model.SchoolProfile
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.ui.components.StudentAvatar
 import com.example.ui.theme.WaliPrimary
 import com.example.util.DateUtils
@@ -153,7 +155,7 @@ fun PrintPdfDialog(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -164,62 +166,27 @@ fun PrintPdfDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Header Dialog
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                PopupGradientHeader(
+                    title = if (isEn) "Print Screening PDF Recap" else "Cetak Rekap Screening PDF",
+                    subtitle = if (isEn) {
+                        "Official document • ${schoolProfile.schoolName.ifBlank { schoolProfile.shortName }}"
+                    } else {
+                        "Dokumen resmi ${schoolProfile.schoolName.ifBlank { schoolProfile.shortName }}"
+                    },
+                    icon = Icons.Default.PictureAsPdf,
+                    palette = PopupHeaderPalettes.IndigoNavy,
+                    onDismiss = onDismiss,
+                    closeContentDescription = s.close
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 12.dp, bottom = 24.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFFE0F2FE)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PictureAsPdf,
-                                contentDescription = null,
-                                tint = Color(0xFF0284C7),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isEn) "Print Screening PDF Recap" else "Cetak Rekap Screening PDF",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (isEn) {
-                                    "Official document • ${schoolProfile.schoolName.ifBlank { schoolProfile.shortName }}"
-                                } else {
-                                    "Dokumen resmi ${schoolProfile.schoolName.ifBlank { schoolProfile.shortName }}"
-                                },
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = s.close)
-                    }
-                }
 
                 // Identitas Anak Asuh
                 Card(
@@ -514,6 +481,7 @@ fun PrintPdfDialog(
                     },
                     accentColor = WaliPrimary
                 )
+            }
             }
         }
     }

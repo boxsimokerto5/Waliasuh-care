@@ -66,6 +66,8 @@ import com.example.data.model.VisitHelper
 import com.example.data.model.VisitLaunchStage
 import com.example.data.model.VisitSession
 import com.example.data.model.VisitSessionSwap
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.VisitCircularPdfConfig
 import com.example.util.VisitCircularPdfHelper
 import com.example.util.i18n.LocalAppStrings
@@ -182,59 +184,19 @@ fun VisitCircularPdfDialog(
                 tonalElevation = 6.dp
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                // Header
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFCCFBF1),
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Description,
-                                contentDescription = null,
-                                tint = Color(0xFF0F766E),
-                                modifier = Modifier.padding(8.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = if (isEn) "Monthly Visit Circular PDF" else "Generate PDF Edaran Kunjungan",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = if (isEn) {
-                                    "1 combined PDF with cover notice & session-grouped student lists"
-                                } else {
-                                    "1 file PDF surat edaran & lampiran seluruh anak per sesi"
-                                },
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = s.close
-                        )
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                PopupGradientHeader(
+                    title = if (isEn) "Monthly Visit Circular PDF" else "Generate PDF Edaran Kunjungan",
+                    subtitle = if (isEn) {
+                        "1 combined PDF with cover notice & session-grouped student lists"
+                    } else {
+                        "1 file PDF surat edaran & lampiran seluruh anak per sesi"
+                    },
+                    icon = Icons.Default.Description,
+                    palette = PopupHeaderPalettes.IndigoNavy,
+                    showDragHandle = false,
+                    onDismiss = onDismiss,
+                    closeContentDescription = s.close
+                )
 
                 Column(
                     modifier = Modifier

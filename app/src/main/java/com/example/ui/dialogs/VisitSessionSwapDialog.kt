@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,13 +27,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.ChildStudent
 import com.example.data.model.VisitHelper
@@ -63,6 +65,8 @@ import com.example.data.model.VisitLaunchStage
 import com.example.data.model.VisitRecord
 import com.example.data.model.VisitSession
 import com.example.data.model.VisitSessionSwap
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.i18n.LocalAppStrings
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -109,76 +113,49 @@ fun VisitSessionSwapDialog(
 
     val selectedTarget = candidateTargets.firstOrNull { it.id == selectedTargetId }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false
-        ),
-        modifier = Modifier
-            .fillMaxWidth(0.94f)
-            .systemBarsPadding()
-            .imePadding()
-            .padding(vertical = 12.dp)
-            .testTag("dialog_visit_session_swap"),
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFDBEAFE)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.SwapHoriz,
-                            contentDescription = null,
-                            tint = primaryIndigo,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = if (isEn) "Move Visit Session" else "Tukar Sesi Kunjungan",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = student.name,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = primaryIndigo,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("btn_close_swap_dialog")
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = s.nav.close)
-                }
-            }
-        },
-        text = {
-            Column(
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .widthIn(max = 560.dp)
+                    .testTag("dialog_visit_session_swap"),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp
             ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    PopupGradientHeader(
+                        title = if (isEn) "Move Visit Session" else "Tukar Sesi Kunjungan",
+                        subtitle = student.name,
+                        icon = Icons.Default.SwapHoriz,
+                        palette = PopupHeaderPalettes.RoyalBlue,
+                        showDragHandle = false,
+                        onDismiss = onDismiss,
+                        closeContentDescription = s.nav.close,
+                        closeTestTag = "btn_close_swap_dialog"
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                 // Info anak asuh & sesi saat ini
                 val distLabel = VisitHelper.displayDistrict(VisitHelper.resolveStudentDistrictKey(student), isEn)
                 Card(
@@ -441,35 +418,42 @@ fun VisitSessionSwapDialog(
                             .testTag("input_swap_reason")
                     )
                 }
-            }
-        },
-        confirmButton = {
-            if (selectedTarget != null) {
-                Button(
-                    onClick = { onConfirmSwap(selectedTarget, reasonInput, clearPriorCheckIn) },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = primaryIndigo),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("btn_confirm_visit_swap")
-                ) {
-                    Text(
-                        text = if (isEn) "Move Session" else "Simpan Pindah Sesi",
-                        fontWeight = FontWeight.Bold
-                    )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_cancel_visit_swap")
+                        ) {
+                            Text(s.cancel)
+                        }
+                        if (selectedTarget != null) {
+                            Button(
+                                onClick = { onConfirmSwap(selectedTarget, reasonInput, clearPriorCheckIn) },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = primaryIndigo),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_confirm_visit_swap")
+                            ) {
+                                Text(
+                                    text = if (isEn) "Move Session" else "Simpan Pindah Sesi",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("btn_cancel_visit_swap")
-            ) {
-                Text(s.cancel)
-            }
         }
-    )
+    }
 }

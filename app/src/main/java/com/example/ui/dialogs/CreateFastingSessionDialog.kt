@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -41,6 +42,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 
@@ -65,117 +72,132 @@ fun CreateFastingSessionDialog(
         "Puasa Sunnah"
     )
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.RestaurantMenu, contentDescription = null, tint = Color(0xFF0F766E))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    if (isEn) "Create New Puasa Session" else "Buat Sesi Puasa Baru",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (isEn) "Quick select Puasa type:" else "Pilih cepat jenis puasa:",
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    quickTitles.forEach { qt ->
-                        FilterChip(
-                            selected = title.equals(qt, ignoreCase = true),
-                            onClick = { title = qt },
-                            label = { Text(qt, fontSize = 11.sp) }
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(if (isEn) "Puasa Session Name *" else "Nama Sesi Puasa *") },
-                    placeholder = { Text(if (isEn) "Example: Puasa Senin Kamis" else "Contoh: Puasa Senin Kamis") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_fasting_session_title")
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                PopupGradientHeader(
+                    title = if (isEn) "Create New Puasa Session" else "Buat Sesi Puasa Baru",
+                    subtitle = if (isEn) "Schedule a fasting activity session" else "Jadwalkan sesi puasa untuk pencatatan siswa",
+                    icon = Icons.Default.RestaurantMenu,
+                    palette = PopupHeaderPalettes.GoldenYellow,
+                    onDismiss = onDismiss,
+                    closeContentDescription = appStrings.cancel,
+                    showDragHandle = false
                 )
 
-                OutlinedButton(
-                    onClick = { showDatePicker = true },
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("btn_pick_fasting_session_date")
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        Icons.Default.CalendarToday,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = Color(0xFF0F766E)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "${if (isEn) "Date" else "Tanggal"}: ${DateUtils.formatFullDate(selectedDateMillis, appStrings.language)}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = if (isEn) "Quick select Puasa type:" else "Pilih cepat jenis puasa:",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text(if (isEn) "Notes (Optional)" else "Keterangan (Opsional)") },
-                    placeholder = {
-                        Text(
-                            if (isEn) "Example: Sahur at 03:30 WIB in common kitchen" else "Contoh: Sahur pukul 03.30 WIB di dapur umum"
-                        )
-                    },
-                    maxLines = 2,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (title.isNotBlank()) {
-                        onConfirm(title.trim(), selectedDateMillis, description.trim())
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        quickTitles.forEach { qt ->
+                            FilterChip(
+                                selected = title.equals(qt, ignoreCase = true),
+                                onClick = { title = qt },
+                                label = { Text(qt, fontSize = 11.sp) }
+                            )
+                        }
                     }
-                },
-                enabled = title.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("btn_save_fasting_session")
-            ) {
-                Text(if (isEn) "Create Session" else "Buat Sesi", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) {
-                Text(appStrings.cancel)
+
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text(if (isEn) "Puasa Session Name *" else "Nama Sesi Puasa *") },
+                        placeholder = { Text(if (isEn) "Example: Puasa Senin Kamis" else "Contoh: Puasa Senin Kamis") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_fasting_session_title")
+                    )
+
+                    OutlinedButton(
+                        onClick = { showDatePicker = true },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_pick_fasting_session_date")
+                    ) {
+                        Icon(
+                            Icons.Default.CalendarToday,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = Color(0xFFB45309)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${if (isEn) "Date" else "Tanggal"}: ${DateUtils.formatFullDate(selectedDateMillis, appStrings.language)}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it },
+                        label = { Text(if (isEn) "Notes (Optional)" else "Keterangan (Opsional)") },
+                        placeholder = {
+                            Text(
+                                if (isEn) "Example: Sahur at 03:30 WIB in common kitchen" else "Contoh: Sahur pukul 03.30 WIB di dapur umum"
+                            )
+                        },
+                        maxLines = 2,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text(appStrings.cancel)
+                        }
+                        Button(
+                            onClick = {
+                                if (title.isNotBlank()) {
+                                    onConfirm(title.trim(), selectedDateMillis, description.trim())
+                                }
+                            },
+                            enabled = title.isNotBlank(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_save_fasting_session")
+                        ) {
+                            Text(if (isEn) "Create Session" else "Buat Sesi", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
-    )
+    }
 
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDateMillis)

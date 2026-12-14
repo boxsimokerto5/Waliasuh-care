@@ -42,6 +42,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -136,7 +138,7 @@ fun DaftarSuciSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -147,66 +149,26 @@ fun DaftarSuciSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                PopupGradientHeader(
+                    title = if (isEn) "Daftar Suci & Timeline" else "Daftar Siswi Suci & Timeline",
+                    subtitle = if (isEn) {
+                        "${suciRecords.size} Suci Records • Monitor Suci Days..."
+                    } else {
+                        "${suciRecords.size} Catatan Suci • Pantau Hari Suci ke-..."
+                    },
+                    icon = Icons.Default.Spa,
+                    palette = PopupHeaderPalettes.TealOcean,
+                    onDismiss = onDismiss,
+                    closeContentDescription = s.nav.close,
+                    closeTestTag = "btn_close_daftar_suci"
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 12.dp, bottom = 24.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFDCFCE7)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Spa,
-                                contentDescription = null,
-                                tint = Color(0xFF16A34A),
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = if (isEn) "Daftar Suci & Timeline" else "Daftar Siswi Suci & Timeline",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (isEn) {
-                                    "${suciRecords.size} Suci Records • Monitor Suci Days..."
-                                } else {
-                                    "${suciRecords.size} Catatan Suci • Pantau Hari Suci ke-..."
-                                },
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_daftar_suci")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = s.nav.close,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -463,6 +425,7 @@ fun DaftarSuciSheet(
                         }
                     }
                 }
+                }
             }
         }
     }
@@ -480,7 +443,7 @@ fun DaftarSuciSheet(
             onDismissRequest = { selectedDetailRecord = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
+            dragHandle = null,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Box(
@@ -491,64 +454,23 @@ fun DaftarSuciSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 560.dp)
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    val cleanSuciNik = com.example.util.StudentCsvParser.cleanDigitsOnly(rec.studentNik)
+                    PopupGradientHeader(
+                        title = rec.studentName,
+                        subtitle = if (cleanSuciNik.isNotBlank()) "${rec.studentClass} • ${rec.studentDorm} • NIK $cleanSuciNik" else "${rec.studentClass} • ${rec.studentDorm}",
+                        icon = Icons.Default.CheckCircle,
+                        palette = if (isStrictWatch) PopupHeaderPalettes.SkyCyan else PopupHeaderPalettes.EmeraldGreen,
+                        onDismiss = { selectedDetailRecord = null },
+                        closeContentDescription = s.nav.close
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 12.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isStrictWatch) Color(0xFFE0F2FE) else Color(0xFFDCFCE7)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = if (isStrictWatch) Color(0xFF0284C7) else Color(0xFF16A34A),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = rec.studentName,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "${rec.studentClass} • ${rec.studentDorm}",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                val cleanSuciNik = com.example.util.StudentCsvParser.cleanDigitsOnly(rec.studentNik)
-                                if (cleanSuciNik.isNotBlank()) {
-                                    Text(
-                                        text = "NIK: $cleanSuciNik",
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                        IconButton(
-                            onClick = { selectedDetailRecord = null },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = s.nav.close)
-                        }
-                    }
 
                     if (isCurrentSuciStatus) {
                         Card(
@@ -682,6 +604,7 @@ fun DaftarSuciSheet(
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -707,7 +630,7 @@ fun DaftarSuciSheet(
             onDismissRequest = { recordToDelete = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
+            dragHandle = null,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Box(
@@ -718,35 +641,22 @@ fun DaftarSuciSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 520.dp)
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    PopupGradientHeader(
+                        title = if (isEn) "Delete Suci History?" else "Hapus Riwayat Suci?",
+                        subtitle = rec.studentName,
+                        icon = Icons.Default.Delete,
+                        palette = PopupHeaderPalettes.CrimsonRed,
+                        onDismiss = { recordToDelete = null },
+                        closeContentDescription = s.nav.close
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 12.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.errorContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Text(
-                            text = if (isEn) "Delete Suci History?" else "Hapus Riwayat Suci?",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
 
                     Text(
                         text = if (isEn) {
@@ -784,6 +694,7 @@ fun DaftarSuciSheet(
                         ) {
                             Text(s.nav.delete, fontWeight = FontWeight.Bold)
                         }
+                    }
                     }
                 }
             }

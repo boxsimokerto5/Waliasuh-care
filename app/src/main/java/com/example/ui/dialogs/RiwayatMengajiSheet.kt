@@ -73,6 +73,8 @@ import com.example.data.model.ChildStudent
 import com.example.data.model.FastingJenjangHelper
 import com.example.data.model.MengajiHelper
 import com.example.data.model.MengajiRecord
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 
@@ -188,22 +190,7 @@ fun RiwayatMengajiSheet(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
         ),
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-            }
-        },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -217,46 +204,26 @@ fun RiwayatMengajiSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 660.dp)
-                    .padding(horizontal = 14.dp)
-                    .padding(bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                PopupGradientHeader(
+                    title = if (isEn) "Mengaji History & Volumes" else "Riwayat & Rekap Mengaji Anak",
+                    subtitle = if (isEn) {
+                        "${mengajiRecords.size} total entries • Track continuous progress per student"
+                    } else {
+                        "${mengajiRecords.size} setoran tercatat • Pantau kelanjutan bacaan tiap anak"
+                    },
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    palette = PopupHeaderPalettes.PlumMagenta,
+                    onDismiss = onDismiss,
+                    closeContentDescription = s.nav.close,
+                    closeTestTag = "btn_close_riwayat_mengaji"
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isEn) "Mengaji History & Volumes" else "Riwayat & Rekap Mengaji Anak",
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (isEn) {
-                                "${mengajiRecords.size} total entries • Track continuous progress per student"
-                            } else {
-                                "${mengajiRecords.size} setoran tercatat • Pantau kelanjutan bacaan tiap anak"
-                            },
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_riwayat_mengaji")
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = s.nav.close, modifier = Modifier.size(20.dp))
-                    }
-                }
 
                 TabRow(
                     selectedTabIndex = selectedTab,
@@ -606,6 +573,7 @@ fun RiwayatMengajiSheet(
                     }
                 }
             }
+        }
         }
     }
 }

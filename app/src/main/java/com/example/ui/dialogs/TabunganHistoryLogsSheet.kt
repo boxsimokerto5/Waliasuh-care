@@ -76,6 +76,8 @@ import com.example.data.model.SchoolProfile
 import com.example.data.model.TabunganHelper
 import com.example.data.model.TabunganLog
 import com.example.data.model.TabunganTransaction
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.DateUtils
 import com.example.util.PdfReportGenerator
 import com.example.util.i18n.LocalAppStrings
@@ -147,65 +149,26 @@ fun TabunganHistoryLogsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-            }
-        },
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding(),
-            contentAlignment = Alignment.Center
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-                    .padding(horizontal = 14.dp)
-                    .padding(bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isEn) "Savings History & Audit Log" else "Riwayat & Log Tabungan",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFFB45309), modifier = Modifier.size(12.dp))
-                            Text(
-                                text = if (isEn) "Private audit trail of all entries, cancellations & deletions" else "Catatan pribadi seluruh mutasi, pembatalan & penghapusan",
-                                fontSize = 11.sp,
-                                color = Color(0xFFB45309),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+            PopupGradientHeader(
+                title = if (isEn) "Savings History & Audit Log" else "Riwayat & Log Tabungan",
+                subtitle = if (isEn) "Private audit trail of all entries, cancellations & deletions" else "Catatan pribadi seluruh mutasi, pembatalan & penghapusan",
+                icon = Icons.Default.History,
+                palette = PopupHeaderPalettes.AmberBronze,
+                onDismiss = onDismiss,
+                closeContentDescription = s.nav.close,
+                closeTestTag = "btn_close_tabungan_history",
+                trailingContent = {
                     OutlinedButton(
                         onClick = {
                             val pdf = PdfReportGenerator.generateTabunganSummaryPdf(
@@ -226,24 +189,30 @@ fun TabunganHistoryLogsSheet(
                             }
                         },
                         shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.White.copy(alpha = 0.16f),
+                            contentColor = Color.White
+                        ),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("btn_tabungan_history_rekap_pdf")
                     ) {
-                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = Color(0xFF0F766E), modifier = Modifier.size(15.dp))
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("PDF", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F766E))
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_tabungan_history")
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = s.nav.close)
+                        Text("PDF", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+                    .padding(horizontal = 14.dp)
+                    .padding(top = 10.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
 
                 TabRow(
                     selectedTabIndex = selectedTab,

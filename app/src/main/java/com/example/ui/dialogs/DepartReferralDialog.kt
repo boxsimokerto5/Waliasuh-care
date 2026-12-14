@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MedicalRecord
 import com.example.ui.components.FaskesBadge
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.ui.theme.StatusDeparted
 import com.example.util.i18n.LocalAppStrings
 
@@ -99,7 +101,7 @@ fun DepartReferralDialog(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -110,49 +112,27 @@ fun DepartReferralDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Header
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+                PopupGradientHeader(
+                    title = if (isEn) "Refer & Dispatch Student" else "Rujuk & Berangkatkan Siswa",
+                    subtitle = if (isEn) {
+                        "Select an advanced referral Faskes outside UKS"
+                    } else {
+                        "Pilih faskes rujukan lanjutan di luar UKS"
+                    },
+                    icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                    palette = PopupHeaderPalettes.WarmOrange,
+                    onDismiss = onDismiss,
+                    closeContentDescription = s.cancel
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 12.dp, bottom = 24.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(StatusDeparted.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
-                            contentDescription = null,
-                            tint = StatusDeparted,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = if (isEn) "Refer & Dispatch Student" else "Rujuk & Berangkatkan Siswa",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = if (isEn) {
-                                "Select an advanced referral Faskes outside UKS"
-                            } else {
-                                "Pilih faskes rujukan lanjutan di luar UKS"
-                            },
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
 
                 // Info Siswa Card
                 Card(
@@ -362,6 +342,7 @@ fun DepartReferralDialog(
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -56,6 +56,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -150,7 +152,7 @@ fun DaftarHaidSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Box(
@@ -161,68 +163,26 @@ fun DaftarHaidSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                PopupGradientHeader(
+                    title = if (isEn) "Active Haid Student List" else "Daftar Siswi Sedang Haid",
+                    subtitle = if (isEn) {
+                        "${activeHaidRecords.size} Active Students (Max 15 Days • Auto Suci)"
+                    } else {
+                        "${activeHaidRecords.size} Santriwati Aktif (Maks 15 Hari • Auto Suci)"
+                    },
+                    icon = Icons.Default.WaterDrop,
+                    palette = PopupHeaderPalettes.RosePink,
+                    onDismiss = onDismiss,
+                    closeContentDescription = s.nav.close,
+                    closeTestTag = "btn_close_daftar_haid"
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 12.dp, bottom = 24.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFFCE7F3)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.WaterDrop,
-                                contentDescription = null,
-                                tint = Color(0xFFDB2777),
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = if (isEn) "Active Haid Student List" else "Daftar Siswi Sedang Haid",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (isEn) {
-                                    "${activeHaidRecords.size} Active Students (Max 15 Days • Auto Suci)"
-                                } else {
-                                    "${activeHaidRecords.size} Santriwati Aktif (Maks 15 Hari • Auto Suci)"
-                                },
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_daftar_haid")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = s.nav.close,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
 
                 // Ringkasan Cepat: Total Haid, Sudah Check-In Hari Ini, & Belum Check-In (klik untuk filter)
                 Row(
@@ -808,6 +768,7 @@ fun DaftarHaidSheet(
                         }
                     }
                 }
+                }
             }
         }
     }
@@ -820,7 +781,7 @@ fun DaftarHaidSheet(
             onDismissRequest = { selectedDetailRecord = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
+            dragHandle = null,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Box(
@@ -831,10 +792,22 @@ fun DaftarHaidSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 560.dp)
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    PopupGradientHeader(
+                        title = rec.studentName,
+                        subtitle = "${rec.studentClass} • ${rec.studentDorm}",
+                        icon = Icons.Default.Female,
+                        palette = if (isMaxDay) PopupHeaderPalettes.CrimsonRed else PopupHeaderPalettes.RosePink,
+                        onDismiss = { selectedDetailRecord = null },
+                        closeContentDescription = s.nav.close
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 12.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1085,7 +1058,7 @@ fun DaftarHaidSheet(
             onDismissRequest = { showDailyReportSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
+            dragHandle = null,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Box(
@@ -1096,55 +1069,22 @@ fun DaftarHaidSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 560.dp)
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    PopupGradientHeader(
+                        title = if (isEn) "Today's Haid Report" else "Laporan Haid Hari Ini",
+                        subtitle = todayFormatted,
+                        icon = Icons.Default.PictureAsPdf,
+                        palette = PopupHeaderPalettes.RosePink,
+                        onDismiss = { showDailyReportSheet = false },
+                        closeContentDescription = s.nav.close
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 12.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFFCE7F3)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.PictureAsPdf,
-                                    contentDescription = null,
-                                    tint = Color(0xFFDB2777),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (isEn) "Today's Haid Report" else "Laporan Haid Hari Ini",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = todayFormatted,
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { showDailyReportSheet = false },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = s.nav.close)
-                        }
-                    }
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -1296,6 +1236,7 @@ fun DaftarHaidSheet(
                             color = Color(0xFF059669)
                         )
                     }
+                    }
                 }
             }
         }
@@ -1311,7 +1252,7 @@ fun DaftarHaidSheet(
             onDismissRequest = { recordToEdit = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
+            dragHandle = null,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Box(
@@ -1322,22 +1263,22 @@ fun DaftarHaidSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 520.dp)
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = if (isEn) "Adjust Haid Day & Notes" else "Sesuaikan Hari Haid & Catatan",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                    PopupGradientHeader(
+                        title = if (isEn) "Adjust Haid Day & Notes" else "Sesuaikan Hari Haid & Catatan",
+                        subtitle = rec.studentName,
+                        icon = Icons.Default.Edit,
+                        palette = PopupHeaderPalettes.RosePink,
+                        onDismiss = { recordToEdit = null },
+                        closeContentDescription = s.nav.close
                     )
-                    Text(
-                        text = rec.studentName,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFDB2777)
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 12.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
 
                     Row(
                         modifier = Modifier
@@ -1413,6 +1354,7 @@ fun DaftarHaidSheet(
                             Text(if (isEn) "Save Changes" else "Simpan Perubahan", fontWeight = FontWeight.Bold)
                         }
                     }
+                    }
                 }
             }
         }
@@ -1425,7 +1367,7 @@ fun DaftarHaidSheet(
             onDismissRequest = { recordToComplete = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
+            dragHandle = null,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Box(
@@ -1436,35 +1378,22 @@ fun DaftarHaidSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 520.dp)
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    PopupGradientHeader(
+                        title = if (isEn) "Confirm Mandi Suci" else "Konfirmasi Mandi Suci",
+                        subtitle = rec.studentName,
+                        icon = Icons.Default.CheckCircle,
+                        palette = PopupHeaderPalettes.EmeraldGreen,
+                        onDismiss = { recordToComplete = null },
+                        closeContentDescription = s.nav.close
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 12.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFDCFCE7)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = Color(0xFF059669),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Text(
-                            text = if (isEn) "Confirm Mandi Suci" else "Konfirmasi Mandi Suci",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
 
                     Text(
                         text = if (isEn) {
@@ -1504,6 +1433,7 @@ fun DaftarHaidSheet(
                             Text(if (isEn) "Yes, Move to Daftar Suci" else "Ya, Pindah ke Daftar Suci", fontWeight = FontWeight.Bold)
                         }
                     }
+                    }
                 }
             }
         }
@@ -1516,7 +1446,7 @@ fun DaftarHaidSheet(
             onDismissRequest = { recordToDelete = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
+            dragHandle = null,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Box(
@@ -1527,35 +1457,22 @@ fun DaftarHaidSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 520.dp)
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    PopupGradientHeader(
+                        title = if (isEn) "Delete Haid Record?" else "Hapus Catatan Haid?",
+                        subtitle = rec.studentName,
+                        icon = Icons.Default.Delete,
+                        palette = PopupHeaderPalettes.CrimsonRed,
+                        onDismiss = { recordToDelete = null },
+                        closeContentDescription = s.nav.close
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 12.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.errorContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Text(
-                            text = if (isEn) "Delete Haid Record?" else "Hapus Catatan Haid?",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
 
                     Text(
                         text = if (isEn) "Delete Haid record for ${rec.studentName}?" else "Hapus catatan haid untuk ${rec.studentName}?",
@@ -1589,6 +1506,7 @@ fun DaftarHaidSheet(
                         ) {
                             Text(s.nav.delete, fontWeight = FontWeight.Bold)
                         }
+                    }
                     }
                 }
             }

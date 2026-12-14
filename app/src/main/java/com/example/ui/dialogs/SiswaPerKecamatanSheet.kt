@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.ChildStudent
 import com.example.data.model.VisitHelper
 import com.example.data.model.VisitSession
+import com.example.ui.components.PopupGradientHeader
+import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.i18n.LocalAppStrings
 import java.util.Locale
 
@@ -118,67 +120,37 @@ fun SiswaPerKecamatanSheet(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
         ),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.TopCenter
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            PopupGradientHeader(
+                title = if (isEn) "Students by District (Kecamatan)" else "Daftar Siswa per Kecamatan",
+                subtitle = if (isEn) {
+                    "${dynamicGroups.size} districts extracted dynamically from ${students.size} students"
+                } else {
+                    "${dynamicGroups.size} kecamatan muncul otomatis sesuai data ${students.size} siswa"
+                },
+                icon = Icons.Default.LocationCity,
+                palette = PopupHeaderPalettes.SkyCyan,
+                onDismiss = onDismiss,
+                closeContentDescription = s.nav.close,
+                closeTestTag = "btn_close_siswa_per_kecamatan"
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
-                    .navigationBarsPadding()
-                    .imePadding()
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 16.dp),
+                    .padding(top = 10.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(amberLight),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.LocationCity, contentDescription = null, tint = amberPrimary, modifier = Modifier.size(20.dp))
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = if (isEn) "Students by District (Kecamatan)" else "Daftar Siswa per Kecamatan",
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (isEn) {
-                                    "${dynamicGroups.size} districts extracted dynamically from ${students.size} students"
-                                } else {
-                                    "${dynamicGroups.size} kecamatan muncul otomatis sesuai data ${students.size} siswa"
-                                },
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_siswa_per_kecamatan")
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = s.nav.close, modifier = Modifier.size(20.dp))
-                    }
-                }
 
                 if (dynamicGroups.isEmpty()) {
                     Card(
