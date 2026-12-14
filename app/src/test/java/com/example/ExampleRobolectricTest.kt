@@ -6209,6 +6209,306 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `verify Tabungan optional photo proof 180 day retention IN OUT and auto cleanup preserves balance`(): Unit = kotlinx.coroutines.runBlocking {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    app.getSharedPreferences("waliasuh_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+    app.getSharedPreferences("waliasuh_school_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+    val db = com.example.data.database.AppDatabase.getDatabase(app)
+    val schoolId = "SCH-TAB-PROOF"
+    db.tabunganTransactionDao().deleteBySchoolId(schoolId)
+    db.tabunganLogDao().deleteBySchoolId(schoolId)
+    db.childStudentDao().deleteBySchoolId(schoolId)
+    db.waliAccountDao().deleteBySchoolId(schoolId)
+
+    db.waliAccountDao().insert(
+      com.example.data.model.WaliAccount(
+        id = 884001L,
+        name = "Ustadz Bilal",
+        username = "walibilal",
+        password = "Pass#Bilal1",
+        dormitory = "Asrama Putra",
+        role = com.example.data.model.WaliAccount.ROLE_WALI,
+        schoolId = schoolId
+      )
+    )
+    val student = com.example.data.model.ChildStudent(
+      id = 884011L,
+      name = "Farid Kamil",
+      nis = "31988411",
+      gender = "L",
+      age = 14,
+      dormitory = "Asrama Putra",
+      classGrade = "VIII-C",
+      assignedWaliUsername = "walibilal",
+      assignedWaliName = "Ustadz Bilal",
+      schoolId = schoolId
+    )
+    db.childStudentDao().insert(student)
+
+    val proofDir = java.io.File(app.filesDir, "tabungan_proofs").apply { mkdirs() }
+    val inProofFile = java.io.File(proofDir, "test_in_proof.jpg").apply {
+      writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()))
+    }
+    val outProofFile = java.io.File(proofDir, "test_out_proof.jpg").apply {
+      writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()))
+    }
+
+    val vm = com.example.ui.HealthViewModel(app)
+    vm.updateSchoolProfile(
+      com.example.data.model.SchoolProfile(
+        tenantCode = schoolId,
+        schoolName = "Pesantren Bukti Tabungan",
+        shortName = "TabProofTest"
+      )
+    )
+    org.junit.Assert.assertTrue(vm.executeLogin("walibilal", "Pass#Bilal1", rememberMe = false) is com.example.ui.LoginResult.SuccessWali)
+    for (i in 1..30) {
+      org.robolectric.shadows.ShadowLooper.idleMainLooper()
+      if (vm.students.value.any { it.id == student.id }) break
+      kotlinx.coroutines.delay(30)
+    }
+
+    // 1. Save IN transaction WITH proof photo
+    var savedInTx: com.example.data.model.TabunganTransaction? = null
+    var inOk: Boolean? = null
+    vm.saveTabunganTransaction(
+      student = student,
+      transactionType = com.example.data.model.TabunganHelper.TYPE_IN,
+      amount = 100_000L,
+      title = "Transfer Orang Tua",
+      notes = "Via transfer",
+      proofPhotoLocalPath = inProofFile.absolutePath,
+      onSavedTx = { savedInTx = it },
+      onResult = { ok, _ -> inOk = ok }
+    )
+    for (i in 1..30) {
+      org.robolectric.shadows.ShadowLooper.idleMainLooper()
+      if (inOk != null && vm.tabunganTransactions.value.size == 1) break
+      kotlinx.coroutines.delay(30)
+    }
+    assertEquals(true, inOk)
+    org.junit.Assert.assertNotNull(savedInTx)
+    assertEquals(com.example.data.model.TabunganHelper.PROOF_STATUS_ACTIVE, savedInTx!!.proofStatus)
+    assertEquals(inProofFile.absolutePath, savedInTx!!.proofPhotoLocalPath)
+    org.junit.Assert.assertNotNull(savedInTx!!.proofExpiresAt)
+    assertEquals(
+      com.example.data.model.TabunganHelper.PROOF_RETENTION_MILLIS,
+      savedInTx!!.proofExpiresAt!! - savedInTx!!.proofUploadedAt!!
+    )
+    org.junit.Assert.assertTrue(com.example.data.model.TabunganHelper.isProofActive(savedInTx!!))
+
+    // 2. Save OUT transaction WITHOUT proof photo (opsional)
+    var savedOutTx: com.example.data.model.TabunganTransaction? = null
+    var outOk: Boolean? = null
+    vm.saveTabunganTransaction(
+      student = student,
+      transactionType = com.example.data.model.TabunganHelper.TYPE_OUT,
+      amount = 35_000L,
+      title = "Beli Seragam",
+      proofPhotoLocalPath = "",
+      onSavedTx = { savedOutTx = it },
+      onResult = { ok, _ -> outOk = ok }
+    )
+    for (i in 1..30) {
+      org.robolectric.shadows.ShadowLooper.idleMainLooper()
+      if (outOk != null && vm.tabunganTransactions.value.size == 2) break
+      kotlinx.coroutines.delay(30)
+    }
+    assertEquals(true, outOk)
+    org.junit.Assert.assertNotNull(savedOutTx)
+    assertEquals(com.example.data.model.TabunganHelper.PROOF_STATUS_NONE, savedOutTx!!.proofStatus)
+    org.junit.Assert.assertFalse(com.example.data.model.TabunganHelper.hasAnyProofReference(savedOutTx!!))
+
+    // 3. Edit OUT transaction to attach optional proof photo
+    var editedOutOk: Boolean? = null
+    vm.editTabunganTransaction(
+      existingTx = savedOutTx!!,
+      transactionType = com.example.data.model.TabunganHelper.TYPE_OUT,
+      amount = 35_000L,
+      title = "Beli Seragam + Nota",
+      proofPhotoLocalPath = outProofFile.absolutePath,
+      onResult = { ok, _ -> editedOutOk = ok }
+    )
+    for (i in 1..30) {
+      org.robolectric.shadows.ShadowLooper.idleMainLooper()
+      if (editedOutOk != null && vm.tabunganTransactions.value.any { it.id == savedOutTx!!.id && it.proofPhotoLocalPath.isNotBlank() }) break
+      kotlinx.coroutines.delay(30)
+    }
+    assertEquals(true, editedOutOk)
+
+    // 4. Simulate > 6 months (180 days) expiration for IN transaction and run auto-purge
+    val now = System.currentTimeMillis()
+    val storedIn = db.tabunganTransactionDao().getTransactionById(savedInTx!!.id)!!
+    db.tabunganTransactionDao().update(
+      storedIn.copy(
+        proofUploadedAt = now - com.example.data.model.TabunganHelper.PROOF_RETENTION_MILLIS - 5_000L,
+        proofExpiresAt = now - 5_000L
+      )
+    )
+    val purgedCount = vm.purgeExpiredTabunganProofsForSchool(schoolId, now)
+    assertEquals(1, purgedCount)
+
+    val purgedIn = db.tabunganTransactionDao().getTransactionById(savedInTx!!.id)!!
+    assertEquals("", purgedIn.proofPhotoLocalPath)
+    assertEquals("", purgedIn.proofPhotoUrl)
+    assertEquals(com.example.data.model.TabunganHelper.PROOF_STATUS_EXPIRED, purgedIn.proofStatus)
+    assertEquals(true, purgedIn.isMediaPurgedFromServer)
+    org.junit.Assert.assertFalse(inProofFile.exists())
+    // Financial data remains permanently intact
+    assertEquals(100_000L, purgedIn.amount)
+    assertEquals("Transfer Orang Tua", purgedIn.title)
+
+    // Non-expired OUT proof stays active & balance stays 65_000
+    val activeOut = db.tabunganTransactionDao().getTransactionById(savedOutTx!!.id)!!
+    assertEquals(com.example.data.model.TabunganHelper.PROOF_STATUS_ACTIVE, activeOut.proofStatus)
+    org.junit.Assert.assertTrue(outProofFile.exists())
+    val allTxs = db.tabunganTransactionDao().getTransactionsBySchoolList(schoolId)
+    assertEquals(65_000L, com.example.data.model.TabunganHelper.computeSummaryForStudent(allTxs, student).balance)
+
+    inProofFile.delete()
+    outProofFile.delete()
+    app.getSharedPreferences("waliasuh_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+    app.getSharedPreferences("waliasuh_school_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+  }
+
+  @Test
+  fun `verify Tabungan proof photo PocketBase DTO roundtrip and 180 day expiration handling`() {
+    val now = System.currentTimeMillis()
+    val activeTx = com.example.data.model.TabunganTransaction(
+      id = 885001L,
+      studentId = 202L,
+      studentName = "Aisyah Humaira",
+      ownerWaliUsername = "waliai",
+      ownerWaliName = "Ustadzah Aini",
+      transactionType = com.example.data.model.TabunganHelper.TYPE_IN,
+      amount = 150_000L,
+      title = "Kiriman Bulanan",
+      proofPhotoUrl = "https://cdn.example.com/proof.jpg",
+      proofPhotoFallbackUrl = "https://pb.example.com/api/files/tabungan_transactions/rec1/proof.jpg",
+      pbCollectionId = "tabungan_transactions",
+      pbFilename = "proof.jpg",
+      proofUploadedAt = now - 1_000L,
+      proofExpiresAt = now + com.example.data.model.TabunganHelper.PROOF_RETENTION_MILLIS,
+      proofStatus = com.example.data.model.TabunganHelper.PROOF_STATUS_ACTIVE,
+      isMediaPurgedFromServer = false,
+      schoolId = "SRT1-KDR"
+    )
+    val roundActive = com.example.data.remote.pocketbase.PbTabunganTransactionDto
+      .fromDomain(activeTx)
+      .toDomainModel("SRT1-KDR")
+    assertEquals(activeTx.proofPhotoUrl, roundActive.proofPhotoUrl)
+    assertEquals(activeTx.proofPhotoFallbackUrl, roundActive.proofPhotoFallbackUrl)
+    assertEquals(activeTx.pbFilename, roundActive.pbFilename)
+    assertEquals(com.example.data.model.TabunganHelper.PROOF_STATUS_ACTIVE, roundActive.proofStatus)
+
+    val expiredTx = activeTx.copy(
+      proofExpiresAt = now - 10_000L
+    )
+    val roundExpired = com.example.data.remote.pocketbase.PbTabunganTransactionDto
+      .fromDomain(expiredTx)
+      .toDomainModel("SRT1-KDR")
+    assertEquals(com.example.data.model.TabunganHelper.PROOF_STATUS_EXPIRED, roundExpired.proofStatus)
+  }
+
+  @Test
+  fun `verify InputTabunganDialog and Detail Sheet render optional photo proof and preview dialog`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val proofFile = java.io.File(app.cacheDir, "ui_preview_proof.jpg").apply {
+      writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()))
+    }
+    val indonesianStrings = com.example.util.i18n.AppLanguageManager.stringsFor(
+      com.example.util.i18n.AppLanguage.INDONESIAN
+    )
+    val student = com.example.data.model.ChildStudent(
+      id = 886001L,
+      name = "Rizky Ramadhan",
+      nis = "31988601",
+      gender = "L",
+      age = 14,
+      dormitory = "Asrama Putra",
+      classGrade = "IX-B",
+      assignedWaliUsername = "walihasan",
+      assignedWaliName = "Ustadz Hasan",
+      parentPhone = "081234567890",
+      schoolId = "SRT1-KDR"
+    )
+    val now = System.currentTimeMillis()
+    val txWithProof = com.example.data.model.TabunganTransaction(
+      id = 886101L,
+      studentId = student.id,
+      studentName = student.name,
+      studentNis = student.nis,
+      studentClass = student.classGrade,
+      studentDorm = student.dormitory,
+      ownerWaliUsername = "walihasan",
+      ownerWaliName = "Ustadz Hasan",
+      transactionType = com.example.data.model.TabunganHelper.TYPE_OUT,
+      amount = 45_000L,
+      title = "Obat & Vitamin",
+      proofPhotoLocalPath = proofFile.absolutePath,
+      proofUploadedAt = now,
+      proofExpiresAt = com.example.data.model.TabunganHelper.computeProofExpiresAt(now),
+      proofStatus = com.example.data.model.TabunganHelper.PROOF_STATUS_ACTIVE,
+      status = com.example.data.model.TabunganHelper.STATUS_ACTIVE,
+      schoolId = "SRT1-KDR"
+    )
+    val modeState = androidx.compose.runtime.mutableIntStateOf(0)
+    var savedWithoutPhotoAmount: Long? = null
+
+    composeTestRule.setContent {
+      CompositionLocalProvider(com.example.util.i18n.LocalAppStrings provides indonesianStrings) {
+        if (modeState.intValue == 0) {
+          com.example.ui.dialogs.InputTabunganDialog(
+            claimedStudents = listOf(student),
+            transactions = emptyList(),
+            defaultType = com.example.data.model.TabunganHelper.TYPE_IN,
+            initialStudent = student,
+            onOpenPilihAnakAsuh = {},
+            onSave = { _, _, amount, _, _, _, _ -> savedWithoutPhotoAmount = amount },
+            onDismiss = {}
+          )
+        } else {
+          com.example.ui.dialogs.TabunganStudentDetailSheet(
+            student = student,
+            studentTransactions = listOf(txWithProof),
+            studentLogs = emptyList(),
+            waliName = "Ustadz Hasan",
+            schoolProfile = com.example.data.model.SchoolProfile(),
+            onQuickInput = {},
+            onEditTransaction = {},
+            onCancelTransaction = { _, _ -> },
+            onDeleteTransaction = {},
+            onDismiss = {}
+          )
+        }
+      }
+    }
+
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("card_tabungan_proof_section").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("btn_tabungan_proof_camera").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("btn_tabungan_proof_gallery").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("switch_tabungan_share_wa").performScrollTo().assertIsDisplayed()
+
+    // Save works cleanly with empty photo proof
+    composeTestRule.onNodeWithTag("input_tabungan_amount").performScrollTo().performTextInput("75000")
+    composeTestRule.onNodeWithTag("input_tabungan_title").performScrollTo().performTextInput("Titipan Pekan")
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("btn_save_tabungan_tx").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(75_000L, savedWithoutPhotoAmount)
+
+    // Detail sheet displays proof trigger button and opens preview dialog
+    modeState.intValue = 1
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("btn_tabungan_view_proof_${txWithProof.id}").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("btn_tabungan_preview_share_wa").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("btn_tabungan_preview_save_gallery").assertIsDisplayed()
+    proofFile.delete()
+  }
+
+  @Test
   fun `verify KonselingHelper strict owner-only isolation across roles walis schools and stats calculation`() {
     val studentA = com.example.data.model.ChildStudent(
       id = 9101L,

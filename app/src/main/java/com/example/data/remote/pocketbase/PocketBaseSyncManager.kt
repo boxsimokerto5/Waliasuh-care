@@ -1641,17 +1641,217 @@ object PocketBaseSyncManager {
         }
 
     // --- Tabungan Pribadi Wali Asuh (Transactions & Logs) ---
-    suspend fun uploadSingleTabunganTransaction(context: Context, tx: TabunganTransaction) =
-        withContext(Dispatchers.IO) {
-            if (!PocketBaseConfig.isConfigured(context)) return@withContext
-            try {
-                val service = PocketBaseClient.getService(context) ?: return@withContext
-                val dto = PbTabunganTransactionDto.fromDomain(tx)
-                upsertSingleDto(service, "tabungan_transactions", dto.id!!, dto)
-            } catch (e: Exception) {
-                Log.e(TAG, "Silent error uploadSingleTabunganTransaction ke PocketBase", e)
+    suspend fun uploadSingleTabunganTransaction(
+        context: Context,
+        tx: TabunganTransaction,
+        repository: HealthRepository? = null
+    ) = withContext(Dispatchers.IO) {
+        if (!PocketBaseConfig.isConfigured(context)) return@withContext
+        try {
+            val service = PocketBaseClient.getService(context) ?: return@withContext
+            val localFile = tx.proofPhotoLocalPath.trim()
+                .takeIf { it.isNotBlank() }
+                ?.let { java.io.File(it) }
+                ?.takeIf { it.exists() && it.length() > 0L }
+            val needsPhotoUpload = localFile != null &&
+                tx.pbFilename.isBlank() &&
+                !TabunganHelper.isProofExpired(tx)
+
+            if (needsPhotoUpload && localFile != null) {
+                val baseUrl = PocketBaseConfig.getBaseUrl(context).trim().trimEnd('/')
+                if (baseUrl.startsWith("http")) {
+                    val safeId = if (tx.id > 0L) tx.id else PocketBaseIdCodec.stablePositiveHash(
+                        "tab_tx:${tx.schoolId}:${tx.ownerWaliUsername}:${tx.studentId}:${tx.createdAt}"
+                    )
+                    val pbId = PocketBaseIdCodec.toPbId(safeId)
+                    val cleanSchool = tx.schoolId.ifBlank { "SRT1-KDR" }
+                    val now = System.currentTimeMillis()
+                    val uploadedAt = tx.proofUploadedAt ?: now
+                    val expiresAt = tx.proofExpiresAt ?: TabunganHelper.computeProofExpiresAt(uploadedAt)
+                    val bytes = runCatching { localFile.readBytes() }.getOrNull()
+                    if (bytes != null && bytes.isNotEmpty()) {
+                        val mimeType = if (localFile.name.endsWith(".webp", ignoreCase = true)) {
+                            "image/webp"
+                        } else {
+                            "image/jpeg"
+                        }
+                        val ext = if (mimeType == "image/webp") "webp" else "jpg"
+                        fun buildMultipart(): MultipartBody {
+                            return MultipartBody.Builder()
+                                .setType(MultipartBody.FORM)
+                                .addFormDataPart("id", pbId)
+                                .addFormDataPart("local_id", safeId.toString())
+                                .addFormDataPart("school_id", cleanSchool)
+                                .addFormDataPart("student_id", tx.studentId.toString())
+                                .addFormDataPart("student_name", tx.studentName)
+                                .addFormDataPart("student_nis", tx.studentNis)
+                                .addFormDataPart("student_class", tx.studentClass)
+                                .addFormDataPart("student_dorm", tx.studentDorm)
+                                .addFormDataPart("owner_wali_username", tx.ownerWaliUsername)
+                                .addFormDataPart("owner_wali_name", tx.ownerWaliName)
+                                .addFormDataPart("is_private", tx.isPrivate.toString())
+                                .addFormDataPart("transaction_type", tx.transactionType)
+                                .addFormDataPart("amount", tx.amount.toString())
+                                .addFormDataPart("title", tx.title)
+                                .addFormDataPart("notes", tx.notes)
+                                .addFormDataPart("transaction_date", tx.transactionDate.toString())
+                                .addFormDataPart("status", tx.status)
+                                .addFormDataPart("cancelled_by", tx.cancelledBy)
+                                .addFormDataPart("cancelled_reason", tx.cancelledReason)
+                                .addFormDataPart("cancelled_at", (tx.cancelledAt ?: 0L).toString())
+                                .addFormDataPart("proof_uploaded_at", uploadedAt.toString())
+                                .addFormDataPart("proof_expires_at", expiresAt.toString())
+                                .addFormDataPart("proof_status", TabunganHelper.PROOF_STATUS_ACTIVE)
+                                .addFormDataPart("is_media_purged_from_server", "false")
+                                .addFormDataPart("created_at", tx.createdAt.toString())
+                                .addFormDataPart("updated_at", tx.updatedAt.toString())
+                                .addFormDataPart(
+                                    "proof_photo",
+                                    "tab_proof_${safeId}_${now}.$ext",
+                                    bytes.toRequestBody(mimeType.toMediaType())
+                                )
+                                .build()
+                        }
+
+                        val client = OkHttpClient.Builder()
+                            .connectTimeout(20, TimeUnit.SECONDS)
+                            .readTimeout(45, TimeUnit.SECONDS)
+                            .writeTimeout(45, TimeUnit.SECONDS)
+                            .build()
+
+                        var respCode = 0
+                        var respRaw = ""
+                        var respOk = false
+                        val patchReq = Request.Builder()
+                            .url("$baseUrl/api/collections/tabungan_transactions/records/$pbId")
+                            .patch(buildMultipart())
+                            .build()
+                        client.newCall(patchReq).execute().use { resp ->
+                            respCode = resp.code
+                            respRaw = resp.body?.string().orEmpty()
+                            respOk = resp.isSuccessful
+                        }
+                        if (respCode == 404) {
+                            val postReq = Request.Builder()
+                                .url("$baseUrl/api/collections/tabungan_transactions/records")
+                                .post(buildMultipart())
+                                .build()
+                            client.newCall(postReq).execute().use { resp ->
+                                respCode = resp.code
+                                respRaw = resp.body?.string().orEmpty()
+                                respOk = resp.isSuccessful
+                            }
+                            if (respCode == 400) {
+                                val retryPatch = Request.Builder()
+                                    .url("$baseUrl/api/collections/tabungan_transactions/records/$pbId")
+                                    .patch(buildMultipart())
+                                    .build()
+                                client.newCall(retryPatch).execute().use { resp ->
+                                    respCode = resp.code
+                                    respRaw = resp.body?.string().orEmpty()
+                                    respOk = resp.isSuccessful
+                                }
+                            }
+                        }
+
+                        if (respOk && respRaw.isNotBlank()) {
+                            val json = runCatching { JSONObject(respRaw) }.getOrNull()
+                            val recordId = json?.optString("id", pbId)?.trim()?.ifBlank { pbId } ?: pbId
+                            val collectionId = json?.optString("collectionId", "tabungan_transactions")
+                                ?.trim()?.ifBlank { "tabungan_transactions" } ?: "tabungan_transactions"
+                            val uploadedFilename = when {
+                                json == null -> ""
+                                json.has("proof_photo") && json.optJSONArray("proof_photo") != null ->
+                                    json.optJSONArray("proof_photo")?.optString(0, "").orEmpty()
+                                else -> json?.optString("proof_photo", "").orEmpty()
+                            }.trim()
+
+                            if (uploadedFilename.isNotBlank()) {
+                                val cdnUrl = DashboardBannerItem.buildR2CdnUrl(collectionId, recordId, uploadedFilename)
+                                val fallbackUrl = DashboardBannerItem.buildPbApiFileUrl(baseUrl, collectionId, recordId, uploadedFilename)
+                                val finalized = tx.copy(
+                                    id = safeId,
+                                    schoolId = cleanSchool,
+                                    proofPhotoUrl = cdnUrl,
+                                    proofPhotoFallbackUrl = fallbackUrl,
+                                    pbCollectionId = collectionId,
+                                    pbFilename = uploadedFilename,
+                                    proofUploadedAt = uploadedAt,
+                                    proofExpiresAt = expiresAt,
+                                    proofStatus = TabunganHelper.PROOF_STATUS_ACTIVE,
+                                    isMediaPurgedFromServer = false
+                                )
+                                repository?.updateTabunganTransaction(finalized)
+                                val dto = PbTabunganTransactionDto.fromDomain(finalized)
+                                upsertSingleDto(service, "tabungan_transactions", dto.id!!, dto)
+                                return@withContext
+                            }
+                        }
+                    }
+                }
             }
+
+            val dto = PbTabunganTransactionDto.fromDomain(tx)
+            upsertSingleDto(service, "tabungan_transactions", dto.id!!, dto)
+        } catch (e: Exception) {
+            Log.e(TAG, "Silent error uploadSingleTabunganTransaction ke PocketBase", e)
         }
+    }
+
+    suspend fun purgeTabunganTransactionServerMedia(
+        context: Context,
+        tx: TabunganTransaction
+    ): Result<TabunganTransaction> = withContext(Dispatchers.IO) {
+        if (tx.proofPhotoLocalPath.isNotBlank()) {
+            com.example.util.TabunganProofHelper.deleteLocalProofFile(tx.proofPhotoLocalPath)
+        }
+        val now = System.currentTimeMillis()
+        val purgedLocal = tx.copy(
+            proofPhotoLocalPath = "",
+            proofPhotoUrl = "",
+            proofPhotoFallbackUrl = "",
+            pbFilename = "",
+            proofStatus = TabunganHelper.PROOF_STATUS_EXPIRED,
+            isMediaPurgedFromServer = true,
+            updatedAt = maxOf(now, tx.updatedAt + 1L)
+        )
+        if (!PocketBaseConfig.isConfigured(context)) {
+            return@withContext Result.success(purgedLocal)
+        }
+        val baseUrl = PocketBaseConfig.getBaseUrl(context).trim().trimEnd('/')
+        if (!baseUrl.startsWith("http")) {
+            return@withContext Result.success(purgedLocal)
+        }
+        val safeId = if (tx.id > 0L) tx.id else PocketBaseIdCodec.stablePositiveHash(
+            "tab_tx:${tx.schoolId}:${tx.ownerWaliUsername}:${tx.studentId}:${tx.createdAt}"
+        )
+        val pbId = PocketBaseIdCodec.toPbId(safeId)
+        val payload = JSONObject().apply {
+            put("proof_photo", JSONObject.NULL)
+            put("proof_photo_url", "")
+            put("proof_photo_fallback_url", "")
+            put("pb_filename", "")
+            put("proof_status", TabunganHelper.PROOF_STATUS_EXPIRED)
+            put("is_media_purged_from_server", true)
+            put("updated_at", purgedLocal.updatedAt)
+        }
+        val client = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .build()
+        val request = Request.Builder()
+            .url("$baseUrl/api/collections/tabungan_transactions/records/$pbId")
+            .patch(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        return@withContext runCatching {
+            client.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code != 404) {
+                    error("HTTP ${resp.code}: ${resp.body?.string().orEmpty()}")
+                }
+            }
+            purgedLocal
+        }
+    }
 
     suspend fun deleteRemoteTabunganTransaction(context: Context, txId: Long) =
         withContext(Dispatchers.IO) {
@@ -2250,19 +2450,61 @@ object PocketBaseSyncManager {
         schoolId: String,
         repository: HealthRepository
     ) = withContext(Dispatchers.IO) {
-        if (!PocketBaseConfig.isConfigured(context)) return@withContext
-        val service = PocketBaseClient.getService(context) ?: return@withContext
         val cleanSchoolId = schoolId.trim().ifBlank { "SRT1-KDR" }
-        val filter = buildSchoolFilter(cleanSchoolId)
+        if (PocketBaseConfig.isConfigured(context)) {
+            val service = PocketBaseClient.getService(context)
+            if (service != null) {
+                val filter = buildSchoolFilter(cleanSchoolId)
+                val baseUrl = PocketBaseConfig.getBaseUrl(context)
 
-        val logs = runCatching {
-            syncTabunganLogsMerged(service, cleanSchoolId, filter, repository)
-        }.getOrDefault(repository.getTabunganLogsBySchoolList(cleanSchoolId))
-        val deletedTxIds = logs
-            .filter { it.actionType.equals(TabunganHelper.LOG_DELETE, ignoreCase = true) && it.transactionId > 0L }
-            .map { it.transactionId }
-            .toSet()
-        runCatching { syncTabunganTransactionsMerged(service, cleanSchoolId, filter, repository, deletedTxIds) }
+                val logs = runCatching {
+                    syncTabunganLogsMerged(service, cleanSchoolId, filter, repository)
+                }.getOrDefault(repository.getTabunganLogsBySchoolList(cleanSchoolId))
+                val deletedTxIds = logs
+                    .filter { it.actionType.equals(TabunganHelper.LOG_DELETE, ignoreCase = true) && it.transactionId > 0L }
+                    .map { it.transactionId }
+                    .toSet()
+                runCatching {
+                    syncTabunganTransactionsMerged(
+                        context = context,
+                        service = service,
+                        cleanSchoolId = cleanSchoolId,
+                        filter = filter,
+                        repository = repository,
+                        pbBaseUrl = baseUrl,
+                        deletedTxIds = deletedTxIds
+                    )
+                }
+            }
+        }
+
+        // Pembersihan otomatis bukti foto Tabungan yang melewati masa simpan 6 bulan (180 hari),
+        // sementara data nominal & catatan transaksi tetap tersimpan permanen.
+        val now = System.currentTimeMillis()
+        val allTxs = runCatching { repository.getTabunganTransactionsBySchoolList(cleanSchoolId) }.getOrDefault(emptyList())
+        for (tx in allTxs) {
+            val exp = tx.proofExpiresAt
+            val expiredByTime = exp != null && exp > 0L && now >= exp
+            if ((expiredByTime || tx.proofStatus.equals(TabunganHelper.PROOF_STATUS_EXPIRED, ignoreCase = true)) &&
+                (!tx.isMediaPurgedFromServer || TabunganHelper.hasAnyProofReference(tx))
+            ) {
+                val purged = purgeTabunganTransactionServerMedia(context, tx).getOrElse {
+                    if (tx.proofPhotoLocalPath.isNotBlank()) {
+                        com.example.util.TabunganProofHelper.deleteLocalProofFile(tx.proofPhotoLocalPath)
+                    }
+                    tx.copy(
+                        proofPhotoLocalPath = "",
+                        proofPhotoUrl = "",
+                        proofPhotoFallbackUrl = "",
+                        pbFilename = "",
+                        proofStatus = TabunganHelper.PROOF_STATUS_EXPIRED,
+                        isMediaPurgedFromServer = true,
+                        updatedAt = maxOf(now, tx.updatedAt + 1L)
+                    )
+                }
+                repository.updateTabunganTransaction(purged)
+            }
+        }
     }
 
     private suspend fun syncTabunganLogsMerged(
@@ -2297,15 +2539,20 @@ object PocketBaseSyncManager {
     }
 
     private suspend fun syncTabunganTransactionsMerged(
+        context: Context,
         service: PocketBaseService,
         cleanSchoolId: String,
         filter: String,
         repository: HealthRepository,
+        pbBaseUrl: String,
         deletedTxIds: Set<Long> = emptySet()
     ) {
         val localAll = repository.getTabunganTransactionsBySchoolList(cleanSchoolId)
         if (deletedTxIds.isNotEmpty()) {
             localAll.filter { it.id in deletedTxIds }.forEach {
+                if (it.proofPhotoLocalPath.isNotBlank()) {
+                    com.example.util.TabunganProofHelper.deleteLocalProofFile(it.proofPhotoLocalPath)
+                }
                 repository.deleteTabunganTransaction(it)
             }
         }
@@ -2315,7 +2562,7 @@ object PocketBaseSyncManager {
             service.listTabunganTransactions(page = page, perPage = 500, filter = filter)
         }
         val remoteTxs = remoteRes.getOrNull()
-            ?.map { it.toDomainModel(cleanSchoolId) }
+            ?.map { it.toDomainModel(cleanSchoolId, pbBaseUrl) }
             ?.filter { it.id !in deletedTxIds }
             ?: return
 
@@ -2325,6 +2572,20 @@ object PocketBaseSyncManager {
         val toInsertLocal = remoteTxs.filter { rem ->
             val loc = localById[rem.id]
             loc == null || rem.updatedAt >= loc.updatedAt
+        }.map { rem ->
+            val loc = localById[rem.id]
+            if (loc != null && !rem.isMediaPurgedFromServer && rem.proofStatus != TabunganHelper.PROOF_STATUS_EXPIRED) {
+                val keepLocal = loc.proofPhotoLocalPath.takeIf { path ->
+                    path.isNotBlank() && java.io.File(path).exists() &&
+                        (rem.pbFilename.isBlank() || loc.pbFilename.isBlank() || rem.pbFilename == loc.pbFilename)
+                }
+                if (keepLocal != null) rem.copy(proofPhotoLocalPath = keepLocal) else rem
+            } else {
+                if (loc != null && rem.isMediaPurgedFromServer && loc.proofPhotoLocalPath.isNotBlank()) {
+                    com.example.util.TabunganProofHelper.deleteLocalProofFile(loc.proofPhotoLocalPath)
+                }
+                rem
+            }
         }
         if (toInsertLocal.isNotEmpty()) {
             repository.insertAllTabunganTransactions(toInsertLocal)
@@ -2332,14 +2593,23 @@ object PocketBaseSyncManager {
 
         val toPushRemote = localTxs.filter { loc ->
             val rem = remoteById[loc.id]
-            rem == null || loc.updatedAt > rem.updatedAt
+            rem == null || loc.updatedAt > rem.updatedAt || (loc.proofPhotoLocalPath.isNotBlank() && loc.pbFilename.isBlank() && !TabunganHelper.isProofExpired(loc))
         }
         if (toPushRemote.isNotEmpty()) {
-            val pairs = toPushRemote.map { tx ->
-                val dto = PbTabunganTransactionDto.fromDomain(tx)
-                dto.id!! to dto
+            val needMultipart = toPushRemote.filter {
+                it.proofPhotoLocalPath.isNotBlank() && it.pbFilename.isBlank() && !TabunganHelper.isProofExpired(it)
             }
-            upsertBatchOrFallback(service, "tabungan_transactions", pairs)
+            val jsonOnly = toPushRemote.filterNot { it in needMultipart }
+            for (tx in needMultipart) {
+                uploadSingleTabunganTransaction(context, tx, repository)
+            }
+            if (jsonOnly.isNotEmpty()) {
+                val pairs = jsonOnly.map { tx ->
+                    val dto = PbTabunganTransactionDto.fromDomain(tx)
+                    dto.id!! to dto
+                }
+                upsertBatchOrFallback(service, "tabungan_transactions", pairs)
+            }
         }
     }
 
@@ -3504,7 +3774,15 @@ object PocketBaseSyncManager {
                     .filter { it.actionType.equals(TabunganHelper.LOG_DELETE, ignoreCase = true) && it.transactionId > 0L }
                     .map { it.transactionId }
                     .toSet()
-                syncTabunganTransactionsMerged(service, cleanSchoolId, filter, repository, deletedTabIds)
+                syncTabunganTransactionsMerged(
+                    context = context,
+                    service = service,
+                    cleanSchoolId = cleanSchoolId,
+                    filter = filter,
+                    repository = repository,
+                    pbBaseUrl = PocketBaseConfig.getBaseUrl(context),
+                    deletedTxIds = deletedTabIds
+                )
             }
 
             // 11. Sinkronkan Konseling Rahasia Wali Asuh & Log Audit (konseling_logs & konseling_records)

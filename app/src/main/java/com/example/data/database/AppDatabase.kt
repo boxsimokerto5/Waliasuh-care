@@ -131,7 +131,7 @@ import com.example.data.model.WaliShiftCode
         PelanggaranRecord::class,
         PelanggaranLog::class
     ],
-    version = 46,
+    version = 47,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -1308,6 +1308,29 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_46_47 = object : androidx.room.migration.Migration(46, 47) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val alters = listOf(
+                    "ALTER TABLE tabungan_transactions ADD COLUMN proofPhotoLocalPath TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE tabungan_transactions ADD COLUMN proofPhotoUrl TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE tabungan_transactions ADD COLUMN proofPhotoFallbackUrl TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE tabungan_transactions ADD COLUMN pbCollectionId TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE tabungan_transactions ADD COLUMN pbFilename TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE tabungan_transactions ADD COLUMN proofUploadedAt INTEGER",
+                    "ALTER TABLE tabungan_transactions ADD COLUMN proofExpiresAt INTEGER",
+                    "ALTER TABLE tabungan_transactions ADD COLUMN proofStatus TEXT NOT NULL DEFAULT 'NONE'",
+                    "ALTER TABLE tabungan_transactions ADD COLUMN isMediaPurgedFromServer INTEGER NOT NULL DEFAULT 0"
+                )
+                alters.forEach { sql ->
+                    try {
+                        db.execSQL(sql)
+                    } catch (_: Exception) {
+                        // Column may already exist
+                    }
+                }
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val appContext = context.applicationContext
@@ -1354,7 +1377,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_42_43,
                         MIGRATION_43_44,
                         MIGRATION_44_45,
-                        MIGRATION_45_46
+                        MIGRATION_45_46,
+                        MIGRATION_46_47
                     )
                     .addCallback(DatabaseCallback(appContext))
                     .fallbackToDestructiveMigration()

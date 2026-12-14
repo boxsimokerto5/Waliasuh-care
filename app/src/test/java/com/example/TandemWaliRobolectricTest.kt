@@ -1015,8 +1015,7 @@ class TandemWaliRobolectricTest {
             schoolId = schoolId,
             name = "Ustadz Hendra",
             username = "hendra_wali",
-            password = "secret",
-            isVerified = true
+            password = "secret"
         )
         db.waliAccountDao().insert(waliA)
 
@@ -1064,7 +1063,7 @@ class TandemWaliRobolectricTest {
             classGrade = "VIII-B",
             assignedWaliUsername = "other_wali",
             assignedWaliName = "Ustadz Lain",
-            tandemWaliJson = TandemWaliHelper.encodeMembers(
+            tandemWalisJson = TandemWaliHelper.serializeMembers(
                 listOf(TandemWaliMember(username = waliA.username, name = waliA.name))
             ),
             schoolId = schoolId
@@ -1122,8 +1121,7 @@ class TandemWaliRobolectricTest {
             schoolId = schoolId,
             name = "Ustadz Hendra",
             username = "hendra_ui",
-            password = "secret",
-            isVerified = true
+            password = "secret"
         )
         db.waliAccountDao().insert(waliA)
 
@@ -1178,9 +1176,10 @@ class TandemWaliRobolectricTest {
                     )
                     "PELANGGARAN" -> com.example.ui.dialogs.PelanggaranInputSheet(
                         students = listOf(stOtherA, stClaimedZ),
+                        existingRecords = emptyList(),
                         currentUsername = waliA.username,
                         currentWaliName = waliA.name,
-                        onSave = { _, _, _, _, _, _, _, _, _, _ -> },
+                        onSave = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
                         onDismiss = {}
                     )
                 }

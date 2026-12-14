@@ -3205,6 +3205,7 @@ private fun DashboardTabunganModalsHost(
     onClearReadyTabunganSummaryPdf: () -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val isEn = LocalAppStrings.current.isEnglish
     val tabunganTransactions by viewModel.tabunganTransactions.collectAsStateWithLifecycle()
     val tabunganLogs by viewModel.tabunganLogs.collectAsStateWithLifecycle()
@@ -3219,7 +3220,48 @@ private fun DashboardTabunganModalsHost(
             txToEdit = modalState.tabunganTxToEdit,
             isAnakSuperAdmin = isAnakSuperAdmin,
             onOpenPilihAnakAsuh = { modalState.showPilihAnakAsuhSheet = true },
-            onSave = { targetStudent, txType, amount, title, notes, transactionDate, existingTx ->
+            onSaveWithProof = { targetStudent, txType, amount, title, notes, transactionDate, existingTx, proofPath, clearProof, shareToWa ->
+                var savedTransaction: com.example.data.model.TabunganTransaction? = null
+                val onDone: (Boolean, String) -> Unit = { ok, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    if (ok) {
+                        modalState.showInputTabunganDialog = false
+                        modalState.inputTabunganTargetStudent = null
+                        modalState.tabunganTxToEdit = null
+                        val txForShare = savedTransaction
+                        if (shareToWa && txForShare != null) {
+                            coroutineScope.launch {
+                                val updatedList = tabunganTransactions
+                                    .filter { com.example.data.model.TabunganHelper.matchesStudent(it, targetStudent) }
+                                    .let { list ->
+                                        if (list.any { it.id == txForShare.id }) {
+                                            list.map { if (it.id == txForShare.id) txForShare else it }
+                                        } else {
+                                            list + txForShare
+                                        }
+                                    }
+                                val newBalance = com.example.data.model.TabunganHelper
+                                    .computeSummaryForStudent(updatedList, targetStudent)
+                                    .balance
+                                val okWa = com.example.util.TabunganProofHelper.shareTransactionToWhatsApp(
+                                    context = context,
+                                    tx = txForShare,
+                                    currentBalance = newBalance,
+                                    schoolName = schoolProfile.schoolName,
+                                    parentContactHint = targetStudent.parentPhone.ifBlank { targetStudent.emergencyContact },
+                                    isEn = isEn
+                                )
+                                if (!okWa) {
+                                    Toast.makeText(
+                                        context,
+                                        if (isEn) "WhatsApp not found on device" else "Aplikasi WhatsApp / berbagi tidak ditemukan",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                    }
+                }
                 if (existingTx != null) {
                     viewModel.editTabunganTransaction(
                         existingTx = existingTx,
@@ -3227,15 +3269,12 @@ private fun DashboardTabunganModalsHost(
                         amount = amount,
                         title = title,
                         notes = notes,
-                        transactionDate = transactionDate
-                    ) { ok, msg ->
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                        if (ok) {
-                            modalState.showInputTabunganDialog = false
-                            modalState.inputTabunganTargetStudent = null
-                            modalState.tabunganTxToEdit = null
-                        }
-                    }
+                        transactionDate = transactionDate,
+                        proofPhotoLocalPath = proofPath,
+                        clearProofPhoto = clearProof,
+                        onSavedTx = { savedTransaction = it },
+                        onResult = onDone
+                    )
                 } else {
                     viewModel.saveTabunganTransaction(
                         student = targetStudent,
@@ -3243,15 +3282,11 @@ private fun DashboardTabunganModalsHost(
                         amount = amount,
                         title = title,
                         notes = notes,
-                        transactionDate = transactionDate
-                    ) { ok, msg ->
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                        if (ok) {
-                            modalState.showInputTabunganDialog = false
-                            modalState.inputTabunganTargetStudent = null
-                            modalState.tabunganTxToEdit = null
-                        }
-                    }
+                        transactionDate = transactionDate,
+                        proofPhotoLocalPath = proofPath,
+                        onSavedTx = { savedTransaction = it },
+                        onResult = onDone
+                    )
                 }
             },
             onDismiss = {

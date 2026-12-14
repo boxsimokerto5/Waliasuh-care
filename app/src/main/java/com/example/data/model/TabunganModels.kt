@@ -28,7 +28,16 @@ data class TabunganTransaction(
     val cancelledAt: Long? = null,
     val schoolId: String = "SRT1-KDR",
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val proofPhotoLocalPath: String = "",
+    val proofPhotoUrl: String = "",
+    val proofPhotoFallbackUrl: String = "",
+    val pbCollectionId: String = "",
+    val pbFilename: String = "",
+    val proofUploadedAt: Long? = null,
+    val proofExpiresAt: Long? = null,
+    val proofStatus: String = TabunganHelper.PROOF_STATUS_NONE, // NONE | ACTIVE | EXPIRED
+    val isMediaPurgedFromServer: Boolean = false
 )
 
 @Entity(tableName = "tabungan_logs")
@@ -81,6 +90,40 @@ object TabunganHelper {
     const val LOG_EDIT = "EDIT"
     const val LOG_CANCEL = "CANCEL"
     const val LOG_DELETE = "DELETE"
+
+    const val PROOF_RETENTION_DAYS = 180L // 6 bulan
+    const val PROOF_RETENTION_MILLIS = PROOF_RETENTION_DAYS * 86_400_000L
+    const val PROOF_STATUS_NONE = "NONE"
+    const val PROOF_STATUS_ACTIVE = "ACTIVE"
+    const val PROOF_STATUS_EXPIRED = "EXPIRED"
+
+    fun computeProofExpiresAt(uploadedAt: Long): Long = uploadedAt + PROOF_RETENTION_MILLIS
+
+    fun hasAnyProofReference(tx: TabunganTransaction): Boolean {
+        return tx.proofPhotoLocalPath.isNotBlank() ||
+            tx.proofPhotoUrl.isNotBlank() ||
+            tx.proofPhotoFallbackUrl.isNotBlank() ||
+            tx.pbFilename.isNotBlank()
+    }
+
+    fun isProofExpired(tx: TabunganTransaction, now: Long = System.currentTimeMillis()): Boolean {
+        if (tx.proofStatus.equals(PROOF_STATUS_EXPIRED, ignoreCase = true) || tx.isMediaPurgedFromServer) {
+            return true
+        }
+        val exp = tx.proofExpiresAt ?: return false
+        return exp > 0L && now >= exp
+    }
+
+    fun isProofActive(tx: TabunganTransaction, now: Long = System.currentTimeMillis()): Boolean {
+        if (isProofExpired(tx, now)) return false
+        return hasAnyProofReference(tx) || tx.proofStatus.equals(PROOF_STATUS_ACTIVE, ignoreCase = true)
+    }
+
+    fun remainingProofDays(tx: TabunganTransaction, now: Long = System.currentTimeMillis()): Int {
+        val exp = tx.proofExpiresAt ?: return PROOF_RETENTION_DAYS.toInt()
+        if (exp <= now) return 0
+        return ((exp - now) / 86_400_000L).toInt().coerceAtLeast(1)
+    }
 
     fun formatRupiah(amount: Long): String {
         val absVal = kotlin.math.abs(amount)

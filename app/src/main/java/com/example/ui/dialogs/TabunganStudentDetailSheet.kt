@@ -4,6 +4,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,13 +27,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
@@ -41,6 +45,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -59,11 +64,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +78,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.data.model.ChildStudent
 import com.example.data.model.SchoolProfile
 import com.example.data.model.TabunganHelper
@@ -81,7 +89,9 @@ import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.DateUtils
 import com.example.util.PasswordGenerator
 import com.example.util.PdfReportGenerator
+import com.example.util.TabunganProofHelper
 import com.example.util.i18n.LocalAppStrings
+import kotlinx.coroutines.launch
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,6 +122,7 @@ fun TabunganStudentDetailSheet(
     var cancelReason by remember { mutableStateOf("") }
     var txToDelete by remember { mutableStateOf<TabunganTransaction?>(null) }
     var readyPdfFile by remember { mutableStateOf<File?>(null) }
+    var previewProofTx by remember { mutableStateOf<TabunganTransaction?>(null) }
 
     val sortedTransactions = remember(studentTransactions, selectedFilter) {
         studentTransactions
@@ -463,6 +474,56 @@ fun TabunganStudentDetailSheet(
                                         if (tx.notes.isNotBlank()) {
                                             Text(tx.notes, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
+                                        val hasActiveProof = TabunganHelper.isProofActive(tx)
+                                        val isExpiredProof = TabunganHelper.isProofExpired(tx)
+                                        val proofModel = remember(tx) { TabunganProofHelper.resolvePhotoModel(context, tx) }
+                                        if (hasActiveProof && proofModel != null) {
+                                            val remDays = TabunganHelper.remainingProofDays(tx)
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFFE0F2FE),
+                                                border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { previewProofTx = tx }
+                                                    .testTag("btn_view_tabungan_proof_${tx.id}")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                                ) {
+                                                    AsyncImage(
+                                                        model = proofModel,
+                                                        contentDescription = if (isEn) "Proof thumbnail" else "Thumbnail bukti foto",
+                                                        modifier = Modifier
+                                                            .size(30.dp)
+                                                            .clip(RoundedCornerShape(6.dp)),
+                                                        contentScale = ContentScale.Crop
+                                                    )
+                                                    Text(
+                                                        text = if (isEn) {
+                                                            "View Photo Proof • ${remDays}d left (6m)"
+                                                        } else {
+                                                            "Lihat Bukti Foto • Sisa ${remDays}h (6 Bln)"
+                                                        },
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF0369A1)
+                                                    )
+                                                }
+                                            }
+                                        } else if (isExpiredProof) {
+                                            Text(
+                                                text = if (isEn) {
+                                                    "Photo proof expired (> 6 months, auto-cleaned)"
+                                                } else {
+                                                    "Bukti foto > 6 bulan (otomatis dibersihkan)"
+                                                },
+                                                fontSize = 10.sp,
+                                                color = Color(0xFF64748B)
+                                            )
+                                        }
                                         if (!isActive) {
                                             Surface(
                                                 shape = RoundedCornerShape(6.dp),
@@ -666,6 +727,246 @@ fun TabunganStudentDetailSheet(
             }
         )
     }
+
+    previewProofTx?.let { targetTx ->
+        TabunganProofPreviewDialog(
+            tx = targetTx,
+            student = student,
+            currentBalance = summary.balance,
+            schoolProfile = schoolProfile,
+            isParentMode = false,
+            onDismiss = { previewProofTx = null }
+        )
+    }
+}
+
+@Composable
+fun TabunganProofPreviewDialog(
+    tx: TabunganTransaction,
+    student: ChildStudent?,
+    currentBalance: Long,
+    schoolProfile: SchoolProfile,
+    isParentMode: Boolean = false,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val isEn = LocalAppStrings.current.isEnglish
+    val isIncome = TabunganHelper.isIncome(tx.transactionType)
+    val hasActiveProof = TabunganHelper.isProofActive(tx)
+    val isExpiredProof = TabunganHelper.isProofExpired(tx)
+    val photoModel = remember(tx) { TabunganProofHelper.resolvePhotoModel(context, tx) }
+    val schoolName = schoolProfile.schoolName.ifBlank { "Wali Asuh Care" }
+    var isWorking by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("dialog_tabungan_proof_preview"),
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isIncome) {
+                            if (isEn) "Deposit Proof" else "Bukti Titip Masuk"
+                        } else {
+                            if (isEn) "Expense Proof" else "Bukti Pengeluaran"
+                        },
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "${tx.studentName} • ${DateUtils.formatFullDate(tx.transactionDate)}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isIncome) Color(0xFFDCFCE7) else Color(0xFFFEE2E2)
+                ) {
+                    Text(
+                        text = "${if (isIncome) "+" else "-"}${TabunganHelper.formatRupiah(tx.amount)}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isIncome) Color(0xFF15803D) else Color(0xFFDC2626),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "${if (isEn) "Description" else "Keterangan"}: ${tx.title.ifBlank { "-" }}" +
+                        if (tx.notes.isNotBlank()) "\n${tx.notes}" else "",
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                if (hasActiveProof && photoModel != null) {
+                    val remDays = TabunganHelper.remainingProofDays(tx)
+                    val expDateStr = tx.proofExpiresAt?.let { DateUtils.formatShortDate(it) } ?: "-"
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFE0F2FE),
+                        border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Default.AccessTime, contentDescription = null, tint = Color(0xFF0369A1), modifier = Modifier.size(15.dp))
+                            Text(
+                                text = if (isEn) {
+                                    "6-month retention: $remDays days left (until $expDateStr)"
+                                } else {
+                                    "Retensi 6 Bulan: Sisa $remDays hari di server (s/d $expDateStr)"
+                                },
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF0369A1)
+                            )
+                        }
+                    }
+
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        AsyncImage(
+                            model = photoModel,
+                            contentDescription = if (isEn) "Transaction proof photo" else "Foto bukti transaksi",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 160.dp, max = 300.dp)
+                                .background(Color(0xFF0F172A))
+                                .testTag("img_dialog_tabungan_proof"),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                } else if (isExpiredProof) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFF1F5F9),
+                        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isEn) {
+                                "Photo proof passed the 6-month (180-day) retention period and was automatically cleaned. Transaction balance & notes remain stored."
+                            } else {
+                                "Foto bukti sudah melewati masa simpan 6 bulan (180 hari) dan dibersihkan otomatis agar penyimpanan tetap ringan. Nominal & catatan transaksi tetap tersimpan permanen."
+                            },
+                            fontSize = 11.5.sp,
+                            color = Color(0xFF475569),
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        if (isWorking) return@Button
+                        isWorking = true
+                        scope.launch {
+                            val ok = TabunganProofHelper.shareTransactionToWhatsApp(
+                                context = context,
+                                tx = tx,
+                                currentBalance = currentBalance,
+                                schoolName = schoolName,
+                                parentContactHint = if (isParentMode) "" else (student?.parentPhone?.ifBlank { student.emergencyContact } ?: ""),
+                                isEn = isEn
+                            )
+                            isWorking = false
+                            if (!ok) {
+                                Toast.makeText(
+                                    context,
+                                    if (isEn) "WhatsApp / share app not found" else "Aplikasi WhatsApp / berbagi tidak ditemukan",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    },
+                    enabled = !isWorking,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A), contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_dialog_share_tabungan_wa")
+                ) {
+                    if (isWorking) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                    } else {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(17.dp))
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isParentMode) {
+                            if (isEn) "Share / Save via WhatsApp" else "Simpan / Bagikan via WhatsApp"
+                        } else {
+                            if (isEn) "Send to Parent WhatsApp (Auto-Gallery)" else "Kirim ke WA Ortu (Auto-Simpan Galeri)"
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (isWorking) return@OutlinedButton
+                        isWorking = true
+                        scope.launch {
+                            val ok = TabunganProofHelper.saveTransactionProofToGallery(
+                                context = context,
+                                tx = tx,
+                                currentBalance = currentBalance,
+                                schoolName = schoolName,
+                                isEn = isEn
+                            )
+                            isWorking = false
+                            Toast.makeText(
+                                context,
+                                if (ok) {
+                                    if (isEn) "Saved receipt & proof to Gallery!" else "Struk & bukti foto tersimpan ke Galeri HP!"
+                                } else {
+                                    if (isEn) "Unable to save image to Gallery" else "Gagal menyimpan gambar bukti ke Galeri"
+                                },
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                    enabled = !isWorking,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_dialog_save_tabungan_gallery")
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, tint = Color(0xFF0F766E), modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isEn) "Save Proof to Phone Gallery" else "Simpan Bukti ke Galeri HP",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0F766E)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isEn) "Close" else "Tutup")
+            }
+        }
+    )
 }
 
 @Composable

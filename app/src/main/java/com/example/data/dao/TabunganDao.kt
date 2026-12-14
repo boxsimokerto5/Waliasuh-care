@@ -24,6 +24,9 @@ interface TabunganTransactionDao {
     @Query("SELECT * FROM tabungan_transactions WHERE studentId = :studentId AND schoolId = :schoolId ORDER BY transactionDate DESC, createdAt DESC")
     suspend fun getTransactionsForStudentList(studentId: Long, schoolId: String): List<TabunganTransaction>
 
+    @Query("SELECT * FROM tabungan_transactions WHERE id = :id LIMIT 1")
+    suspend fun getTransactionById(id: Long): TabunganTransaction?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(transaction: TabunganTransaction): Long
 

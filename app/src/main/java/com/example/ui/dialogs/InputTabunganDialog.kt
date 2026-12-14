@@ -1,6 +1,13 @@
 package com.example.ui.dialogs
 
+import android.Manifest
 import android.app.DatePickerDialog
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,15 +37,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +59,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -55,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,12 +83,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.ChildStudent
 import com.example.data.model.TabunganHelper
 import com.example.data.model.TabunganTransaction
 import com.example.util.DateUtils
+import com.example.util.TabunganProofHelper
 import com.example.util.i18n.LocalAppStrings
+import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,10 +115,25 @@ fun InputTabunganDialog(
         notes: String,
         transactionDate: Long,
         existingTx: TabunganTransaction?
-    ) -> Unit,
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onSaveWithProof: (
+        student: ChildStudent,
+        type: String,
+        amount: Long,
+        title: String,
+        notes: String,
+        transactionDate: Long,
+        existingTx: TabunganTransaction?,
+        proofPhotoLocalPath: String,
+        clearProofPhoto: Boolean,
+        shareToWa: Boolean
+    ) -> Unit = { st, tp, am, ti, no, dt, ex, _, _, _ ->
+        onSave(st, tp, am, ti, no, dt, ex)
+    },
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val s = LocalAppStrings.current
     val isEn = s.isEnglish
     val lang = s.language
@@ -170,6 +203,78 @@ fun InputTabunganDialog(
     }
     var transactionDate by remember(txToEdit?.id) {
         mutableLongStateOf(txToEdit?.transactionDate ?: System.currentTimeMillis())
+    }
+    var newProofLocalPath by remember(txToEdit?.id) { mutableStateOf("") }
+    var clearExistingProof by remember(txToEdit?.id) { mutableStateOf(false) }
+    var isCompressingProof by remember { mutableStateOf(false) }
+    var shareToWaAfterSave by remember(txToEdit?.id) { mutableStateOf(false) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    val existingProofModel = remember(txToEdit?.id, clearExistingProof) {
+        val tx = txToEdit ?: return@remember null
+        if (clearExistingProof) null else TabunganProofHelper.resolvePhotoModel(context, tx)
+    }
+    val displayedProofModel: Any? = remember(newProofLocalPath, existingProofModel) {
+        if (newProofLocalPath.isNotBlank()) File(newProofLocalPath) else existingProofModel
+    }
+
+    val processPickedUri: (Uri) -> Unit = { uri ->
+        isCompressingProof = true
+        scope.launch {
+            val savedFile = TabunganProofHelper.compressAndSaveProofPhoto(
+                context = context,
+                sourceUri = uri,
+                idHint = selectedStudent?.id ?: 0L
+            )
+            isCompressingProof = false
+            if (savedFile != null) {
+                if (newProofLocalPath.isNotBlank()) {
+                    TabunganProofHelper.deleteLocalProofFile(newProofLocalPath)
+                }
+                newProofLocalPath = savedFile.absolutePath
+                clearExistingProof = false
+            } else {
+                Toast.makeText(
+                    context,
+                    if (isEn) "Failed to process selected photo" else "Gagal memproses foto bukti",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    val galleryPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            processPickedUri(uri)
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingCameraUri
+        if (success && uri != null) {
+            processPickedUri(uri)
+        }
+        pendingCameraUri = null
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val (uri, _) = TabunganProofHelper.createTempCameraImageUri(context)
+            pendingCameraUri = uri
+            cameraLauncher.launch(uri)
+        } else {
+            Toast.makeText(
+                context,
+                if (isEn) "Camera permission is required to capture proof" else "Izin kamera diperlukan untuk memotret bukti transaksi",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     val parsedAmount = amountDigits.toLongOrNull() ?: 0L
@@ -755,6 +860,223 @@ fun InputTabunganDialog(
                                 .testTag("input_tabungan_notes")
                         )
 
+                        // Seksi Upload Bukti Foto Opsional (Masuk & Keluar) + Retensi 6 Bulan
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF8FAFC),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("card_tabungan_proof_upload")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (isEn) "Photo Proof (Optional)" else "Bukti Foto Transaksi (Opsional)",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A)
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color(0xFFE0F2FE)
+                                    ) {
+                                        Text(
+                                            text = if (isEn) "Stored 6 months" else "Simpan 6 Bulan",
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF0369A1),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (isEn) {
+                                        "Optional for deposits & expenses (can be left empty). Auto-purged from server after 6 months; send via WhatsApp to keep in parent's gallery."
+                                    } else {
+                                        "Berlaku untuk Titip Masuk & Pengeluaran (boleh dikosongi). Tersimpan 6 bulan di database; bisa langsung kirim ke WA agar masuk galeri Orang Tua."
+                                    },
+                                    fontSize = 10.sp,
+                                    color = Color(0xFF475569),
+                                    lineHeight = 13.sp
+                                )
+
+                                if (displayedProofModel != null) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color.White)
+                                            .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(10.dp))
+                                            .padding(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        AsyncImage(
+                                            model = displayedProofModel,
+                                            contentDescription = if (isEn) "Selected proof photo" else "Pratinjau bukti foto",
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .testTag("img_tabungan_proof_preview"),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (newProofLocalPath.isNotBlank()) {
+                                                    if (isEn) "Photo attached (ready)" else "Bukti foto siap dilampirkan"
+                                                } else {
+                                                    if (isEn) "Existing proof photo" else "Bukti foto tersimpan"
+                                                },
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF047857)
+                                            )
+                                            val kbText = if (newProofLocalPath.isNotBlank()) {
+                                                val kb = (File(newProofLocalPath).length() / 1024L).coerceAtLeast(1L)
+                                                "$kb KB • "
+                                            } else ""
+                                            Text(
+                                                text = "${kbText}${if (isEn) "6-month retention" else "Aktif 6 bulan (180 hari)"}",
+                                                fontSize = 10.sp,
+                                                color = Color(0xFF64748B)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                if (newProofLocalPath.isNotBlank()) {
+                                                    TabunganProofHelper.deleteLocalProofFile(newProofLocalPath)
+                                                    newProofLocalPath = ""
+                                                }
+                                                if (txToEdit != null && TabunganHelper.isProofActive(txToEdit)) {
+                                                    clearExistingProof = true
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("btn_clear_tabungan_proof")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = if (isEn) "Remove photo" else "Hapus foto",
+                                                tint = Color(0xFFDC2626)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val granted = ContextCompat.checkSelfPermission(
+                                                context,
+                                                Manifest.permission.CAMERA
+                                            ) == PackageManager.PERMISSION_GRANTED
+                                            if (granted) {
+                                                val (uri, _) = TabunganProofHelper.createTempCameraImageUri(context)
+                                                pendingCameraUri = uri
+                                                cameraLauncher.launch(uri)
+                                            } else {
+                                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                            }
+                                        },
+                                        enabled = !isCompressingProof,
+                                        shape = RoundedCornerShape(9.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_tabungan_pick_camera")
+                                    ) {
+                                        if (isCompressingProof) {
+                                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                        } else {
+                                            Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFF047857))
+                                        }
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = if (isEn) "Camera" else "Kamera",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF047857)
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            galleryPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        enabled = !isCompressingProof,
+                                        shape = RoundedCornerShape(9.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_tabungan_pick_gallery")
+                                    ) {
+                                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFFB45309))
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = if (isEn) "Gallery" else "Galeri",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFB45309)
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFFDCFCE7).copy(alpha = 0.55f))
+                                        .clickable { shareToWaAfterSave = !shareToWaAfterSave }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Share,
+                                            contentDescription = null,
+                                            tint = Color(0xFF15803D),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = if (isEn) {
+                                                "Send receipt & proof via Parent WhatsApp"
+                                            } else {
+                                                "Kirim struk & bukti ke WA Orang Tua"
+                                            },
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF166534)
+                                        )
+                                    }
+                                    Switch(
+                                        checked = shareToWaAfterSave,
+                                        onCheckedChange = { shareToWaAfterSave = it },
+                                        modifier = Modifier.testTag("switch_tabungan_share_wa")
+                                    )
+                                }
+                            }
+                        }
+
                         HorizontalDivider(color = Color(0xFFFDE68A).copy(alpha = 0.7f))
 
                         Row(
@@ -774,17 +1096,25 @@ fun InputTabunganDialog(
                             Button(
                                 onClick = {
                                     val target = selectedStudent ?: return@Button
-                                    onSave(
+                                    val resolvedProofPath = if (clearExistingProof) {
+                                        ""
+                                    } else {
+                                        newProofLocalPath.ifBlank { txToEdit?.proofPhotoLocalPath.orEmpty() }
+                                    }
+                                    onSaveWithProof(
                                         target,
                                         txType,
                                         parsedAmount,
                                         titleText.trim(),
                                         notesText.trim(),
                                         transactionDate,
-                                        txToEdit
+                                        txToEdit,
+                                        resolvedProofPath,
+                                        clearExistingProof,
+                                        shareToWaAfterSave
                                     )
                                 },
-                                enabled = canSave,
+                                enabled = canSave && !isCompressingProof,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (isIncome) Color(0xFF047857) else Color(0xFFDC2626),
                                     contentColor = Color.White

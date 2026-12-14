@@ -3695,6 +3695,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         title: String,
         notes: String = "",
         transactionDate: Long = System.currentTimeMillis(),
+        proofPhotoLocalPath: String = "",
+        onSavedTx: (TabunganTransaction) -> Unit = {},
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
         val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
@@ -3740,6 +3742,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             val resolvedTitle = title.trim().ifBlank {
                 if (cleanType == TabunganHelper.TYPE_IN) "Titip Uang Saku" else "Pengeluaran Kebutuhan"
             }
+            val cleanProofPath = proofPhotoLocalPath.trim()
+            val hasProof = cleanProofPath.isNotBlank()
             val newTx = TabunganTransaction(
                 id = txId,
                 studentId = student.id,
@@ -3758,7 +3762,12 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 status = TabunganHelper.STATUS_ACTIVE,
                 schoolId = activeSchool,
                 createdAt = now,
-                updatedAt = now
+                updatedAt = now,
+                proofPhotoLocalPath = cleanProofPath,
+                proofUploadedAt = if (hasProof) now else null,
+                proofExpiresAt = if (hasProof) TabunganHelper.computeProofExpiresAt(now) else null,
+                proofStatus = if (hasProof) TabunganHelper.PROOF_STATUS_ACTIVE else TabunganHelper.PROOF_STATUS_NONE,
+                isMediaPurgedFromServer = false
             )
             repository.insertTabunganTransaction(newTx)
 
@@ -3782,6 +3791,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 balanceAfter = balanceAfter,
                 summary = buildString {
                     append(resolvedTitle)
+                    if (hasProof) append(" • [Bukti Foto]")
                     if (notes.isNotBlank()) append(" • ${notes.trim()}")
                 },
                 actorName = currentName,
@@ -3790,12 +3800,18 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 createdAt = now
             )
             repository.insertTabunganLog(logEntry)
+            onSavedTx(newTx)
             onResult(
                 true,
-                if (isEn) "Savings transaction saved & synced." else "Transaksi tabungan berhasil dicatat (privat)."
+                when {
+                    hasProof && isEn -> "Saved with photo proof (6-month retention)."
+                    hasProof -> "Transaksi & bukti foto tersimpan (retensi 6 bulan)."
+                    isEn -> "Savings transaction saved & synced."
+                    else -> "Transaksi tabungan berhasil dicatat (privat)."
+                }
             )
             if (!isUnitTestEnvironment()) {
-                PocketBaseSyncManager.uploadSingleTabunganTransaction(getApplication(), newTx)
+                PocketBaseSyncManager.uploadSingleTabunganTransaction(getApplication(), newTx, repository)
                 PocketBaseSyncManager.uploadSingleTabunganLog(getApplication(), logEntry)
             }
         }
@@ -3808,6 +3824,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         title: String,
         notes: String = "",
         transactionDate: Long = existingTx.transactionDate,
+        proofPhotoLocalPath: String = existingTx.proofPhotoLocalPath,
+        clearProofPhoto: Boolean = false,
+        onSavedTx: (TabunganTransaction) -> Unit = {},
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
         val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
@@ -3845,14 +3864,61 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 existingTx.studentNis
             ).balance
 
-            val updatedTx = existingTx.copy(
-                transactionType = cleanType,
-                amount = amount,
-                title = resolvedTitle,
-                notes = notes.trim(),
-                transactionDate = transactionDate,
-                updatedAt = now
-            )
+            val cleanNewPath = proofPhotoLocalPath.trim()
+            val isReplacedPhoto = !clearProofPhoto &&
+                cleanNewPath.isNotBlank() &&
+                cleanNewPath != existingTx.proofPhotoLocalPath.trim()
+
+            val updatedTx = when {
+                clearProofPhoto -> {
+                    existingTx.copy(
+                        transactionType = cleanType,
+                        amount = amount,
+                        title = resolvedTitle,
+                        notes = notes.trim(),
+                        transactionDate = transactionDate,
+                        updatedAt = now,
+                        proofPhotoLocalPath = "",
+                        proofPhotoUrl = "",
+                        proofPhotoFallbackUrl = "",
+                        pbCollectionId = "",
+                        pbFilename = "",
+                        proofUploadedAt = null,
+                        proofExpiresAt = null,
+                        proofStatus = TabunganHelper.PROOF_STATUS_NONE,
+                        isMediaPurgedFromServer = false
+                    )
+                }
+                isReplacedPhoto -> {
+                    existingTx.copy(
+                        transactionType = cleanType,
+                        amount = amount,
+                        title = resolvedTitle,
+                        notes = notes.trim(),
+                        transactionDate = transactionDate,
+                        updatedAt = now,
+                        proofPhotoLocalPath = cleanNewPath,
+                        proofPhotoUrl = "",
+                        proofPhotoFallbackUrl = "",
+                        pbCollectionId = "",
+                        pbFilename = "",
+                        proofUploadedAt = now,
+                        proofExpiresAt = TabunganHelper.computeProofExpiresAt(now),
+                        proofStatus = TabunganHelper.PROOF_STATUS_ACTIVE,
+                        isMediaPurgedFromServer = false
+                    )
+                }
+                else -> {
+                    existingTx.copy(
+                        transactionType = cleanType,
+                        amount = amount,
+                        title = resolvedTitle,
+                        notes = notes.trim(),
+                        transactionDate = transactionDate,
+                        updatedAt = now
+                    )
+                }
+            }
             val simulatedList = existingForStudent.map { if (it.id == existingTx.id) updatedTx else it }
             val rawNetAfter = TabunganHelper.computeRawNetBalance(simulatedList)
             if (rawNetAfter < 0L) {
@@ -3868,6 +3934,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
 
+            if ((clearProofPhoto || isReplacedPhoto) && existingTx.proofPhotoLocalPath.isNotBlank()) {
+                com.example.util.TabunganProofHelper.deleteLocalProofFile(existingTx.proofPhotoLocalPath)
+            }
             repository.updateTabunganTransaction(updatedTx)
             val logEntry = TabunganLog(
                 id = PocketBaseSyncManager.generateCloudSafeId(),
@@ -3884,6 +3953,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 balanceAfter = rawNetAfter.coerceAtLeast(0L),
                 summary = buildString {
                     append("Edit: $resolvedTitle (${TabunganHelper.formatRupiah(existingTx.amount)} → ${TabunganHelper.formatRupiah(amount)})")
+                    if (isReplacedPhoto) append(" • [Bukti Foto Diperbarui]")
+                    if (clearProofPhoto) append(" • [Bukti Foto Dihapus]")
                     if (notes.isNotBlank()) append(" • ${notes.trim()}")
                 },
                 actorName = currentName,
@@ -3892,9 +3963,13 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 createdAt = now
             )
             repository.insertTabunganLog(logEntry)
+            onSavedTx(updatedTx)
             onResult(true, if (isEn) "Transaction updated & synced." else "Transaksi tabungan berhasil diperbarui.")
             if (!isUnitTestEnvironment()) {
-                PocketBaseSyncManager.uploadSingleTabunganTransaction(getApplication(), updatedTx)
+                if (clearProofPhoto && existingTx.pbFilename.isNotBlank()) {
+                    PocketBaseSyncManager.purgeTabunganTransactionServerMedia(getApplication(), updatedTx)
+                }
+                PocketBaseSyncManager.uploadSingleTabunganTransaction(getApplication(), updatedTx, repository)
                 PocketBaseSyncManager.uploadSingleTabunganLog(getApplication(), logEntry)
             }
         }
@@ -3944,7 +4019,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     if (isEn) {
                         "Cannot cancel deposit: balance would become negative (-${TabunganHelper.formatRupiah(deficit)}). Cancel or delete related expense(s) first."
                     } else {
-                        "Titipan tidak bisa dibatalkan karena saldo akan minus (-${TabunganHelper.formatRupiah(deficit)}). Batalkan/hapus pengeluaran terlebih dahulu."
+                        "Titipan tidak bisa dibatalkan karena saldo akan minus (-${TabunganHelper.formatRupiah(deficit)}). Batalkan/hapus pengeluaran terkait terlebih dahulu."
                     }
                 )
                 return@launch
@@ -3975,7 +4050,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             repository.insertTabunganLog(logEntry)
             onResult(true, if (isEn) "Transaction cancelled." else "Transaksi dibatalkan & tercatat di log tabungan.")
             if (!isUnitTestEnvironment()) {
-                PocketBaseSyncManager.uploadSingleTabunganTransaction(getApplication(), updatedTx)
+                PocketBaseSyncManager.uploadSingleTabunganTransaction(getApplication(), updatedTx, repository)
                 PocketBaseSyncManager.uploadSingleTabunganLog(getApplication(), logEntry)
             }
         }
@@ -4018,6 +4093,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
 
+            if (tx.proofPhotoLocalPath.isNotBlank()) {
+                com.example.util.TabunganProofHelper.deleteLocalProofFile(tx.proofPhotoLocalPath)
+            }
             repository.deleteTabunganTransaction(tx)
             val balanceAfter = rawNetAfter.coerceAtLeast(0L)
 
@@ -4048,6 +4126,38 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 PocketBaseSyncManager.uploadSingleTabunganLog(getApplication(), logEntry)
             }
         }
+    }
+
+    suspend fun purgeExpiredTabunganProofsForSchool(
+        schoolId: String,
+        now: Long = System.currentTimeMillis()
+    ): Int {
+        val cleanSchool = schoolId.trim().ifBlank { "SRT1-KDR" }
+        val txs = repository.getTabunganTransactionsBySchoolList(cleanSchool)
+        var purgedCount = 0
+        for (tx in txs) {
+            val exp = tx.proofExpiresAt
+            val expiredByTime = exp != null && exp > 0L && now >= exp
+            if ((expiredByTime || tx.proofStatus.equals(TabunganHelper.PROOF_STATUS_EXPIRED, ignoreCase = true)) &&
+                (!tx.isMediaPurgedFromServer || TabunganHelper.hasAnyProofReference(tx))
+            ) {
+                if (tx.proofPhotoLocalPath.isNotBlank()) {
+                    com.example.util.TabunganProofHelper.deleteLocalProofFile(tx.proofPhotoLocalPath)
+                }
+                val purged = tx.copy(
+                    proofPhotoLocalPath = "",
+                    proofPhotoUrl = "",
+                    proofPhotoFallbackUrl = "",
+                    pbFilename = "",
+                    proofStatus = TabunganHelper.PROOF_STATUS_EXPIRED,
+                    isMediaPurgedFromServer = true,
+                    updatedAt = maxOf(now, tx.updatedAt + 1L)
+                )
+                repository.updateTabunganTransaction(purged)
+                purgedCount++
+            }
+        }
+        return purgedCount
     }
 
     // ==========================================

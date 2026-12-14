@@ -598,6 +598,20 @@ object PocketBaseSchemaProvider {
                 PbFieldDef("cancelled_by", "text"),
                 PbFieldDef("cancelled_reason", "text"),
                 PbFieldDef("cancelled_at", "number"),
+                PbFieldDef("proof_photo_url", "text"),
+                PbFieldDef("proof_photo_fallback_url", "text"),
+                PbFieldDef("pb_collection_id", "text"),
+                PbFieldDef("pb_filename", "text"),
+                PbFieldDef(
+                    name = "proof_photo",
+                    type = "file",
+                    fileMaxSize = 10_485_760L,
+                    fileMimeTypes = listOf("image/jpeg", "image/png", "image/webp")
+                ),
+                PbFieldDef("proof_uploaded_at", "number"),
+                PbFieldDef("proof_expires_at", "number"),
+                PbFieldDef("proof_status", "text"),
+                PbFieldDef("is_media_purged_from_server", "bool"),
                 PbFieldDef("created_at", "number"),
                 PbFieldDef("updated_at", "number")
             ),

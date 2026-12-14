@@ -6,4 +6,6 @@
     <files-path name="report_files" path="reports/" />
     <cache-path name="saving_proof_cache" path="saving_proofs/" />
     <files-path name="saving_proof_files" path="saving_proofs/" />
+    <cache-path name="tabungan_proof_cache" path="tabungan_proofs/" />
+    <files-path name="tabungan_proof_files" path="tabungan_proofs/" />
 </paths>

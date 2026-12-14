@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -64,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.data.model.ChildStudent
 import com.example.data.model.SchoolProfile
 import com.example.data.model.TabunganHelper
@@ -80,6 +83,7 @@ import com.example.ui.components.PopupGradientHeader
 import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.DateUtils
 import com.example.util.PdfReportGenerator
+import com.example.util.TabunganProofHelper
 import com.example.util.i18n.LocalAppStrings
 import java.io.File
 
@@ -111,6 +115,7 @@ fun TabunganHistoryLogsSheet(
     var cancelReason by remember { mutableStateOf("") }
     var txToDelete by remember { mutableStateOf<TabunganTransaction?>(null) }
     var readyPdfFile by remember { mutableStateOf<File?>(null) }
+    var previewProofTx by remember { mutableStateOf<TabunganTransaction?>(null) }
 
     val filteredTransactions = remember(transactions, searchQuery, txFilter) {
         val q = searchQuery.trim().lowercase()
@@ -385,6 +390,52 @@ fun TabunganHistoryLogsSheet(
                                             textDecoration = if (isActive) TextDecoration.None else TextDecoration.LineThrough,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        val hasActiveProof = TabunganHelper.isProofActive(tx)
+                                        val isExpiredProof = TabunganHelper.isProofExpired(tx)
+                                        val proofModel = remember(tx) { TabunganProofHelper.resolvePhotoModel(context, tx) }
+                                        if (hasActiveProof && proofModel != null) {
+                                            val remDays = TabunganHelper.remainingProofDays(tx)
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFFE0F2FE),
+                                                border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { previewProofTx = tx }
+                                                    .testTag("btn_view_tabungan_history_proof_${tx.id}")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    AsyncImage(
+                                                        model = proofModel,
+                                                        contentDescription = if (isEn) "Proof photo" else "Bukti foto",
+                                                        modifier = Modifier
+                                                            .size(26.dp)
+                                                            .clip(RoundedCornerShape(5.dp)),
+                                                        contentScale = ContentScale.Crop
+                                                    )
+                                                    Text(
+                                                        text = if (isEn) {
+                                                            "View Proof • ${remDays}d left"
+                                                        } else {
+                                                            "Lihat Bukti Foto • Sisa ${remDays}h"
+                                                        },
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF0369A1)
+                                                    )
+                                                }
+                                            }
+                                        } else if (isExpiredProof) {
+                                            Text(
+                                                text = if (isEn) "Photo proof > 6 months (cleaned)" else "Bukti foto > 6 bulan (dibersihkan)",
+                                                fontSize = 10.sp,
+                                                color = Color(0xFF64748B)
+                                            )
+                                        }
                                         if (!isActive) {
                                             Text(
                                                 text = if (isEn) "Cancelled: ${tx.cancelledReason.ifBlank { "-" }}" else "Dibatalkan: ${tx.cancelledReason.ifBlank { "-" }}",
@@ -582,6 +633,23 @@ fun TabunganHistoryLogsSheet(
                     Text(if (isEn) "Share PDF" else "Bagikan")
                 }
             }
+        )
+    }
+
+    previewProofTx?.let { targetTx ->
+        val matchedStudent = remember(targetTx.id, studentsForSummary) {
+            studentsForSummary.firstOrNull { TabunganHelper.matchesStudent(targetTx, it) }
+        }
+        val studentBal = remember(targetTx.id, transactions) {
+            TabunganHelper.computeSummaryByStudentId(transactions, targetTx.studentId, targetTx.studentNis).balance
+        }
+        TabunganProofPreviewDialog(
+            tx = targetTx,
+            student = matchedStudent,
+            currentBalance = studentBal,
+            schoolProfile = schoolProfile,
+            isParentMode = false,
+            onDismiss = { previewProofTx = null }
         )
     }
 }

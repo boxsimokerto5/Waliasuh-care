@@ -1817,6 +1817,7 @@ data class PbDeletionLogDto(
 @JsonClass(generateAdapter = true)
 data class PbTabunganTransactionDto(
     @Json(name = "id") val id: String? = null,
+    @Json(name = "collectionId") val collectionId: String? = null,
     @Json(name = "local_id") val localId: Long? = null,
     @Json(name = "school_id") val schoolId: String? = null,
     @Json(name = "student_id") val studentId: Long = 0L,
@@ -1836,12 +1837,60 @@ data class PbTabunganTransactionDto(
     @Json(name = "cancelled_by") val cancelledBy: String? = null,
     @Json(name = "cancelled_reason") val cancelledReason: String? = null,
     @Json(name = "cancelled_at") val cancelledAt: Long? = null,
+    @Json(name = "proof_photo_url") val proofPhotoUrl: String? = null,
+    @Json(name = "proof_photo_fallback_url") val proofPhotoFallbackUrl: String? = null,
+    @Json(name = "pb_collection_id") val pbCollectionId: String? = null,
+    @Json(name = "pb_filename") val pbFilename: String? = null,
+    @Json(name = "proof_photo") val proofPhoto: PbFlexFileList? = null,
+    @Json(name = "proof_uploaded_at") val proofUploadedAt: Long? = null,
+    @Json(name = "proof_expires_at") val proofExpiresAt: Long? = null,
+    @Json(name = "proof_status") val proofStatus: String? = null,
+    @Json(name = "is_media_purged_from_server") val isMediaPurgedFromServer: Boolean? = null,
     @Json(name = "created_at") val createdAt: Long? = null,
     @Json(name = "updated_at") val updatedAt: Long? = null
 ) {
-    fun toDomainModel(fallbackSchoolId: String = "SRT1-KDR"): TabunganTransaction {
+    fun toDomainModel(
+        fallbackSchoolId: String = "SRT1-KDR",
+        pbBaseUrl: String = DashboardBannerItem.DEFAULT_POCKETBASE_BASE_URL
+    ): TabunganTransaction {
         val now = System.currentTimeMillis()
         val resolvedTxDate = transactionDate?.takeIf { it > 0L } ?: now
+        val purged = isMediaPurgedFromServer ?: false
+        val recId = id.orEmpty().trim()
+        val colId = pbCollectionId.orEmpty().trim().ifBlank { collectionId.orEmpty().trim() }
+            .ifBlank { "tabungan_transactions" }
+        val resolvedFilename = pbFilename.orEmpty().trim().ifBlank {
+            proofPhoto?.files.orEmpty().firstOrNull()?.trim().orEmpty()
+        }
+        val explicitPrimary = proofPhotoUrl.orEmpty().trim()
+        val explicitFallback = proofPhotoFallbackUrl.orEmpty().trim()
+        val resolvedPrimary = if (purged) "" else {
+            explicitPrimary.ifBlank {
+                if (recId.isNotBlank() && resolvedFilename.isNotBlank()) {
+                    DashboardBannerItem.buildR2CdnUrl(colId, recId, resolvedFilename)
+                } else ""
+            }
+        }
+        val resolvedFallback = if (purged) "" else {
+            explicitFallback.ifBlank {
+                if (recId.isNotBlank() && resolvedFilename.isNotBlank()) {
+                    DashboardBannerItem.buildPbApiFileUrl(pbBaseUrl, colId, recId, resolvedFilename)
+                } else ""
+            }
+        }
+        val uploaded = proofUploadedAt?.takeIf { it > 0L }
+        val expires = proofExpiresAt?.takeIf { it > 0L } ?: uploaded?.let { TabunganHelper.computeProofExpiresAt(it) }
+        val expiredByTime = expires != null && expires <= now
+        val statusVal = when {
+            purged || proofStatus.equals(TabunganHelper.PROOF_STATUS_EXPIRED, ignoreCase = true) || expiredByTime ->
+                TabunganHelper.PROOF_STATUS_EXPIRED
+            resolvedPrimary.isNotBlank() || resolvedFallback.isNotBlank() || resolvedFilename.isNotBlank() ||
+                proofStatus.equals(TabunganHelper.PROOF_STATUS_ACTIVE, ignoreCase = true) ->
+                TabunganHelper.PROOF_STATUS_ACTIVE
+            else -> TabunganHelper.PROOF_STATUS_NONE
+        }
+        val finalPurged = purged || (statusVal == TabunganHelper.PROOF_STATUS_EXPIRED && resolvedPrimary.isBlank() && resolvedFallback.isBlank())
+
         return TabunganTransaction(
             id = PocketBaseIdCodec.resolveLocalId(localId, id),
             studentId = studentId,
@@ -1863,7 +1912,16 @@ data class PbTabunganTransactionDto(
             cancelledAt = cancelledAt?.takeIf { it > 0L },
             schoolId = schoolId?.takeIf { it.isNotBlank() } ?: fallbackSchoolId,
             createdAt = createdAt?.takeIf { it > 0L } ?: resolvedTxDate,
-            updatedAt = updatedAt?.takeIf { it > 0L } ?: resolvedTxDate
+            updatedAt = updatedAt?.takeIf { it > 0L } ?: resolvedTxDate,
+            proofPhotoLocalPath = "",
+            proofPhotoUrl = if (finalPurged) "" else resolvedPrimary,
+            proofPhotoFallbackUrl = if (finalPurged) "" else resolvedFallback,
+            pbCollectionId = if (recId.isNotBlank() && !finalPurged && resolvedFilename.isNotBlank()) colId else "",
+            pbFilename = if (finalPurged) "" else resolvedFilename,
+            proofUploadedAt = uploaded,
+            proofExpiresAt = expires,
+            proofStatus = statusVal,
+            isMediaPurgedFromServer = finalPurged
         )
     }
 
@@ -1893,6 +1951,14 @@ data class PbTabunganTransactionDto(
                 cancelledBy = model.cancelledBy,
                 cancelledReason = model.cancelledReason,
                 cancelledAt = model.cancelledAt ?: 0L,
+                proofPhotoUrl = if (model.isMediaPurgedFromServer) "" else model.proofPhotoUrl,
+                proofPhotoFallbackUrl = if (model.isMediaPurgedFromServer) "" else model.proofPhotoFallbackUrl,
+                pbCollectionId = if (model.isMediaPurgedFromServer) "" else model.pbCollectionId,
+                pbFilename = if (model.isMediaPurgedFromServer) "" else model.pbFilename,
+                proofUploadedAt = model.proofUploadedAt ?: 0L,
+                proofExpiresAt = model.proofExpiresAt ?: 0L,
+                proofStatus = model.proofStatus,
+                isMediaPurgedFromServer = model.isMediaPurgedFromServer,
                 createdAt = model.createdAt,
                 updatedAt = model.updatedAt
             )

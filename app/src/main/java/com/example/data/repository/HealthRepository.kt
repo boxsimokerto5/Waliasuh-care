@@ -746,6 +746,9 @@ class HealthRepository(
     suspend fun getTabunganTransactionsForStudentList(studentId: Long, schoolId: String): List<TabunganTransaction> =
         tabunganTransactionDao?.getTransactionsForStudentList(studentId, schoolId) ?: emptyList()
 
+    suspend fun getTabunganTransactionById(id: Long): TabunganTransaction? =
+        tabunganTransactionDao?.getTransactionById(id)
+
     suspend fun deleteTabunganTransactionsBySchool(schoolId: String) {
         tabunganTransactionDao?.deleteBySchoolId(schoolId)
     }
