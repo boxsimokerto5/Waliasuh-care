@@ -1421,6 +1421,34 @@ class ExampleRobolectricTest {
       qrBitmap.getPixel(0, 0) == android.graphics.Color.WHITE ||
         qrBitmap.getPixel(0, 0) == android.graphics.Color.BLACK
     )
+
+    // Verifikasi rendering Canvas berjalan bersih untuk varian Putri (SMP & SD) dengan tata letak baru
+    val femaleCardBitmap = android.graphics.Bitmap.createBitmap(488, 308, android.graphics.Bitmap.Config.ARGB_8888)
+    val femaleCanvas = android.graphics.Canvas(femaleCardBitmap)
+    com.example.util.StudentCardRenderer.drawStudentCardOnCanvas(
+      canvas = femaleCanvas,
+      left = 0f,
+      top = 0f,
+      width = 488f,
+      height = 308f,
+      student = smpFemale,
+      schoolName = "Sekolah Rakyat Kabupaten Kediri",
+      qrBitmap = qrBitmap,
+      logoBitmap = null
+    )
+    com.example.util.StudentCardRenderer.drawStudentCardOnCanvas(
+      canvas = femaleCanvas,
+      left = 0f,
+      top = 0f,
+      width = 488f,
+      height = 308f,
+      student = sdFemale,
+      schoolName = "Sekolah Rakyat Kabupaten Kediri",
+      qrBitmap = qrBitmap,
+      logoBitmap = null
+    )
+    femaleCardBitmap.recycle()
+
     assertEquals(com.example.util.CardJenjang.SMA, com.example.util.StudentCardRenderer.resolveCardJenjang(smaMale.copy(classGrade = "XII-2")))
     assertEquals(com.example.util.CardJenjang.SMP, com.example.util.StudentCardRenderer.resolveCardJenjang(smpFemale.copy(classGrade = "VII-A")))
     assertEquals(com.example.util.CardJenjang.SD, com.example.util.StudentCardRenderer.resolveCardJenjang(sdFemale.copy(classGrade = "5")))
@@ -10175,6 +10203,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  @Config(shadows = [ShadowPdfDocument::class])
   fun `verify StudentIdCardPreview and StudentCardPdfGenerator render Pas Foto slot with crisp QR NIK barcode`() {
     val context = ApplicationProvider.getApplicationContext<android.app.Application>()
     val tempWebpFile = java.io.File(context.cacheDir, "test_card_photo_${System.currentTimeMillis()}.webp")
@@ -10233,6 +10262,7 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("card_student_photo_slot").assertIsDisplayed()
     composeTestRule.onNodeWithTag("card_student_photo_fallback").assertIsDisplayed()
     composeTestRule.onNodeWithTag("card_student_qr_box").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("card_student_jenjang_gender").assertTextEquals("SMP - PUTRI")
     composeTestRule.onNodeWithContentDescription("QR NIK ${studentWithoutPhoto.name}").assertIsDisplayed()
     composeTestRule.onNodeWithText("3506142512090022").assertIsDisplayed()
     composeTestRule.onNodeWithText("SCAN QR NIK").assertIsDisplayed()
@@ -10241,6 +10271,7 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("card_student_photo_slot").assertIsDisplayed()
     composeTestRule.onNodeWithTag("card_student_qr_box").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("card_student_jenjang_gender").assertTextEquals("SMA - PUTRA")
     composeTestRule.onNodeWithText("3506142512090011").assertIsDisplayed()
 
     val crispQr = com.example.util.StudentCardRenderer.generateQrBitmap(

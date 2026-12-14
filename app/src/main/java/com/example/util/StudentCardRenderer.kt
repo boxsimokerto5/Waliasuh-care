@@ -201,8 +201,9 @@ object StudentCardRenderer {
 
     /**
      * Menggambar Kartu Anak Asuh 3 Kolom:
-     * Header berwarna Jenjang (SMA Abu-abu / SMP Biru / SD Merah) dengan judul sekolah utuh 2 baris,
-     * body putih 3 kolom (Pas Foto 3:4 kiri, Biodata lengkap NIK utuh di tengah, micro-badge + QR NIK tajam di kanan).
+     * Header berwarna Jenjang (SMA Abu-abu / SMP Biru / SD Merah) dengan judul sekolah utuh 2 baris
+     * + label Jenjang - Gender putih kontras di baris subjudul header, garis manis warna tema di bawah header & paling bawah kartu,
+     * serta body putih 3 kolom (Pas Foto 3:4 kiri, Biodata lengkap NIK utuh di tengah, QR NIK lebih besar & tajam di kanan).
      */
     fun drawStudentCardOnCanvas(
         canvas: Canvas,
@@ -245,10 +246,10 @@ object StudentCardRenderer {
         canvas.drawCircle(left + width * 0.90f, top + height * 0.85f, height * 0.34f, decoPaint)
         canvas.drawCircle(left + width * 0.10f, top + height * 0.95f, height * 0.24f, decoPaint)
 
-        // 2. Strip Pemanis Atas + Header Berwarna Jenjang
-        val topRibbonH = height * 0.020f
-        val headerHeight = height * 0.275f
-        val dividerRibbonH = height * 0.014f
+        // 2. Header Berwarna Jenjang + Garis Manis Warna Tema (bawah header & bawah kartu)
+        val headerHeight = height * 0.265f
+        val dividerRibbonH = height * 0.018f
+        val bottomRibbonH = height * 0.020f
 
         val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
@@ -261,22 +262,21 @@ object StudentCardRenderer {
         canvas.drawRect(left, top, left + width, top + headerHeight, headerPaint)
 
         val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.trimNeonArgb }
-        canvas.drawRect(left, top, left + width, top + topRibbonH, accentPaint)
+        val neutralBorderColor = 0xFFCBD5E1.toInt()
+        val neutralDividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE2E8F0.toInt() }
+
+        // Garis manis warna tema di bagian bawah header
         canvas.drawRect(left, top + headerHeight, left + width, top + headerHeight + dividerRibbonH, accentPaint)
+        // Garis manis warna tema di bagian kartu paling bawah
+        canvas.drawRect(left, top + height - bottomRibbonH, left + width, top + height, accentPaint)
 
-        // Garis aksen vertikal manis di sisi kiri area putih
-        val sideStripeW = width * 0.014f
-        canvas.drawRect(left, top + headerHeight + dividerRibbonH, left + sideStripeW, top + height, accentPaint)
-
-        // 3. Isi Header: 3 Logo di Kiri + Nama Sekolah Penuh (2 baris) + Subjudul
+        // 3. Isi Header: 3 Logo di Kiri + Nama Sekolah Penuh (2 baris) + Subjudul (kiri) & Jenjang-Gender (kanan)
         val padX = width * 0.034f
         val hasExtraLogos = kemensosBitmap != null || sekolahRakyatBitmap != null
-        val logoSize = if (hasExtraLogos) headerHeight * 0.44f else headerHeight * 0.50f
+        val logoSize = if (hasExtraLogos) headerHeight * 0.45f else headerHeight * 0.51f
         val logoGap = width * 0.010f
         var logoCursorX = left + padX
-        val headerInnerTop = top + topRibbonH
-        val headerInnerH = headerHeight - topRibbonH
-        val logoTop = headerInnerTop + (headerInnerH - logoSize) * 0.5f
+        val logoTop = top + (headerHeight - logoSize) * 0.5f
         val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         val whiteBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
@@ -327,7 +327,8 @@ object StudentCardRenderer {
 
         val cleanSchool = schoolName.trim().ifBlank { "WALI ASUH CARE SCHOOL" }.uppercase()
         val schoolTextLeft = logoCursorX + width * 0.014f
-        val schoolTextAvailW = (left + width - padX - schoolTextLeft).coerceAtLeast(40f).toInt()
+        val headerRight = left + width - padX
+        val schoolTextAvailW = (headerRight - schoolTextLeft).coerceAtLeast(40f).toInt()
 
         val schoolPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -348,14 +349,27 @@ object StudentCardRenderer {
             .build()
 
         val subLabelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.trimSoftGlowArgb
-            textSize = height * 0.032f
+            color = Color.argb(226, 255, 255, 255)
+            textSize = height * 0.031f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            letterSpacing = 0.04f
+        }
+        val jenjangGenderPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = height * 0.036f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.RIGHT
             letterSpacing = 0.05f
         }
-        val subLineH = subLabelPaint.fontMetrics.let { it.descent - it.ascent }
+        val jenjangGenderLabel = "${palette.jenjang.label} - ${palette.genderLabel}"
+        val jenjangGenderW = jenjangGenderPaint.measureText(jenjangGenderLabel)
+
+        val subLineH = maxOf(
+            subLabelPaint.fontMetrics.let { it.descent - it.ascent },
+            jenjangGenderPaint.fontMetrics.let { it.descent - it.ascent }
+        )
         val totalHeaderTextH = schoolLayout.height + height * 0.012f + subLineH
-        val headerTextStartY = headerInnerTop + ((headerInnerH - totalHeaderTextH) * 0.5f).coerceAtLeast(height * 0.015f)
+        val headerTextStartY = top + ((headerHeight - totalHeaderTextH) * 0.5f).coerceAtLeast(height * 0.018f)
 
         canvas.save()
         canvas.translate(schoolTextLeft, headerTextStartY)
@@ -364,46 +378,26 @@ object StudentCardRenderer {
 
         val subBaselineY = headerTextStartY + schoolLayout.height + height * 0.012f - subLabelPaint.fontMetrics.ascent
         val cardSubtitle = if (isEnglish) "STUDENT IDENTITY CARD" else "KARTU IDENTITAS ANAK ASUH"
-        canvas.drawText(cardSubtitle, schoolTextLeft, subBaselineY, subLabelPaint)
+        val subAvailW = (headerRight - jenjangGenderW - width * 0.018f - schoolTextLeft).coerceAtLeast(24f)
+        val ellipsizedSubtitle = TextUtils.ellipsize(cardSubtitle, subLabelPaint, subAvailW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(ellipsizedSubtitle, schoolTextLeft, subBaselineY, subLabelPaint)
+        canvas.drawText(jenjangGenderLabel, headerRight, subBaselineY, jenjangGenderPaint)
 
         // 4. Area Konten Putih 3 Kolom:
-        // Kiri: Pas Foto 3:4 | Tengah: Biodata lengkap NIK utuh | Kanan: Micro-pill + QR Code Tajam
+        // Kiri: Pas Foto 3:4 | Tengah: Biodata lengkap NIK utuh | Kanan: QR Code NIK Lebih Besar & Tajam
         val bodyTop = top + headerHeight + dividerRibbonH
-        val contentTop = bodyTop + height * 0.040f
-        val contentBottom = top + height - height * 0.036f
+        val bodyBottom = top + height - bottomRibbonH
+        val contentTop = bodyTop + height * 0.036f
+        val contentBottom = bodyBottom - height * 0.028f
         val contentHeight = (contentBottom - contentTop).coerceAtLeast(24f)
 
-        // Kolom Kanan: Micro-Pill Jenjang • Gender + QR Code Tajam + Caption
-        val badgeText = "${palette.jenjang.label} • ${palette.genderLabel}"
-        val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.genderBadgeTextArgb
-            textSize = height * 0.031f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val badgeH = height * 0.076f
-        val qrFrameSize = minOf(contentHeight * 0.65f, width * 0.242f)
+        // Kolom Kanan: QR Code Lebih Besar + Caption SCAN QR NIK
+        val qrFrameSize = minOf(contentHeight * 0.80f, width * 0.280f)
         val rightColRight = left + width - padX
         val qrFrameLeft = rightColRight - qrFrameSize
-        val rightCenterX = qrFrameLeft + qrFrameSize / 2f
-
-        val badgeW = maxOf(badgeTextPaint.measureText(badgeText) + width * 0.030f, qrFrameSize * 0.78f)
-        val badgeLeft = (rightCenterX - badgeW / 2f).coerceAtMost(rightColRight - badgeW)
-        val badgeRect = RectF(badgeLeft, contentTop, badgeLeft + badgeW, contentTop + badgeH)
-
-        val badgeFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.genderBadgeBgArgb }
-        canvas.drawRoundRect(badgeRect, badgeH * 0.5f, badgeH * 0.5f, badgeFillPaint)
-        val badgeStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = height * 0.0055f
-            color = palette.trimNeonArgb
-        }
-        canvas.drawRoundRect(badgeRect, badgeH * 0.5f, badgeH * 0.5f, badgeStrokePaint)
-        val badgeTextW = badgeTextPaint.measureText(badgeText)
-        val badgeTextY = badgeRect.centerY() - (badgeTextPaint.descent() + badgeTextPaint.ascent()) / 2f
-        canvas.drawText(badgeText, badgeRect.centerX() - badgeTextW / 2f, badgeTextY, badgeTextPaint)
-
-        // Kotak QR di bawah micro-pill
-        val qrFrameTop = badgeRect.bottom + height * 0.024f
+        val qrCaptionGap = height * 0.044f
+        val qrBlockTotalH = qrFrameSize + qrCaptionGap
+        val qrFrameTop = contentTop + ((contentHeight - qrBlockTotalH) * 0.45f).coerceAtLeast(0f)
         val qrFrameBottom = qrFrameTop + qrFrameSize
         val qrFrameRect = RectF(qrFrameLeft, qrFrameTop, rightColRight, qrFrameBottom)
 
@@ -411,8 +405,8 @@ object StudentCardRenderer {
         canvas.drawRoundRect(qrFrameRect, height * 0.034f, height * 0.034f, qrBgPaint)
         val qrBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = height * 0.007f
-            color = palette.trimNeonArgb
+            strokeWidth = height * 0.006f
+            color = neutralBorderColor
         }
         canvas.drawRoundRect(qrFrameRect, height * 0.034f, height * 0.034f, qrBorderPaint)
 
@@ -439,10 +433,10 @@ object StudentCardRenderer {
             textAlign = Paint.Align.CENTER
             letterSpacing = 0.05f
         }
-        canvas.drawText("SCAN QR NIK", qrFrameRect.centerX(), qrFrameRect.bottom + height * 0.050f, qrCaptionPaint)
+        canvas.drawText("SCAN QR NIK", qrFrameRect.centerX(), qrFrameRect.bottom + height * 0.044f, qrCaptionPaint)
 
         // Kolom Kiri: Pas Foto Siswa 3:4
-        val photoLeft = left + sideStripeW + padX * 0.65f
+        val photoLeft = left + padX
         val photoW = width * 0.168f
         val photoH = minOf(contentHeight * 0.80f, photoW * 1.28f)
         val photoTop = contentTop + (contentHeight - photoH) * 0.42f
@@ -492,14 +486,14 @@ object StudentCardRenderer {
 
         val photoBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = height * 0.007f
-            color = palette.trimNeonArgb
+            strokeWidth = height * 0.006f
+            color = neutralBorderColor
         }
         canvas.drawRoundRect(photoRect, photoCorner, photoCorner, photoBorderPaint)
 
-        // Kolom Tengah: Nama Siswa + Garis Pemanis + NISN, NIK (Utuh), Kelas, Alamat
-        val infoLeft = photoRect.right + width * 0.026f
-        val infoRight = qrFrameLeft - width * 0.026f
+        // Kolom Tengah: Nama Siswa + Garis Pemisah Netral + NISN, NIK (Utuh), Kelas, Alamat
+        val infoLeft = photoRect.right + width * 0.024f
+        val infoRight = qrFrameLeft - width * 0.024f
         val infoWidth = (infoRight - infoLeft).coerceAtLeast(40f).toInt()
 
         val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -528,13 +522,13 @@ object StudentCardRenderer {
 
         var cursorY = contentTop + nameLayout.height + height * 0.020f
 
-        // Garis pemanis tipis di bawah nama siswa
+        // Garis pemisah tipis netral di bawah nama siswa
         canvas.drawRect(
             infoLeft,
             cursorY,
             infoLeft + infoWidth * 0.28f,
-            cursorY + height * 0.009f,
-            accentPaint
+            cursorY + height * 0.007f,
+            neutralDividerPaint
         )
         cursorY += height * 0.046f
 
@@ -615,11 +609,11 @@ object StudentCardRenderer {
 
         canvas.restoreToCount(saveCount)
 
-        // 5. Outer Border Tipis & Manis (1.2pt proporsional)
+        // 5. Outer Border Netral Tipis
         val outerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = height * 0.010f
-            color = palette.trimNeonArgb
+            strokeWidth = height * 0.006f
+            color = neutralBorderColor
         }
         canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, outerBorderPaint)
     }

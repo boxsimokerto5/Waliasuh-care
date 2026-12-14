@@ -90,10 +90,10 @@ fun StudentIdCardPreview(
     val midColor = Color(palette.gradientMidArgb)
     val endColor = Color(palette.gradientEndArgb)
     val accentColor = Color(palette.trimNeonArgb)
-    val softGlowColor = Color(palette.trimSoftGlowArgb)
-    val genderBadgeBg = Color(palette.genderBadgeBgArgb)
-    val genderBadgeText = Color(palette.genderBadgeTextArgb)
     val cleanSchool = schoolName.trim().ifBlank { "Wali Asuh Care School" }.uppercase()
+    val jenjangGenderText = "${palette.jenjang.label} - ${palette.genderLabel}"
+    val neutralBorderColor = Color(0xFFCBD5E1)
+    val neutralDividerColor = Color(0xFFE2E8F0)
     val isMale = StudentClassifier.isMaleStudent(student)
     val photoFallbackGradient = remember(isMale) {
         if (isMale) {
@@ -116,7 +116,7 @@ fun StudentIdCardPreview(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1.586f)
-            .border(width = 1.5.dp, color = accentColor, shape = RoundedCornerShape(14.dp)),
+            .border(width = 1.dp, color = neutralBorderColor, shape = RoundedCornerShape(14.dp)),
         shape = RoundedCornerShape(14.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White)
@@ -141,15 +141,7 @@ fun StudentIdCardPreview(
             }
 
             Column(modifier = Modifier.fillMaxSize()) {
-                // Strip pemanis paling atas
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .background(accentColor)
-                )
-
-                // Header Sekolah Berwarna Jenjang (3 Logo + Nama Sekolah 2 baris utuh + Subjudul)
+                // Header Sekolah Berwarna Jenjang (3 Logo + Nama Sekolah 2 baris + Subjudul & Jenjang-Gender)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -158,7 +150,7 @@ fun StudentIdCardPreview(
                                 colors = listOf(startColor, midColor, endColor)
                             )
                         )
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
@@ -214,217 +206,210 @@ fun StudentIdCardPreview(
                         Text(
                             text = cleanSchool,
                             color = Color.White,
-                            fontSize = if (cleanSchool.length > 36) 8.8.sp else 9.6.sp,
-                            lineHeight = 11.sp,
+                            fontSize = if (cleanSchool.length > 36) 8.6.sp else 9.4.sp,
+                            lineHeight = 10.6.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.height(1.dp))
-                        Text(
-                            text = if (isEn) "STUDENT IDENTITY CARD" else "KARTU IDENTITAS ANAK ASUH",
-                            color = softGlowColor,
-                            fontSize = 6.6.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isEn) "STUDENT IDENTITY CARD" else "KARTU IDENTITAS ANAK ASUH",
+                                color = Color.White.copy(alpha = 0.88f),
+                                fontSize = 6.2.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.4.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = jenjangGenderText,
+                                color = Color.White,
+                                fontSize = 7.4.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.5.sp,
+                                maxLines = 1,
+                                modifier = Modifier.testTag("card_student_jenjang_gender")
+                            )
+                        }
                     }
                 }
 
-                // Garis pemanis pembatas header & body putih
+                // Garis manis warna tema di bagian bawah header
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.dp)
+                        .height(3.dp)
                         .background(accentColor)
                 )
 
-                // Isi Utama 3 Kolom: Pas Foto (Kiri) + Biodata (Tengah) + Micro-Pill & QR Tajam (Kanan)
+                // Isi Utama 3 Kolom: Pas Foto (Kiri) + Biodata (Tengah) + QR NIK Lebih Besar (Kanan)
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Kolom 1 (Kiri): Pas Foto Siswa 3:4
                     Box(
                         modifier = Modifier
-                            .width(4.dp)
-                            .fillMaxHeight()
-                            .background(accentColor)
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .width(44.dp)
+                            .height(58.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Brush.linearGradient(photoFallbackGradient))
+                            .border(1.dp, neutralBorderColor, RoundedCornerShape(7.dp))
+                            .testTag("card_student_photo_slot"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        // Kolom 1 (Kiri): Pas Foto Siswa 3:4
-                        Box(
-                            modifier = Modifier
-                                .width(44.dp)
-                                .height(58.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(Brush.linearGradient(photoFallbackGradient))
-                                .border(1.2.dp, accentColor, RoundedCornerShape(7.dp))
-                                .testTag("card_student_photo_slot"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = initials,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (isMale) Color(0xFF0369A1) else Color(0xFF9D174D),
-                                modifier = Modifier.testTag("card_student_photo_fallback")
-                            )
+                        Text(
+                            text = initials,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isMale) Color(0xFF0369A1) else Color(0xFF9D174D),
+                            modifier = Modifier.testTag("card_student_photo_fallback")
+                        )
 
-                            if (activePhotoUrl.isNotBlank()) {
-                                val requestData: Any = if (activePhotoUrl.startsWith("/")) {
-                                    File(activePhotoUrl)
-                                } else {
-                                    activePhotoUrl
-                                }
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(requestData)
-                                        .crossfade(true)
-                                        .diskCachePolicy(CachePolicy.ENABLED)
-                                        .memoryCachePolicy(CachePolicy.ENABLED)
-                                        .build(),
-                                    contentDescription = if (isEn) "Student photo ${student.name}" else "Pas foto ${student.name}",
-                                    contentScale = ContentScale.Crop,
-                                    onError = {
-                                        if (!useFallbackPhoto && fallbackPhotoUrl.isNotBlank() && fallbackPhotoUrl != primaryPhotoUrl) {
-                                            useFallbackPhoto = true
-                                        } else {
-                                            photoLoadFailed = true
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(7.dp))
-                                )
+                        if (activePhotoUrl.isNotBlank()) {
+                            val requestData: Any = if (activePhotoUrl.startsWith("/")) {
+                                File(activePhotoUrl)
+                            } else {
+                                activePhotoUrl
                             }
-                        }
-
-                        Spacer(modifier = Modifier.width(7.dp))
-
-                        // Kolom 2 (Tengah): Nama Siswa + Garis Aksen + Biodata (NIK utuh tanpa terpotong)
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 6.dp),
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = student.name.trim().uppercase(),
-                                color = Color(0xFF0F172A),
-                                fontSize = 10.6.sp,
-                                lineHeight = 12.2.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            Spacer(modifier = Modifier.height(2.5.dp))
-
-                            Box(
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(requestData)
+                                    .crossfade(true)
+                                    .diskCachePolicy(CachePolicy.ENABLED)
+                                    .memoryCachePolicy(CachePolicy.ENABLED)
+                                    .build(),
+                                contentDescription = if (isEn) "Student photo ${student.name}" else "Pas foto ${student.name}",
+                                contentScale = ContentScale.Crop,
+                                onError = {
+                                    if (!useFallbackPhoto && fallbackPhotoUrl.isNotBlank() && fallbackPhotoUrl != primaryPhotoUrl) {
+                                        useFallbackPhoto = true
+                                    } else {
+                                        photoLoadFailed = true
+                                    }
+                                },
                                 modifier = Modifier
-                                    .width(34.dp)
-                                    .height(2.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(accentColor)
-                            )
-
-                            Spacer(modifier = Modifier.height(4.dp))
-
-                            CardFieldLine(label = "NISN", value = student.nis.ifBlank { "-" })
-                            val cleanNik = StudentCsvParser.cleanDigitsOnly(student.nik)
-                                .ifBlank { student.nik.trim().ifBlank { "-" } }
-                            CardFieldLine(
-                                label = "NIK",
-                                value = cleanNik,
-                                useMonospace = true
-                            )
-                            val kelasInfo = buildString {
-                                append(student.classGrade.ifBlank { "-" })
-                                if (student.dormitory.isNotBlank()) {
-                                    append(" • ")
-                                    append(student.dormitory)
-                                }
-                            }
-                            CardFieldLine(label = if (isEn) "Class" else "Kelas", value = kelasInfo)
-                            CardFieldLine(
-                                label = if (isEn) "Address" else "Alamat",
-                                value = student.address.trim().ifBlank { "-" },
-                                maxLines = 2,
-                                isMutedValue = true
-                            )
-                        }
-
-                        // Kolom 3 (Kanan): Micro-Pill Jenjang • Gender + QR Code Tajam + Caption
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(genderBadgeBg)
-                                    .border(0.9.dp, accentColor, RoundedCornerShape(50))
-                                    .padding(horizontal = 5.dp, vertical = 1.5.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${palette.jenjang.label} • ${palette.genderLabel}",
-                                    color = genderBadgeText,
-                                    fontSize = 6.3.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White)
-                                    .border(1.2.dp, accentColor, RoundedCornerShape(8.dp))
-                                    .padding(3.dp)
-                                    .testTag("card_student_qr_box"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (qrBitmap != null) {
-                                    Image(
-                                        painter = BitmapPainter(
-                                            image = qrBitmap.asImageBitmap(),
-                                            filterQuality = FilterQuality.None
-                                        ),
-                                        contentDescription = "QR NIK ${student.name}",
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(1.dp))
-
-                            Text(
-                                text = "SCAN QR NIK",
-                                color = Color(0xFF64748B),
-                                fontSize = 5.8.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(7.dp))
                             )
                         }
                     }
+
+                    Spacer(modifier = Modifier.width(7.dp))
+
+                    // Kolom 2 (Tengah): Nama Siswa + Garis Pemisah + Biodata (NIK utuh tanpa terpotong)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 6.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = student.name.trim().uppercase(),
+                            color = Color(0xFF0F172A),
+                            fontSize = 10.6.sp,
+                            lineHeight = 12.2.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Spacer(modifier = Modifier.height(2.5.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .width(34.dp)
+                                .height(1.5.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(neutralDividerColor)
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        CardFieldLine(label = "NISN", value = student.nis.ifBlank { "-" })
+                        val cleanNik = StudentCsvParser.cleanDigitsOnly(student.nik)
+                            .ifBlank { student.nik.trim().ifBlank { "-" } }
+                        CardFieldLine(
+                            label = "NIK",
+                            value = cleanNik,
+                            useMonospace = true
+                        )
+                        val kelasInfo = buildString {
+                            append(student.classGrade.ifBlank { "-" })
+                            if (student.dormitory.isNotBlank()) {
+                                append(" • ")
+                                append(student.dormitory)
+                            }
+                        }
+                        CardFieldLine(label = if (isEn) "Class" else "Kelas", value = kelasInfo)
+                        CardFieldLine(
+                            label = if (isEn) "Address" else "Alamat",
+                            value = student.address.trim().ifBlank { "-" },
+                            maxLines = 2,
+                            isMutedValue = true
+                        )
+                    }
+
+                    // Kolom 3 (Kanan): QR Code NIK Lebih Besar & Tajam + Caption
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(74.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White)
+                                .border(1.dp, neutralBorderColor, RoundedCornerShape(8.dp))
+                                .padding(3.5.dp)
+                                .testTag("card_student_qr_box"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (qrBitmap != null) {
+                                Image(
+                                    painter = BitmapPainter(
+                                        image = qrBitmap.asImageBitmap(),
+                                        filterQuality = FilterQuality.None
+                                    ),
+                                    contentDescription = "QR NIK ${student.name}",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        Text(
+                            text = "SCAN QR NIK",
+                            color = Color(0xFF64748B),
+                            fontSize = 5.8.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
+                        )
+                    }
                 }
+
+                // Garis manis warna tema di bagian kartu paling bawah
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.5.dp)
+                        .background(accentColor)
+                )
             }
         }
     }
