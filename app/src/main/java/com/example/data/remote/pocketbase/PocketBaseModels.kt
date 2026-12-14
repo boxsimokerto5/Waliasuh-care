@@ -796,6 +796,7 @@ data class PbWaliAccountDto(
 @JsonClass(generateAdapter = true)
 data class PbShiftMessageDto(
     @Json(name = "id") val id: String? = null,
+    @Json(name = "collectionId") val collectionId: String? = null,
     @Json(name = "local_id") val localId: Long? = null,
     @Json(name = "school_id") val schoolId: String? = null,
     @Json(name = "title") val title: String = "",
@@ -808,9 +809,61 @@ data class PbShiftMessageDto(
     @Json(name = "created_at") val createdAt: Long? = null,
     @Json(name = "is_completed") val isCompleted: Boolean = false,
     @Json(name = "completed_by") val completedBy: String? = null,
-    @Json(name = "completed_at") val completedAt: Long? = null
+    @Json(name = "completed_at") val completedAt: Long? = null,
+    @Json(name = "photo_url") val photoUrl: String? = null,
+    @Json(name = "photo_fallback_url") val photoFallbackUrl: String? = null,
+    @Json(name = "pb_record_id") val pbRecordId: String? = null,
+    @Json(name = "pb_collection_id") val pbCollectionId: String? = null,
+    @Json(name = "pb_filename") val pbFilename: String? = null,
+    @Json(name = "photo_file") val photoFile: PbFlexFileList? = null,
+    @Json(name = "photo_uploaded_at") val photoUploadedAt: Long? = null,
+    @Json(name = "photo_expires_at") val photoExpiresAt: Long? = null,
+    @Json(name = "is_media_purged_from_server") val isMediaPurgedFromServer: Boolean? = null
 ) {
-    fun toDomainModel(fallbackSchoolId: String = "SRT1-KDR"): ShiftMessage {
+    fun toDomainModel(
+        fallbackSchoolId: String = "SRT1-KDR",
+        pbBaseUrl: String = DashboardBannerItem.DEFAULT_POCKETBASE_BASE_URL
+    ): ShiftMessage {
+        val now = System.currentTimeMillis()
+        val purged = isMediaPurgedFromServer ?: false
+        val recId = pbRecordId.orEmpty().trim().ifBlank { id.orEmpty().trim() }
+        val colId = pbCollectionId.orEmpty().trim().ifBlank { collectionId.orEmpty().trim() }
+            .ifBlank { "shift_messages" }
+        val explicitFiles = com.example.data.model.ShiftMessagePhotoHelper.decodePhotoValues(pbFilename)
+        val serverFiles = photoFile?.files.orEmpty()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val files = (explicitFiles + serverFiles)
+            .distinct()
+            .take(com.example.data.model.ShiftMessagePhotoHelper.MAX_PHOTOS)
+        val encodedFiles = com.example.data.model.ShiftMessagePhotoHelper.encodePhotoValues(files)
+        val explicitPrimary = com.example.data.model.ShiftMessagePhotoHelper.decodePhotoValues(photoUrl)
+        val explicitFallback = com.example.data.model.ShiftMessagePhotoHelper.decodePhotoValues(photoFallbackUrl)
+        val resolvedPrimary = if (purged) "" else {
+            if (explicitPrimary.isNotEmpty() && (explicitPrimary.size >= files.size || recId.isBlank())) {
+                com.example.data.model.ShiftMessagePhotoHelper.encodePhotoValues(explicitPrimary)
+            } else if (recId.isNotBlank() && files.isNotEmpty()) {
+                com.example.data.model.ShiftMessagePhotoHelper.encodePhotoValues(
+                    files.map { DashboardBannerItem.buildR2CdnUrl(colId, recId, it) }
+                )
+            } else ""
+        }
+        val resolvedFallback = if (purged) "" else {
+            if (explicitFallback.isNotEmpty() && (explicitFallback.size >= files.size || recId.isBlank())) {
+                com.example.data.model.ShiftMessagePhotoHelper.encodePhotoValues(explicitFallback)
+            } else if (recId.isNotBlank() && files.isNotEmpty()) {
+                com.example.data.model.ShiftMessagePhotoHelper.encodePhotoValues(
+                    files.map { DashboardBannerItem.buildPbApiFileUrl(pbBaseUrl, colId, recId, it) }
+                )
+            } else ""
+        }
+        val uploaded = photoUploadedAt?.takeIf { it > 0L }
+        val expires = photoExpiresAt?.takeIf { it > 0L }
+            ?: uploaded?.let { com.example.data.model.ShiftMessagePhotoHelper.computeExpiresAt(it) }
+        val expiredByTime = expires != null && expires <= now
+        val finalPurged = purged || expiredByTime
+
         return ShiftMessage(
             id = PocketBaseIdCodec.resolveLocalId(localId, id),
             title = title,
@@ -820,11 +873,20 @@ data class PbShiftMessageDto(
             messageContent = messageContent,
             priority = priority?.ifBlank { "BIASA" } ?: "BIASA",
             senderName = senderName,
-            createdAt = createdAt?.takeIf { it > 0L } ?: System.currentTimeMillis(),
+            createdAt = createdAt?.takeIf { it > 0L } ?: now,
             isCompleted = isCompleted,
             completedBy = completedBy ?: "",
             completedAt = completedAt ?: 0L,
-            schoolId = schoolId?.takeIf { it.isNotBlank() } ?: fallbackSchoolId
+            schoolId = schoolId?.takeIf { it.isNotBlank() } ?: fallbackSchoolId,
+            photoUrl = if (finalPurged) "" else resolvedPrimary,
+            photoFallbackUrl = if (finalPurged) "" else resolvedFallback,
+            localPhotoPath = "",
+            pbRecordId = recId,
+            pbCollectionId = if (recId.isNotBlank()) colId else "",
+            pbFilename = if (finalPurged) "" else encodedFiles,
+            photoUploadedAt = uploaded,
+            photoExpiresAt = expires,
+            isMediaPurgedFromServer = finalPurged
         )
     }
 
@@ -833,8 +895,9 @@ data class PbShiftMessageDto(
             val safeId = if (model.id > 0L) model.id else PocketBaseIdCodec.stablePositiveHash(
                 "${model.schoolId}:${model.createdAt}:${model.title}"
             )
+            val pbId = model.pbRecordId.trim().takeIf { it.length == 15 } ?: PocketBaseIdCodec.toPbId(safeId)
             return PbShiftMessageDto(
-                id = PocketBaseIdCodec.toPbId(safeId),
+                id = pbId,
                 localId = safeId,
                 schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
                 title = model.title,
@@ -847,7 +910,15 @@ data class PbShiftMessageDto(
                 createdAt = model.createdAt,
                 isCompleted = model.isCompleted,
                 completedBy = model.completedBy,
-                completedAt = model.completedAt
+                completedAt = model.completedAt,
+                photoUrl = if (model.isMediaPurgedFromServer) "" else model.photoUrl,
+                photoFallbackUrl = if (model.isMediaPurgedFromServer) "" else model.photoFallbackUrl,
+                pbRecordId = pbId,
+                pbCollectionId = model.pbCollectionId.ifBlank { "shift_messages" },
+                pbFilename = if (model.isMediaPurgedFromServer) "" else model.pbFilename,
+                photoUploadedAt = model.photoUploadedAt,
+                photoExpiresAt = model.photoExpiresAt,
+                isMediaPurgedFromServer = model.isMediaPurgedFromServer
             )
         }
     }

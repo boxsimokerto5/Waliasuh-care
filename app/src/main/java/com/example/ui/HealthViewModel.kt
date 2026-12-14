@@ -9038,12 +9038,32 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         targetWali: String,
         content: String,
         priority: String,
+        photoUris: List<Uri> = emptyList(),
         onComplete: (ShiftMessage) -> Unit = {}
     ) {
         viewModelScope.launch {
             val tenant = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+            val safeId = PocketBaseSyncManager.generateCloudSafeId()
+            val now = System.currentTimeMillis()
+            val cleanUris = photoUris.take(com.example.data.model.ShiftMessagePhotoHelper.MAX_PHOTOS)
+            val savedFiles = if (cleanUris.isNotEmpty() && !isUnitTestEnvironment()) {
+                cleanUris.mapIndexedNotNull { idx, uri ->
+                    com.example.util.ShiftMessageMediaHelper.compressAndSavePhoto(
+                        context = getApplication(),
+                        sourceUri = uri,
+                        idHint = safeId,
+                        indexHint = idx
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            val encodedLocalPaths = com.example.data.model.ShiftMessagePhotoHelper.encodePhotoValues(
+                savedFiles.map { it.absolutePath }
+            )
+            val hasPhotos = savedFiles.isNotEmpty()
             val newMsg = ShiftMessage(
-                id = PocketBaseSyncManager.generateCloudSafeId(),
+                id = safeId,
                 title = title.trim(),
                 followUpDate = followUpDate,
                 shift = shift.trim().ifBlank { "Semua Shift" },
@@ -9051,15 +9071,29 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 messageContent = content.trim(),
                 priority = priority.uppercase().ifBlank { "BIASA" },
                 senderName = _waliName.value,
-                createdAt = System.currentTimeMillis(),
+                createdAt = now,
                 isCompleted = false,
-                schoolId = tenant
+                schoolId = tenant,
+                localPhotoPath = encodedLocalPaths,
+                photoUploadedAt = if (hasPhotos) now else null,
+                photoExpiresAt = if (hasPhotos) {
+                    com.example.data.model.ShiftMessagePhotoHelper.computeExpiresAt(now)
+                } else null
             )
             val newId = repository.insertShiftMessage(newMsg)
             val saved = newMsg.copy(id = newId)
             onComplete(saved)
             if (!isUnitTestEnvironment()) {
-                PocketBaseSyncManager.uploadSingleShiftMessage(getApplication(), saved)
+                if (savedFiles.isNotEmpty()) {
+                    PocketBaseSyncManager.uploadShiftMessageWithPhotos(getApplication(), saved, savedFiles)
+                        .onSuccess { synced ->
+                            if (synced.photoUrl.isNotBlank() || synced.pbFilename.isNotBlank()) {
+                                repository.updateShiftMessage(synced.copy(localPhotoPath = saved.localPhotoPath))
+                            }
+                        }
+                } else {
+                    PocketBaseSyncManager.uploadSingleShiftMessage(getApplication(), saved)
+                }
             }
         }
     }
@@ -9081,6 +9115,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteShiftMessage(message: ShiftMessage, onComplete: () -> Unit = {}) {
         viewModelScope.launch {
+            com.example.util.ShiftMessageMediaHelper.deleteLocalPhotoFiles(message.localPhotoPath)
             repository.deleteShiftMessage(message)
             onComplete()
             if (!isUnitTestEnvironment()) {

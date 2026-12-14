@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -64,6 +65,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -79,12 +82,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.model.SchoolProfile
 import com.example.data.model.ShiftMessage
+import com.example.data.model.ShiftMessagePhotoHelper
 import com.example.data.model.WaliAccount
 import com.example.ui.HealthViewModel
 import com.example.util.DateUtils
+import com.example.util.ShiftMessageMediaHelper
 import com.example.util.i18n.LocalAppStrings
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -98,9 +106,12 @@ fun ShiftMessagesSheet(
     val s = LocalAppStrings.current
     val isEn = s.isEnglish
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val coroutineScope = rememberCoroutineScope()
     val schoolProfile by viewModel.schoolProfile.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
     var messageToShare by remember { mutableStateOf<ShiftMessage?>(null) }
+    var photoPreviewState by remember { mutableStateOf<Pair<ShiftMessage, Int>?>(null) }
+    var isPhotoActionBusy by remember { mutableStateOf(false) }
     // 0 = Hari Ini (default), 1 = Akan Datang (Besok & Seterusnya)
     var selectedDateTab by remember { mutableIntStateOf(0) }
     var selectedFilter by remember { mutableStateOf("Aktif") } // Aktif, Urgent, Selesai, Semua
@@ -495,6 +506,9 @@ fun ShiftMessagesSheet(
                             items(filteredMessages, key = { it.id }) { msg ->
                                 ShiftMessageCardItem(
                                     message = msg,
+                                    onPhotoClick = { photoIdx ->
+                                        photoPreviewState = msg to photoIdx
+                                    },
                                     onShareWhatsApp = {
                                         messageToShare = msg
                                     },
@@ -560,6 +574,83 @@ fun ShiftMessagesSheet(
             waliAccounts = waliAccounts,
             onDismiss = { showCreateDialog = false }
         )
+    }
+
+    photoPreviewState?.let { (previewMsg, initialIdx) ->
+        val entries = remember(previewMsg) {
+            ShiftMessagePhotoHelper.extractPhotoEntries(previewMsg).map { item ->
+                val localFile = ShiftMessageMediaHelper.resolveExistingLocalFile(item.localPath)
+                val primary: Any = localFile ?: item.remoteUrl.ifBlank { item.fallbackUrl }
+                val fallback = item.fallbackUrl.ifBlank { item.remoteUrl }
+                ShiftPhotoEntry(
+                    primaryModel = primary,
+                    fallbackModel = fallback.takeIf { it.isNotBlank() && it != primary },
+                    rawPrimarySource = localFile?.absolutePath ?: item.remoteUrl.ifBlank { item.fallbackUrl }
+                )
+            }
+        }
+        if (entries.isNotEmpty()) {
+            ShiftPhotoFullscreenDialog(
+                title = previewMsg.title,
+                subtitle = "${previewMsg.shift} • ${previewMsg.senderName}",
+                photos = entries,
+                initialIndex = initialIdx,
+                isBusy = isPhotoActionBusy,
+                onSaveToGallery = { idx, entry ->
+                    if (isPhotoActionBusy) return@ShiftPhotoFullscreenDialog
+                    isPhotoActionBusy = true
+                    coroutineScope.launch {
+                        try {
+                            val ok = ShiftMessageMediaHelper.savePhotoToGallery(
+                                context = context,
+                                primaryModel = entry.rawPrimarySource,
+                                fallbackModel = entry.fallbackModel,
+                                messageId = previewMsg.id,
+                                photoIndex = idx
+                            )
+                            Toast.makeText(
+                                context,
+                                if (ok) {
+                                    if (isEn) "Photo saved to Gallery." else "Foto disimpan ke Galeri."
+                                } else {
+                                    if (isEn) "Failed to save photo." else "Gagal menyimpan foto ke Galeri."
+                                },
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } finally {
+                            isPhotoActionBusy = false
+                        }
+                    }
+                },
+                onSharePhoto = { idx, entry ->
+                    if (isPhotoActionBusy) return@ShiftPhotoFullscreenDialog
+                    isPhotoActionBusy = true
+                    coroutineScope.launch {
+                        try {
+                            val caption = buildShiftReminderWhatsAppText(previewMsg, schoolProfile, isEn)
+                            val ok = ShiftMessageMediaHelper.sharePhotoWithText(
+                                context = context,
+                                primaryModel = entry.rawPrimarySource,
+                                fallbackModel = entry.fallbackModel,
+                                cacheKey = "${previewMsg.id}_$idx",
+                                captionText = caption,
+                                chooserTitle = if (isEn) "Share Shift Photo" else "Bagikan Foto Pesan Shift"
+                            )
+                            if (!ok) {
+                                Toast.makeText(
+                                    context,
+                                    if (isEn) "Failed to open share menu." else "Gagal membuka menu berbagi.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        } finally {
+                            isPhotoActionBusy = false
+                        }
+                    }
+                },
+                onDismiss = { photoPreviewState = null }
+            )
+        }
     }
 
     // Pop-up Share Pengingat Pesan Shift via WhatsApp
@@ -860,6 +951,16 @@ private fun buildShiftReminderWhatsAppText(
         appendLine("${if (isEn) "📅 *Follow-Up Date:*" else "📅 *Tindak Lanjut:*"} ${DateUtils.formatFullDate(msg.followUpDate)}")
         appendLine(if (isEn) "📝 *Message:*" else "📝 *Isi Pesan:*")
         appendLine(msg.messageContent)
+        val photoEntries = ShiftMessagePhotoHelper.extractPhotoEntries(msg)
+        if (photoEntries.isNotEmpty() && !ShiftMessagePhotoHelper.isPhotoExpired(msg)) {
+            appendLine(if (isEn) "📷 *Attached Photos:* ${photoEntries.size}" else "📷 *Lampiran Foto:* ${photoEntries.size} foto")
+            photoEntries.firstOrNull()?.let { first ->
+                val urlHint = first.remoteUrl.ifBlank { first.fallbackUrl }
+                if (urlHint.startsWith("http", ignoreCase = true)) {
+                    appendLine("🖼️ $urlHint")
+                }
+            }
+        }
         appendLine("----------------------------------------")
         appendLine("${if (isEn) "Status" else "Status"}: $statusLabel")
         append("${if (isEn) "Created by" else "Dibuat oleh"}: ${msg.senderName}")
@@ -923,11 +1024,13 @@ private fun ShiftHeaderTitleBlock(
 @Composable
 fun ShiftMessageCardItem(
     message: ShiftMessage,
+    onPhotoClick: (Int) -> Unit = {},
     onShareWhatsApp: () -> Unit = {},
     onToggleComplete: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val isEn = LocalAppStrings.current.isEnglish
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val isUrgent = message.priority == "URGENT"
@@ -1148,6 +1251,93 @@ fun ShiftMessageCardItem(
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(10.dp)
                 )
+            }
+
+            // Lampiran Foto Operan Shift (ketuk untuk buka full layar + zoom)
+            val photoEntries = remember(
+                message.id,
+                message.localPhotoPath,
+                message.photoUrl,
+                message.photoFallbackUrl,
+                message.isMediaPurgedFromServer,
+                message.photoExpiresAt
+            ) {
+                if (ShiftMessagePhotoHelper.isPhotoExpired(message)) emptyList()
+                else ShiftMessagePhotoHelper.extractPhotoEntries(message)
+            }
+            if (photoEntries.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    photoEntries.forEachIndexed { idx, item ->
+                        val localFile = remember(item.localPath) {
+                            ShiftMessageMediaHelper.resolveExistingLocalFile(item.localPath)
+                        }
+                        var useFallback by remember(item) { mutableStateOf(false) }
+                        val primaryModel: Any = localFile ?: item.remoteUrl.ifBlank { item.fallbackUrl }
+                        val displayModel: Any = if (useFallback && item.fallbackUrl.isNotBlank()) {
+                            item.fallbackUrl
+                        } else {
+                            primaryModel
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(if (photoEntries.size == 1) 148.dp else 112.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
+                                .background(Color.Black.copy(alpha = 0.08f))
+                                .clickable { onPhotoClick(idx) }
+                                .testTag("img_shift_message_photo_${message.id}_$idx")
+                        ) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(displayModel)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = if (isEn) {
+                                    "Shift photo ${idx + 1} for ${message.title}"
+                                } else {
+                                    "Foto pesan shift ${idx + 1}: ${message.title}"
+                                },
+                                contentScale = ContentScale.Crop,
+                                onError = {
+                                    if (!useFallback && item.fallbackUrl.isNotBlank() && displayModel != item.fallbackUrl) {
+                                        useFallback = true
+                                    }
+                                },
+                                modifier = Modifier.matchParentSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(6.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.Black.copy(alpha = 0.62f))
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ZoomIn,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = if (isEn) "Full screen" else "Layar penuh",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // Footer: Pembuat Pesan & Checklist Selesai

@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.util.Log
+import java.io.File
 import com.example.data.model.BibleBookmark
 import com.example.data.model.BibleNote
 import com.example.data.model.ChildStudent
@@ -669,6 +670,132 @@ object PocketBaseSyncManager {
                 Log.e(TAG, "Silent error uploadSingleShiftMessage ke PocketBase", e)
             }
         }
+
+    suspend fun uploadShiftMessageWithPhotos(
+        context: Context,
+        message: ShiftMessage,
+        localPhotoFiles: List<File>
+    ): Result<ShiftMessage> = withContext(Dispatchers.IO) {
+        if (!PocketBaseConfig.isConfigured(context)) {
+            return@withContext Result.success(message)
+        }
+        val baseUrl = PocketBaseConfig.getBaseUrl(context).trim().trimEnd('/')
+        if (!baseUrl.startsWith("http")) {
+            return@withContext Result.success(message)
+        }
+        val photoPayloads = localPhotoFiles.take(com.example.data.model.ShiftMessagePhotoHelper.MAX_PHOTOS)
+            .mapNotNull { file ->
+                com.example.util.ShiftMessageMediaHelper.readFileForUploadBytes(file)?.let { bytes ->
+                    file.name to bytes
+                }
+            }
+        if (photoPayloads.isEmpty()) {
+            uploadSingleShiftMessage(context, message)
+            return@withContext Result.success(message)
+        }
+
+        val now = System.currentTimeMillis()
+        val safeId = if (message.id > 0L) message.id else PocketBaseIdCodec.stablePositiveHash(
+            "${message.schoolId}:${message.createdAt}:${message.title}"
+        )
+        val pbId = message.pbRecordId.trim().takeIf { it.length == 15 } ?: PocketBaseIdCodec.toPbId(safeId)
+        val cleanSchool = message.schoolId.ifBlank { "SRT1-KDR" }
+        val uploadedAt = message.photoUploadedAt ?: now
+        val expiresAt = message.photoExpiresAt ?: com.example.data.model.ShiftMessagePhotoHelper.computeExpiresAt(uploadedAt)
+
+        val multipart = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("id", pbId)
+            .addFormDataPart("local_id", safeId.toString())
+            .addFormDataPart("school_id", cleanSchool)
+            .addFormDataPart("title", message.title)
+            .addFormDataPart("follow_up_date", message.followUpDate.toString())
+            .addFormDataPart("shift", message.shift)
+            .addFormDataPart("target_wali", message.targetWali)
+            .addFormDataPart("message_content", message.messageContent)
+            .addFormDataPart("priority", message.priority)
+            .addFormDataPart("sender_name", message.senderName)
+            .addFormDataPart("created_at", message.createdAt.toString())
+            .addFormDataPart("is_completed", if (message.isCompleted) "true" else "false")
+            .addFormDataPart("completed_by", message.completedBy)
+            .addFormDataPart("completed_at", message.completedAt.toString())
+            .addFormDataPart("photo_uploaded_at", uploadedAt.toString())
+            .addFormDataPart("photo_expires_at", expiresAt.toString())
+            .addFormDataPart("is_media_purged_from_server", "false")
+
+        photoPayloads.forEachIndexed { idx, (_, bytes) ->
+            multipart.addFormDataPart(
+                "photo_file",
+                "shift_${safeId}_${now}_${idx + 1}.jpg",
+                bytes.toRequestBody("image/jpeg".toMediaType())
+            )
+        }
+
+        val client = OkHttpClient.Builder()
+            .connectTimeout(25, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(90, TimeUnit.SECONDS)
+            .build()
+
+        val request = Request.Builder()
+            .url("$baseUrl/api/collections/shift_messages/records")
+            .post(multipart.build())
+            .build()
+
+        return@withContext try {
+            client.newCall(request).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    // Fallback: pastikan teks pesan tetap tersimpan di PocketBase meski kolom photo_file belum aktif di server
+                    uploadSingleShiftMessage(context, message)
+                    return@withContext Result.failure(
+                        Exception(parsePocketBaseUploadError(raw, resp.code, AppLanguageManager.getLanguage(context) == AppLanguage.ENGLISH))
+                    )
+                }
+                val json = JSONObject(raw)
+                val recordId = json.optString("id", pbId).trim().ifBlank { pbId }
+                val colId = json.optString("collectionId", "shift_messages").ifBlank { "shift_messages" }
+                val filenames = mutableListOf<String>()
+                val arr = json.optJSONArray("photo_file")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val fn = arr.optString(i, "").trim()
+                        if (fn.isNotBlank()) filenames.add(fn)
+                    }
+                } else {
+                    val single = json.optString("photo_file", "").trim()
+                    if (single.isNotBlank()) filenames.add(single)
+                }
+                if (filenames.isEmpty()) {
+                    uploadSingleShiftMessage(context, message)
+                    return@withContext Result.success(message)
+                }
+                val cdnUrls = filenames.map { fn -> DashboardBannerItem.buildR2CdnUrl(colId, recordId, fn) }
+                val fallbackUrls = filenames.map { fn -> DashboardBannerItem.buildPbApiFileUrl(baseUrl, colId, recordId, fn) }
+                val updated = message.copy(
+                    pbRecordId = recordId,
+                    pbCollectionId = colId,
+                    pbFilename = com.example.data.model.ShiftMessagePhotoHelper.encodePhotoValues(filenames),
+                    photoUrl = com.example.data.model.ShiftMessagePhotoHelper.encodePhotoValues(cdnUrls),
+                    photoFallbackUrl = com.example.data.model.ShiftMessagePhotoHelper.encodePhotoValues(fallbackUrls),
+                    photoUploadedAt = uploadedAt,
+                    photoExpiresAt = expiresAt,
+                    isMediaPurgedFromServer = false
+                )
+                runCatching {
+                    val service = PocketBaseClient.getService(context)
+                    if (service != null) {
+                        val dto = PbShiftMessageDto.fromDomain(updated)
+                        upsertSingleDto(service, "shift_messages", dto.id!!, dto)
+                    }
+                }
+                Result.success(updated)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error uploadShiftMessageWithPhotos", e)
+            Result.failure(e)
+        }
+    }
 
     suspend fun deleteRemoteShiftMessage(context: Context, messageId: Long) =
         withContext(Dispatchers.IO) {
@@ -2379,8 +2506,9 @@ object PocketBaseSyncManager {
         val service = PocketBaseClient.getService(context) ?: return@withContext
         val cleanSchoolId = schoolId.trim().ifBlank { "SRT1-KDR" }
         val filter = buildSchoolFilter(cleanSchoolId)
+        val pbBaseUrl = PocketBaseConfig.getBaseUrl(context).trim().trimEnd('/')
 
-        runCatching { syncShiftMessagesMerged(service, cleanSchoolId, filter, repository) }
+        runCatching { syncShiftMessagesMerged(service, cleanSchoolId, filter, repository, pbBaseUrl) }
     }
 
     suspend fun syncVisitsOnlineQuietly(
@@ -3379,13 +3507,14 @@ object PocketBaseSyncManager {
         service: PocketBaseService,
         cleanSchoolId: String,
         filter: String,
-        repository: HealthRepository
+        repository: HealthRepository,
+        pbBaseUrl: String = DashboardBannerItem.DEFAULT_POCKETBASE_BASE_URL
     ) {
         val localShift = repository.getShiftMessagesBySchoolList(cleanSchoolId)
         val remoteRes = fetchAllPages { page ->
             service.listShiftMessages(page = page, perPage = 500, filter = filter)
         }
-        val remoteShift = remoteRes.getOrNull()?.map { it.toDomainModel(cleanSchoolId) } ?: return
+        val remoteShift = remoteRes.getOrNull()?.map { it.toDomainModel(cleanSchoolId, pbBaseUrl) } ?: return
 
         fun shiftTimestamp(msg: ShiftMessage): Long = maxOf(msg.completedAt, msg.createdAt)
 
@@ -3394,7 +3523,17 @@ object PocketBaseSyncManager {
 
         val toInsertLocal = remoteShift.filter { rem ->
             val loc = localById[rem.id]
-            loc == null || shiftTimestamp(rem) >= shiftTimestamp(loc)
+            loc == null ||
+                shiftTimestamp(rem) > shiftTimestamp(loc) ||
+                (loc.photoUrl.isBlank() && rem.photoUrl.isNotBlank()) ||
+                (!loc.isMediaPurgedFromServer && rem.isMediaPurgedFromServer)
+        }.map { rem ->
+            val loc = localById[rem.id]
+            if (loc != null && loc.localPhotoPath.isNotBlank() && !rem.isMediaPurgedFromServer) {
+                rem.copy(localPhotoPath = loc.localPhotoPath)
+            } else {
+                rem
+            }
         }
         if (toInsertLocal.isNotEmpty()) {
             repository.insertAllShiftMessages(toInsertLocal)
@@ -3410,6 +3549,48 @@ object PocketBaseSyncManager {
                 dto.id!! to dto
             }
             upsertBatchOrFallback(service, "shift_messages", pairs)
+        }
+
+        // Pembersihan otomatis foto pesan shift > 90 hari agar server tetap hemat sementara teks tetap utuh
+        val now = System.currentTimeMillis()
+        val expiredMsgs = repository.getShiftMessagesBySchoolList(cleanSchoolId).filter { msg ->
+            com.example.data.model.ShiftMessagePhotoHelper.isPhotoExpired(msg, now) && !msg.isMediaPurgedFromServer
+        }
+        if (expiredMsgs.isNotEmpty()) {
+            val cleanBase = pbBaseUrl.trim().trimEnd('/')
+            val purgeClient = OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .build()
+            expiredMsgs.forEach { expired ->
+                com.example.util.ShiftMessageMediaHelper.deleteLocalPhotoFiles(expired.localPhotoPath)
+                val updated = expired.copy(
+                    photoUrl = "",
+                    photoFallbackUrl = "",
+                    localPhotoPath = "",
+                    pbFilename = "",
+                    isMediaPurgedFromServer = true
+                )
+                repository.updateShiftMessage(updated)
+                if (cleanBase.startsWith("http")) {
+                    val pbId = expired.pbRecordId.trim().takeIf { it.length == 15 }
+                        ?: PocketBaseIdCodec.toPbId(expired.id)
+                    val payload = JSONObject().apply {
+                        put("photo_file", JSONObject.NULL)
+                        put("photo_url", "")
+                        put("photo_fallback_url", "")
+                        put("pb_filename", "")
+                        put("is_media_purged_from_server", true)
+                    }
+                    runCatching {
+                        val req = Request.Builder()
+                            .url("$cleanBase/api/collections/shift_messages/records/$pbId")
+                            .patch(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                            .build()
+                        purgeClient.newCall(req).execute().close()
+                    }
+                }
+            }
         }
     }
 
@@ -3691,7 +3872,8 @@ object PocketBaseSyncManager {
 
             // 5. Sinkronkan Pesan Shift & Checklist Selesai (shift_messages)
             runCatching {
-                syncShiftMessagesMerged(service, cleanSchoolId, filter, repository)
+                val pbBaseUrl = PocketBaseConfig.getBaseUrl(context).trim().trimEnd('/')
+                syncShiftMessagesMerged(service, cleanSchoolId, filter, repository, pbBaseUrl)
             }
 
             // 6. Sinkronkan Sesi & Checklist Puasa Sahur/Berbuka (fasting_sessions & fasting_records)

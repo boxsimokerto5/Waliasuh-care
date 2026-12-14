@@ -186,7 +186,22 @@ object PocketBaseSchemaProvider {
                 PbFieldDef("created_at", "number"),
                 PbFieldDef("is_completed", "bool"),
                 PbFieldDef("completed_by", "text"),
-                PbFieldDef("completed_at", "number")
+                PbFieldDef("completed_at", "number"),
+                PbFieldDef("photo_url", "text"),
+                PbFieldDef("photo_fallback_url", "text"),
+                PbFieldDef("pb_record_id", "text"),
+                PbFieldDef("pb_collection_id", "text"),
+                PbFieldDef("pb_filename", "text"),
+                PbFieldDef(
+                    name = "photo_file",
+                    type = "file",
+                    fileMaxSelect = 2,
+                    fileMaxSize = 10_485_760L,
+                    fileMimeTypes = listOf("image/jpeg", "image/png", "image/webp")
+                ),
+                PbFieldDef("photo_uploaded_at", "number"),
+                PbFieldDef("photo_expires_at", "number"),
+                PbFieldDef("is_media_purged_from_server", "bool")
             ),
             indexes = listOf("CREATE INDEX idx_sm_school ON shift_messages (school_id)")
         ),

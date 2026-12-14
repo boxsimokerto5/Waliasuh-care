@@ -1,11 +1,16 @@
 package com.example.ui.dialogs
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,11 +38,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -73,14 +81,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.data.model.ShiftMessagePhotoHelper
 import com.example.data.model.WaliAccount
 import com.example.ui.HealthViewModel
 import com.example.util.DateUtils
+import com.example.util.ShiftMessageMediaHelper
 import com.example.util.i18n.LocalAppStrings
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -107,8 +121,45 @@ fun CreateShiftMessageDialog(
 
     var messageContent by remember { mutableStateOf("") }
     var selectedPriority by remember { mutableStateOf("BIASA") } // URGENT, SEDANG, BIASA
+    var selectedPhotoUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var previewPhotoIndex by remember { mutableStateOf<Int?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
+
+    val galleryPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null && selectedPhotoUris.size < ShiftMessagePhotoHelper.MAX_PHOTOS) {
+            selectedPhotoUris = (selectedPhotoUris + uri).distinct().take(ShiftMessagePhotoHelper.MAX_PHOTOS)
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val captured = pendingCameraUri
+        pendingCameraUri = null
+        if (success && captured != null && selectedPhotoUris.size < ShiftMessagePhotoHelper.MAX_PHOTOS) {
+            selectedPhotoUris = (selectedPhotoUris + captured).distinct().take(ShiftMessagePhotoHelper.MAX_PHOTOS)
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val (uri, _) = ShiftMessageMediaHelper.createTempCameraImageUri(context)
+            pendingCameraUri = uri
+            cameraLauncher.launch(uri)
+        } else {
+            Toast.makeText(
+                context,
+                if (isEn) "Camera permission is required to capture a photo." else "Izin kamera diperlukan untuk mengambil foto.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     // Palet warna pastel lembut Emerald-Teal + Lavender + Peach
     val sheetBg = if (isLight) Color(0xFFF2FBF9) else MaterialTheme.colorScheme.surface
@@ -730,6 +781,206 @@ fun CreateShiftMessageDialog(
                         }
                     }
 
+                    // Kartu 4: Lampiran Foto Kondisi / Tempat (Opsional, Maks 2 Foto)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isLight) Color(0xFFF0FDFA) else Color(0xFF102826),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isLight) Color(0xFF99F6E4) else Color(0xFF0D9488).copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isEn) {
+                                        "Photo Attachment (Optional • Max ${ShiftMessagePhotoHelper.MAX_PHOTOS})"
+                                    } else {
+                                        "Lampiran Foto Tempat/Bukti (Opsional • Maks ${ShiftMessagePhotoHelper.MAX_PHOTOS})"
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tealPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${selectedPhotoUris.size}/${ShiftMessagePhotoHelper.MAX_PHOTOS}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tealPrimary
+                                )
+                            }
+
+                            if (selectedPhotoUris.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    selectedPhotoUris.forEachIndexed { idx, uri ->
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(104.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .border(
+                                                    1.dp,
+                                                    if (isLight) Color(0xFF5EEAD4) else Color(0xFF0D9488),
+                                                    RoundedCornerShape(12.dp)
+                                                )
+                                                .clickable { previewPhotoIndex = idx }
+                                                .testTag("img_shift_draft_photo_$idx")
+                                        ) {
+                                            AsyncImage(
+                                                model = ImageRequest.Builder(context)
+                                                    .data(uri)
+                                                    .crossfade(true)
+                                                    .build(),
+                                                contentDescription = if (isEn) "Attachment ${idx + 1}" else "Lampiran Foto ${idx + 1}",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.matchParentSize()
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .padding(6.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(Color.Black.copy(alpha = 0.6f))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.ZoomIn,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(11.dp)
+                                                    )
+                                                    Text(
+                                                        text = if (isEn) "Full" else "Perbesar",
+                                                        color = Color.White,
+                                                        fontSize = 9.5.sp,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    selectedPhotoUris = selectedPhotoUris.filterIndexed { i, _ -> i != idx }
+                                                },
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .size(34.dp)
+                                                    .padding(4.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.65f))
+                                                    .testTag("btn_remove_shift_draft_photo_$idx")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = if (isEn) "Remove photo" else "Hapus foto",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            val canAddMore = selectedPhotoUris.size < ShiftMessagePhotoHelper.MAX_PHOTOS
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val hasCam = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.CAMERA
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (hasCam) {
+                                            val (uri, _) = ShiftMessageMediaHelper.createTempCameraImageUri(context)
+                                            pendingCameraUri = uri
+                                            cameraLauncher.launch(uri)
+                                        } else {
+                                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                        }
+                                    },
+                                    enabled = !isSubmitting && canAddMore,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (canAddMore) Color(0xFF0D9488) else Color(0xFF94A3B8)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("btn_shift_photo_camera")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CameraAlt,
+                                        contentDescription = null,
+                                        tint = if (canAddMore) Color(0xFF0F766E) else Color(0xFF94A3B8),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isEn) "Camera" else "Kamera",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        galleryPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    enabled = !isSubmitting && canAddMore,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (canAddMore) Color(0xFF0284C7) else Color(0xFF94A3B8)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("btn_shift_photo_gallery")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PhotoLibrary,
+                                        contentDescription = null,
+                                        tint = if (canAddMore) Color(0xFF0369A1) else Color(0xFF94A3B8),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isEn) "Gallery" else "Galeri",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Tombol Aksi
                     Row(
                         modifier = Modifier
@@ -773,7 +1024,8 @@ fun CreateShiftMessageDialog(
                                     shift = selectedShift,
                                     targetWali = targetWali,
                                     content = cleanContent,
-                                    priority = selectedPriority
+                                    priority = selectedPriority,
+                                    photoUris = selectedPhotoUris
                                 ) {
                                     isSubmitting = false
                                     Toast.makeText(
@@ -838,6 +1090,18 @@ fun CreateShiftMessageDialog(
             }
         ) {
             DatePicker(state = datePickerState)
+        }
+    }
+
+    previewPhotoIndex?.let { idx ->
+        if (selectedPhotoUris.isNotEmpty()) {
+            ShiftPhotoFullscreenDialog(
+                title = title.ifBlank { if (isEn) "Attachment Preview" else "Pratinjau Lampiran" },
+                subtitle = selectedShift,
+                photos = selectedPhotoUris.map { uri -> ShiftPhotoEntry(primaryModel = uri) },
+                initialIndex = idx,
+                onDismiss = { previewPhotoIndex = null }
+            )
         }
     }
 }
