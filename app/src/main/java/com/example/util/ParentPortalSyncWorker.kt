@@ -85,7 +85,10 @@ class ParentPortalSyncWorker(
                 db.shiftHandoverDao(),
                 db.schoolCalendarNoteDao(),
                 db.pelanggaranRecordDao(),
-                db.pelanggaranLogDao()
+                db.pelanggaranLogDao(),
+                db.hinduWorshipDao(),
+                db.hinduWorshipLocalSaveDao(),
+                db.hinduScriptureDao()
             )
 
             runCatching {
@@ -104,6 +107,13 @@ class ParentPortalSyncWorker(
             }
             runCatching {
                 PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(
+                    context = applicationContext,
+                    schoolId = cleanSchoolId,
+                    repository = repository
+                )
+            }
+            runCatching {
+                PocketBaseSyncManager.syncHinduWorshipOnlineQuietly(
                     context = applicationContext,
                     schoolId = cleanSchoolId,
                     repository = repository

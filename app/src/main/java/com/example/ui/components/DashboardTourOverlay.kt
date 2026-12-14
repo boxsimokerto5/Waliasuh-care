@@ -102,6 +102,7 @@ enum class TourTargetId {
     ICON_JURNAL_ATURAN,
     ICON_BIBLE,
     ICON_KRISTEN,
+    ICON_HINDU,
     TOUR_REPLAY_BUTTON
 }
 
@@ -124,6 +125,7 @@ fun DashboardIconKey.toTourTargetId(): TourTargetId = when (this) {
     DashboardIconKey.JURNAL_ATURAN -> TourTargetId.ICON_JURNAL_ATURAN
     DashboardIconKey.BIBLE -> TourTargetId.ICON_BIBLE
     DashboardIconKey.KRISTEN -> TourTargetId.ICON_KRISTEN
+    DashboardIconKey.HINDU -> TourTargetId.ICON_HINDU
 }
 
 data class DashboardTourStep(
@@ -402,6 +404,19 @@ fun buildDashboardTourSteps(isEn: Boolean): List<DashboardTourStep> {
             accentColor = Color(0xFFB91C1C),
             iconRes = R.drawable.img_menu_tindakan,
             dashboardIconKey = DashboardIconKey.PELANGGARAN
+        ),
+        DashboardTourStep(
+            targetId = TourTargetId.ICON_HINDU,
+            chapter = if (isEn) "Hindu Dharma" else "Agama Hindu",
+            title = if (isEn) "Hindu Dharma & Sacred Scriptures" else "Agama Hindu & Pustaka Suci",
+            description = if (isEn) {
+                "Log Tri Sandhya, temple prayers, Sloka, Seva, and read Bhagavad Gita, Sarasamuccaya & Puja mantras with Parent Portal sync."
+            } else {
+                "Catat Tri Sandhya, sembahyang Pura, Sloka & Seva, serta baca Bhagavad Gita, Sarasamuccaya & Puja dengan sinkron Portal Ortu."
+            },
+            accentColor = Color(0xFFD97706),
+            iconRes = R.drawable.img_menu_hindu,
+            dashboardIconKey = DashboardIconKey.HINDU
         ),
         DashboardTourStep(
             targetId = TourTargetId.TOUR_REPLAY_BUTTON,

@@ -33,7 +33,7 @@ data class PocketBaseCollectionMeta(
 )
 
 object PocketBaseSchemaProvider {
-    const val SCHEMA_VERSION = "PocketBase v0.53.0 • 32 Koleksi Multi-Tenant + Catatan Pelanggaran (2026.12)"
+    const val SCHEMA_VERSION = "PocketBase v0.54.0 • 33 Koleksi Multi-Tenant + Modul Agama Hindu (2026.12)"
 
     val COLLECTIONS = listOf(
         PocketBaseCollectionMeta(
@@ -944,6 +944,48 @@ object PocketBaseSchemaProvider {
                 PbFieldDef("updated_at", "number")
             ),
             indexes = listOf("CREATE INDEX idx_cwr_school ON christian_worship_records (school_id, student_id)")
+        ),
+        PocketBaseCollectionMeta(
+            collectionName = "hindu_worship_records",
+            description = "Catatan kegiatan ibadah Agama Hindu (Tri Sandhya Pagi/Siang/Sore, Sembahyang Pura, Sloka & Seva) + foto retensi 90 hari R2",
+            multiTenantField = "school_id",
+            fields = listOf(
+                PbFieldDef("local_id", "number"),
+                PbFieldDef("school_id", "text"),
+                PbFieldDef("student_id", "number"),
+                PbFieldDef("student_name", "text"),
+                PbFieldDef("student_nik", "text"),
+                PbFieldDef("student_nis", "text"),
+                PbFieldDef("student_class", "text"),
+                PbFieldDef("student_dorm", "text"),
+                PbFieldDef("activity_type", "text"),
+                PbFieldDef("activity_date", "number"),
+                PbFieldDef("date_key", "text"),
+                PbFieldDef("title", "text"),
+                PbFieldDef("notes", "text"),
+                PbFieldDef("wali_username", "text"),
+                PbFieldDef("wali_name", "text"),
+                PbFieldDef("photo_url", "text"),
+                PbFieldDef("photo_fallback_url", "text"),
+                PbFieldDef("pb_record_id", "text"),
+                PbFieldDef("pb_collection_id", "text"),
+                PbFieldDef("pb_filename", "text"),
+                PbFieldDef(
+                    name = "photo_file",
+                    type = "file",
+                    fileMaxSelect = 2,
+                    fileMaxSize = 10_485_760L,
+                    fileMimeTypes = listOf("image/jpeg", "image/png", "image/webp")
+                ),
+                PbFieldDef("proof_uploaded_at", "number"),
+                PbFieldDef("proof_expires_at", "number"),
+                PbFieldDef("proof_status", "text"),
+                PbFieldDef("is_media_purged_from_server", "bool"),
+                PbFieldDef("is_deleted", "bool"),
+                PbFieldDef("created_at", "number"),
+                PbFieldDef("updated_at", "number")
+            ),
+            indexes = listOf("CREATE INDEX idx_hwr_school ON hindu_worship_records (school_id, student_id)")
         ),
         PocketBaseCollectionMeta(
             collectionName = "bible_bookmarks",

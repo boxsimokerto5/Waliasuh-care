@@ -14,6 +14,9 @@ import com.example.data.model.ChatMediaLocalSave
 import com.example.data.model.ChristianWorshipHelper
 import com.example.data.model.ChristianWorshipLocalSave
 import com.example.data.model.ChristianWorshipRecord
+import com.example.data.model.HinduWorshipHelper
+import com.example.data.model.HinduWorshipLocalSave
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.ParentMessage
 import com.example.data.model.WaliGalleryLocalSave
 import com.example.data.model.WaliGalleryPost
@@ -262,6 +265,69 @@ object WaliGalleryMediaHelper {
                 ChristianWorshipLocalSave(
                     recordId = record.id,
                     localGalleryUri = ChristianWorshipHelper.encodePhotoValues(savedGalleryUris),
+                    displayFileName = savedFileNames.joinToString(", "),
+                    savedAt = System.currentTimeMillis()
+                )
+            )
+        }
+
+    suspend fun saveHinduWorshipPhotoToParentGallery(
+        context: Context,
+        record: HinduWorshipRecord
+    ): Result<HinduWorshipLocalSave> =
+        withContext(Dispatchers.IO) {
+            val entries = HinduWorshipHelper.extractPhotoEntries(record)
+            if (entries.isEmpty()) {
+                return@withContext Result.failure(Exception("File foto sudah dibersihkan dari server atau URL tidak tersedia."))
+            }
+            val safeName = record.studentName
+                .replace(Regex("[^A-Za-z0-9]"), "_")
+                .trim('_')
+                .take(18)
+                .ifBlank { "Ananda" }
+
+            val savedGalleryUris = mutableListOf<String>()
+            val savedFileNames = mutableListOf<String>()
+            var lastError: Throwable? = null
+
+            entries.forEachIndexed { idx, entry ->
+                val candidateUrls = listOf(entry.remoteUrl, entry.fallbackUrl, entry.localPath)
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                val downloadRes = downloadFromCandidateUrls(context, candidateUrls)
+                val bytes = downloadRes.getOrNull()
+                if (bytes == null) {
+                    lastError = downloadRes.exceptionOrNull()
+                    return@forEachIndexed
+                }
+                val (ext, mimeType) = resolveExtensionAndMime(candidateUrls)
+                val indexSuffix = if (entries.size > 1) "_${idx + 1}" else ""
+                val fileName = "WaliAsuh_Hindu_${safeName}_${record.activityType}_${record.id}${indexSuffix}.$ext"
+                val writeRes = writeImageBytesToDeviceGallery(
+                    context = context,
+                    displayFileName = fileName,
+                    mimeType = mimeType,
+                    bytes = bytes
+                )
+                writeRes.onSuccess { galleryUri ->
+                    savedGalleryUris.add(galleryUri)
+                    savedFileNames.add(fileName)
+                }.onFailure { err ->
+                    lastError = err
+                }
+            }
+
+            if (savedGalleryUris.isEmpty()) {
+                return@withContext Result.failure(
+                    lastError ?: Exception("Gagal menyimpan foto kegiatan ibadah Hindu ke Galeri HP.")
+                )
+            }
+
+            Result.success(
+                HinduWorshipLocalSave(
+                    recordId = record.id,
+                    localGalleryUri = HinduWorshipHelper.encodePhotoValues(savedGalleryUris),
                     displayFileName = savedFileNames.joinToString(", "),
                     savedAt = System.currentTimeMillis()
                 )

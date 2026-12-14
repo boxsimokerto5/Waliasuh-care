@@ -23,6 +23,8 @@ import com.example.data.model.DeletionLog
 import com.example.data.model.FastingRecord
 import com.example.data.model.FastingSession
 import com.example.data.model.HaidRecord
+import com.example.data.model.HinduWorshipHelper
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.InfoPentingComment
 import com.example.data.model.InfoPentingHelper
 import com.example.data.model.InfoPentingPost
@@ -2154,6 +2156,7 @@ object PocketBaseSyncManager {
             runCatching { deleteCollectionByFilter(service, "parent_messages", filter) }
             runCatching { deleteCollectionByFilter(service, "wali_gallery_posts", filter) }
             runCatching { deleteCollectionByFilter(service, "christian_worship_records", filter) }
+            runCatching { deleteCollectionByFilter(service, "hindu_worship_records", filter) }
             runCatching { deleteCollectionByFilter(service, "bible_bookmarks", filter) }
             runCatching { deleteCollectionByFilter(service, "bible_notes", filter) }
             runCatching { deleteCollectionByFilter(service, "shared_journal_notes", filter) }
@@ -3759,6 +3762,15 @@ object PocketBaseSyncManager {
             }
             runCatching {
                 syncChristianWorshipMerged(
+                    service = service,
+                    schoolId = cleanSchoolId,
+                    filter = filter,
+                    repository = repository,
+                    pbBaseUrl = PocketBaseConfig.getBaseUrl(context)
+                )
+            }
+            runCatching {
+                syncHinduWorshipMerged(
                     service = service,
                     schoolId = cleanSchoolId,
                     filter = filter,
@@ -5430,6 +5442,466 @@ object PocketBaseSyncManager {
                 val purged = purgeChristianWorshipServerMedia(context, record).getOrNull()
                 if (purged != null) {
                     repository.updateChristianWorshipRecord(purged)
+                }
+            }
+        }
+    }
+
+    // --- Modul Agama Hindu (Tri Sandhya, Sembahyang Pura, Sloka/Dharma + Foto 90 Hari R2) ---
+    suspend fun uploadHinduWorshipWithPhoto(
+        context: Context,
+        draftRecord: HinduWorshipRecord,
+        imageUri: Uri
+    ): Result<HinduWorshipRecord> =
+        uploadHinduWorshipWithPhotos(
+            context = context,
+            draftRecords = listOf(draftRecord),
+            imageUris = listOf(imageUri)
+        ).map { list ->
+            list.firstOrNull() ?: draftRecord
+        }
+
+    suspend fun uploadHinduWorshipWithPhotos(
+        context: Context,
+        draftRecords: List<HinduWorshipRecord>,
+        imageUris: List<Uri>
+    ): Result<List<HinduWorshipRecord>> = withContext(Dispatchers.IO) {
+        if (draftRecords.isEmpty()) return@withContext Result.success(emptyList())
+        val isEn = AppLanguageManager.getLanguage(context) == AppLanguage.ENGLISH
+        val cleanUris = imageUris.distinct().take(HinduWorshipHelper.MAX_PHOTOS_PER_ACTIVITY)
+        if (cleanUris.isEmpty()) {
+            if (PocketBaseConfig.isConfigured(context)) {
+                val service = PocketBaseClient.getService(context)
+                if (service != null) {
+                    val pairs = draftRecords.map { rec ->
+                        val dto = PbHinduWorshipRecordDto.fromDomain(rec)
+                        dto.id!! to dto
+                    }
+                    upsertBatchOrFallback(service, "hindu_worship_records", pairs)
+                }
+            }
+            return@withContext Result.success(draftRecords)
+        }
+
+        if (!PocketBaseConfig.isConfigured(context)) {
+            return@withContext Result.failure(
+                Exception(if (isEn) "PocketBase server is not configured." else "Server PocketBase belum terkonfigurasi.")
+            )
+        }
+        val baseUrl = PocketBaseConfig.getBaseUrl(context).trim().trimEnd('/')
+        if (!baseUrl.startsWith("http")) {
+            return@withContext Result.failure(
+                Exception(if (isEn) "Invalid PocketBase URL." else "URL PocketBase tidak valid.")
+            )
+        }
+
+        val compressedPhotos = mutableListOf<ByteArray>()
+        for (uri in cleanUris) {
+            val bytes = com.example.util.WaliGalleryMediaHelper.compressGalleryPhotoBytes(context, uri)
+                ?: return@withContext Result.failure(
+                    Exception(if (isEn) "Unable to compress Hindu worship photo." else "Gagal memproses foto kegiatan ibadah Hindu.")
+                )
+            compressedPhotos.add(bytes)
+        }
+
+        val client = OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(90, TimeUnit.SECONDS)
+            .build()
+
+        data class PbUploadOutcome(
+            val pbRecordId: String,
+            val collectionId: String,
+            val filenames: List<String>,
+            val cdnUrls: List<String>,
+            val fallbackUrls: List<String>
+        )
+
+        fun executePhotoPost(
+            hostRecord: HinduWorshipRecord,
+            photoBytesList: List<ByteArray>,
+            isHiddenHolder: Boolean = false
+        ): Result<PbUploadOutcome> {
+            val now = System.currentTimeMillis()
+            val safeId = if (hostRecord.id > 0L) hostRecord.id else generateCloudSafeId()
+            val pbId = hostRecord.pbRecordId.trim().takeIf { it.length == 15 } ?: PocketBaseIdCodec.toPbId(safeId)
+            val cleanSchool = hostRecord.schoolId.ifBlank { "SRT1-KDR" }
+            val uploadedAt = hostRecord.proofUploadedAt ?: now
+            val expiresAt = hostRecord.proofExpiresAt ?: HinduWorshipHelper.computeExpiresAt(uploadedAt)
+
+            val multipartBuilder = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("id", pbId)
+                .addFormDataPart("local_id", safeId.toString())
+                .addFormDataPart("school_id", cleanSchool)
+                .addFormDataPart("student_id", hostRecord.studentId.toString())
+                .addFormDataPart("student_name", hostRecord.studentName)
+                .addFormDataPart("student_nik", com.example.util.StudentCsvParser.cleanDigitsOnly(hostRecord.studentNik))
+                .addFormDataPart("student_nis", hostRecord.studentNis)
+                .addFormDataPart("student_class", hostRecord.studentClass)
+                .addFormDataPart("student_dorm", hostRecord.studentDorm)
+                .addFormDataPart("activity_type", HinduWorshipHelper.normalizeType(hostRecord.activityType))
+                .addFormDataPart("activity_date", hostRecord.activityDate.toString())
+                .addFormDataPart("date_key", hostRecord.dateKey.ifBlank { HinduWorshipHelper.dateKeyFromMillis(hostRecord.activityDate) })
+                .addFormDataPart("title", hostRecord.title)
+                .addFormDataPart("notes", hostRecord.notes)
+                .addFormDataPart("wali_username", hostRecord.waliUsername)
+                .addFormDataPart("wali_name", hostRecord.waliName)
+                .addFormDataPart("proof_uploaded_at", uploadedAt.toString())
+                .addFormDataPart("proof_expires_at", expiresAt.toString())
+                .addFormDataPart("proof_status", HinduWorshipRecord.PROOF_STATUS_ACTIVE)
+                .addFormDataPart("is_media_purged_from_server", "false")
+                .addFormDataPart("is_deleted", if (isHiddenHolder) "true" else "false")
+                .addFormDataPart("created_at", hostRecord.createdAt.toString())
+                .addFormDataPart("updated_at", hostRecord.updatedAt.toString())
+
+            photoBytesList.forEachIndexed { idx, bytes ->
+                val filename = "ibadah_hindu_${safeId}_${now}_${idx + 1}.webp"
+                multipartBuilder.addFormDataPart("photo_file", filename, bytes.toRequestBody("image/webp".toMediaType()))
+            }
+
+            val postRequest = Request.Builder()
+                .url("$baseUrl/api/collections/hindu_worship_records/records")
+                .post(multipartBuilder.build())
+                .build()
+
+            var responseCode = 0
+            var responseRaw = ""
+            var wasSuccess = false
+            client.newCall(postRequest).execute().use { resp ->
+                responseCode = resp.code
+                responseRaw = resp.body?.string().orEmpty()
+                wasSuccess = resp.isSuccessful
+            }
+
+            if (responseCode == 404) {
+                return Result.failure(
+                    Exception(
+                        if (isEn) {
+                            "Collection 'hindu_worship_records' is not synced on server yet. Run Sync Schema in Superadmin."
+                        } else {
+                            "Koleksi 'hindu_worship_records' belum disinkronkan di server. Jalankan Sync Skema di Superadmin terlebih dahulu."
+                        }
+                    )
+                )
+            }
+            if (!wasSuccess) {
+                val errMsg = parsePocketBaseUploadError(responseRaw, responseCode, isEn)
+                return Result.failure(
+                    Exception(if (isEn) "Failed to upload photo: $errMsg" else "Gagal mengunggah foto ke R2/PocketBase: $errMsg")
+                )
+            }
+
+            val json = JSONObject(responseRaw)
+            val recordId = json.optString("id", pbId).trim().ifBlank { pbId }
+            val collectionId = json.optString("collectionId", "hindu_worship_records")
+                .ifBlank { "hindu_worship_records" }
+            val filenames = mutableListOf<String>()
+            val arr = json.optJSONArray("photo_file")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val fn = arr.optString(i, "").trim()
+                    if (fn.isNotBlank()) filenames.add(fn)
+                }
+            } else {
+                val single = json.optString("photo_file", "").trim()
+                if (single.isNotBlank()) filenames.add(single)
+            }
+
+            if (filenames.isEmpty()) {
+                return Result.failure(
+                    Exception(
+                        if (isEn) {
+                            "Column 'photo_file' on hindu_worship_records is not active yet. Run Sync Schema."
+                        } else {
+                            "Kolom 'photo_file' pada hindu_worship_records belum aktif di server. Jalankan Sync Skema di Superadmin."
+                        }
+                    )
+                )
+            }
+
+            val cdnUrls = filenames.map { fn -> DashboardBannerItem.buildR2CdnUrl(collectionId, recordId, fn) }
+            val fallbackUrls = filenames.map { fn -> DashboardBannerItem.buildPbApiFileUrl(baseUrl, collectionId, recordId, fn) }
+            return Result.success(
+                PbUploadOutcome(
+                    pbRecordId = recordId,
+                    collectionId = collectionId,
+                    filenames = filenames,
+                    cdnUrls = cdnUrls,
+                    fallbackUrls = fallbackUrls
+                )
+            )
+        }
+
+        return@withContext try {
+            val primaryHost = draftRecords.first()
+            val primaryOutcomeRes = executePhotoPost(primaryHost, compressedPhotos)
+
+            val allCdnUrls = mutableListOf<String>()
+            val allFallbackUrls = mutableListOf<String>()
+            val hostFilenamesByLocalId = mutableMapOf<Long, List<String>>()
+            var resolvedCollectionId = "hindu_worship_records"
+
+            if (primaryOutcomeRes.isSuccess) {
+                val out = primaryOutcomeRes.getOrThrow()
+                resolvedCollectionId = out.collectionId
+                allCdnUrls.addAll(out.cdnUrls)
+                allFallbackUrls.addAll(out.fallbackUrls)
+                hostFilenamesByLocalId[primaryHost.id] = out.filenames
+
+                if (out.filenames.size < compressedPhotos.size) {
+                    val remainingPhotos = compressedPhotos.drop(out.filenames.size)
+                    remainingPhotos.forEachIndexed { remIdx, extraBytes ->
+                        val useSecondDraft = remIdx == 0 && draftRecords.size >= 2
+                        val targetHost = if (useSecondDraft) {
+                            draftRecords[1]
+                        } else {
+                            val holderId = generateCloudSafeId()
+                            primaryHost.copy(
+                                id = holderId,
+                                studentId = -999L,
+                                pbRecordId = PocketBaseIdCodec.toPbId(holderId),
+                                isDeleted = true
+                            )
+                        }
+                        val extraRes = executePhotoPost(
+                            hostRecord = targetHost,
+                            photoBytesList = listOf(extraBytes),
+                            isHiddenHolder = !useSecondDraft
+                        )
+                        if (extraRes.isFailure) {
+                            return@withContext Result.failure(extraRes.exceptionOrNull()!!)
+                        }
+                        val extraOut = extraRes.getOrThrow()
+                        allCdnUrls.addAll(extraOut.cdnUrls)
+                        allFallbackUrls.addAll(extraOut.fallbackUrls)
+                        if (useSecondDraft) {
+                            hostFilenamesByLocalId[targetHost.id] = extraOut.filenames
+                        }
+                    }
+                }
+            } else if (compressedPhotos.size > 1) {
+                val firstRes = executePhotoPost(primaryHost, listOf(compressedPhotos[0]))
+                if (firstRes.isFailure) {
+                    return@withContext Result.failure(firstRes.exceptionOrNull()!!)
+                }
+                val firstOut = firstRes.getOrThrow()
+                resolvedCollectionId = firstOut.collectionId
+                allCdnUrls.addAll(firstOut.cdnUrls)
+                allFallbackUrls.addAll(firstOut.fallbackUrls)
+                hostFilenamesByLocalId[primaryHost.id] = firstOut.filenames
+
+                val secondHost = if (draftRecords.size >= 2) {
+                    draftRecords[1]
+                } else {
+                    val holderId = generateCloudSafeId()
+                    primaryHost.copy(
+                        id = holderId,
+                        studentId = -999L,
+                        pbRecordId = PocketBaseIdCodec.toPbId(holderId),
+                        isDeleted = true
+                    )
+                }
+                val secondRes = executePhotoPost(
+                    hostRecord = secondHost,
+                    photoBytesList = listOf(compressedPhotos[1]),
+                    isHiddenHolder = draftRecords.size < 2
+                )
+                if (secondRes.isFailure) {
+                    return@withContext Result.failure(secondRes.exceptionOrNull()!!)
+                }
+                val secondOut = secondRes.getOrThrow()
+                allCdnUrls.addAll(secondOut.cdnUrls)
+                allFallbackUrls.addAll(secondOut.fallbackUrls)
+                if (draftRecords.size >= 2) {
+                    hostFilenamesByLocalId[secondHost.id] = secondOut.filenames
+                }
+            } else {
+                return@withContext Result.failure(primaryOutcomeRes.exceptionOrNull()!!)
+            }
+
+            val encodedCdn = HinduWorshipHelper.encodePhotoValues(allCdnUrls)
+            val encodedFallback = HinduWorshipHelper.encodePhotoValues(allFallbackUrls)
+            val now = System.currentTimeMillis()
+            val finalizedRecords = draftRecords.mapIndexed { idx, rec ->
+                val safeId = if (rec.id > 0L) rec.id else generateCloudSafeId() + idx.toLong()
+                val pbId = rec.pbRecordId.trim().takeIf { it.length == 15 } ?: PocketBaseIdCodec.toPbId(safeId)
+                val uploadedAt = rec.proofUploadedAt ?: now
+                val expiresAt = rec.proofExpiresAt ?: HinduWorshipHelper.computeExpiresAt(uploadedAt)
+                val ownFiles = hostFilenamesByLocalId[rec.id].orEmpty()
+                rec.copy(
+                    id = safeId,
+                    schoolId = rec.schoolId.ifBlank { "SRT1-KDR" },
+                    photoUrl = encodedCdn,
+                    photoFallbackUrl = encodedFallback,
+                    pbRecordId = pbId,
+                    pbCollectionId = resolvedCollectionId,
+                    pbFilename = HinduWorshipHelper.encodePhotoValues(ownFiles),
+                    proofUploadedAt = uploadedAt,
+                    proofExpiresAt = expiresAt,
+                    proofStatus = HinduWorshipRecord.PROOF_STATUS_ACTIVE,
+                    isMediaPurgedFromServer = false
+                )
+            }
+
+            val service = PocketBaseClient.getService(context)
+            if (service != null && finalizedRecords.isNotEmpty()) {
+                for (rec in finalizedRecords) {
+                    val dto = PbHinduWorshipRecordDto.fromDomain(rec)
+                    val ok = upsertSingleDto(service, "hindu_worship_records", dto.id!!, dto)
+                    if (!ok) {
+                        Log.w(TAG, "Gagal menyinkronkan metadata URL foto ibadah Hindu ke PocketBase: ${dto.id}")
+                    }
+                }
+            }
+            Result.success(finalizedRecords)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error uploadHinduWorshipWithPhotos", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun uploadSingleHinduWorshipRecord(context: Context, record: HinduWorshipRecord): Boolean =
+        withContext(Dispatchers.IO) {
+            val service = PocketBaseClient.getService(context) ?: return@withContext false
+            val dto = PbHinduWorshipRecordDto.fromDomain(record)
+            upsertSingleDto(service, "hindu_worship_records", dto.id!!, dto)
+        }
+
+    suspend fun purgeHinduWorshipServerMedia(
+        context: Context,
+        record: HinduWorshipRecord
+    ): Result<HinduWorshipRecord> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val purgedLocal = record.copy(
+            photoUrl = "",
+            photoFallbackUrl = "",
+            localPhotoPath = "",
+            pbFilename = "",
+            proofStatus = HinduWorshipRecord.PROOF_STATUS_EXPIRED,
+            isMediaPurgedFromServer = true,
+            updatedAt = maxOf(now, record.updatedAt + 1L)
+        )
+        if (!PocketBaseConfig.isConfigured(context)) {
+            return@withContext Result.success(purgedLocal)
+        }
+        val baseUrl = PocketBaseConfig.getBaseUrl(context).trim().trimEnd('/')
+        if (!baseUrl.startsWith("http")) {
+            return@withContext Result.success(purgedLocal)
+        }
+        val pbId = HinduWorshipHelper.resolveRecordPbId(record)
+        val payload = JSONObject().apply {
+            put("photo_file", JSONObject.NULL)
+            put("photo_url", "")
+            put("photo_fallback_url", "")
+            put("pb_filename", "")
+            put("proof_status", HinduWorshipRecord.PROOF_STATUS_EXPIRED)
+            put("is_media_purged_from_server", true)
+            put("updated_at", purgedLocal.updatedAt)
+        }
+        val client = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .build()
+        val request = Request.Builder()
+            .url("$baseUrl/api/collections/hindu_worship_records/records/$pbId")
+            .patch(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        return@withContext runCatching {
+            client.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code != 404) {
+                    error("HTTP ${resp.code}: ${resp.body?.string().orEmpty()}")
+                }
+            }
+            purgedLocal
+        }
+    }
+
+    suspend fun deleteRemoteHinduWorshipRecord(context: Context, record: HinduWorshipRecord): Boolean =
+        withContext(Dispatchers.IO) {
+            val service = PocketBaseClient.getService(context) ?: return@withContext false
+            val pbId = HinduWorshipHelper.resolveRecordPbId(record)
+            val resp = runCatching { service.deleteRecord("hindu_worship_records", pbId) }.getOrNull()
+            resp != null && (resp.isSuccessful || resp.code() == 404)
+        }
+
+    private suspend fun syncHinduWorshipMerged(
+        service: PocketBaseService,
+        schoolId: String,
+        filter: String,
+        repository: HealthRepository,
+        pbBaseUrl: String
+    ) {
+        val localRecords = repository.getAllHinduWorshipRecordsIncludingDeletedList()
+            .filter { it.schoolId.equals(schoolId, ignoreCase = true) }
+        val remoteRes = fetchAllPages { page ->
+            service.listHinduWorshipRecords(page = page, perPage = 500, filter = filter)
+        }
+        val remoteRecords = remoteRes.getOrNull()
+            ?.map { it.toDomainModel(schoolId, pbBaseUrl) }
+            ?: return
+
+        val localById = localRecords.associateBy { it.id }
+        val remoteById = remoteRecords.associateBy { it.id }
+
+        val mergedRemoteToLocal = remoteRecords.map { rem ->
+            val loc = localById[rem.id]
+            if (loc == null) {
+                rem
+            } else {
+                val newest = if (rem.updatedAt >= loc.updatedAt) rem else loc
+                val isPurged = loc.isMediaPurgedFromServer || rem.isMediaPurgedFromServer
+                newest.copy(
+                    isMediaPurgedFromServer = isPurged,
+                    proofStatus = if (isPurged) HinduWorshipRecord.PROOF_STATUS_EXPIRED else newest.proofStatus,
+                    photoUrl = if (isPurged) "" else newest.photoUrl,
+                    photoFallbackUrl = if (isPurged) "" else newest.photoFallbackUrl,
+                    pbFilename = if (isPurged) "" else newest.pbFilename
+                )
+            }
+        }
+        if (mergedRemoteToLocal.isNotEmpty()) {
+            repository.insertAllHinduWorshipRecords(mergedRemoteToLocal)
+        }
+
+        val toPush = localRecords.filter { loc ->
+            val rem = remoteById[loc.id]
+            rem == null || loc.updatedAt > rem.updatedAt
+        }
+        if (toPush.isNotEmpty()) {
+            val pairs = toPush.map { r ->
+                val dto = PbHinduWorshipRecordDto.fromDomain(r)
+                dto.id!! to dto
+            }
+            upsertBatchOrFallback(service, "hindu_worship_records", pairs)
+        }
+    }
+
+    suspend fun syncHinduWorshipOnlineQuietly(
+        context: Context,
+        schoolId: String,
+        repository: HealthRepository
+    ) = withContext(Dispatchers.IO) {
+        if (!PocketBaseConfig.isConfigured(context)) return@withContext
+        val service = PocketBaseClient.getService(context) ?: return@withContext
+        val cleanSchoolId = schoolId.trim().ifBlank { "SRT1-KDR" }
+        val filter = buildSchoolFilter(cleanSchoolId)
+        val baseUrl = PocketBaseConfig.getBaseUrl(context)
+
+        runCatching { syncHinduWorshipMerged(service, cleanSchoolId, filter, repository, baseUrl) }
+
+        val activeRecords = repository.getHinduWorshipRecordsBySchoolList(cleanSchoolId)
+        val now = System.currentTimeMillis()
+        for (record in activeRecords) {
+            if (!record.isMediaPurgedFromServer &&
+                record.proofExpiresAt != null &&
+                record.proofExpiresAt <= now &&
+                (record.photoUrl.isNotBlank() || record.photoFallbackUrl.isNotBlank())
+            ) {
+                val purged = purgeHinduWorshipServerMedia(context, record).getOrNull()
+                if (purged != null) {
+                    repository.updateHinduWorshipRecord(purged)
                 }
             }
         }

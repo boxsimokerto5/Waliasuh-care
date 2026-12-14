@@ -472,6 +472,7 @@ private fun WaliAsuhCareAppContent(
     }
     val sholatRecords by viewModel.sholatRecords.collectAsStateWithLifecycle()
     val christianWorshipRecords by viewModel.christianWorshipRecords.collectAsStateWithLifecycle()
+    val hinduWorshipRecords by viewModel.hinduWorshipRecords.collectAsStateWithLifecycle()
     val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
     val waliGalleryPosts by viewModel.waliGalleryPosts.collectAsStateWithLifecycle()
     val deletionLogs by viewModel.deletionLogs.collectAsStateWithLifecycle()
@@ -586,6 +587,20 @@ private fun WaliAsuhCareAppContent(
             dashboardModalState.showSundayChurchSheet
         ) {
             viewModel.syncChristianWorshipOnlineQuietly()
+        }
+    }
+    LaunchedEffect(
+        dashboardModalState.activeCategoryHub,
+        dashboardModalState.showClaimHinduSheet,
+        dashboardModalState.showInputHinduWorshipDialog,
+        dashboardModalState.showHinduReportSheet
+    ) {
+        if (dashboardModalState.activeCategoryHub == com.example.ui.components.DashboardCategoryHub.HINDU ||
+            dashboardModalState.showClaimHinduSheet ||
+            dashboardModalState.showInputHinduWorshipDialog ||
+            dashboardModalState.showHinduReportSheet
+        ) {
+            viewModel.syncHinduWorshipOnlineQuietly()
         }
     }
     val myFosterStudents = remember(students, waliName, currentUsername) {
@@ -1264,6 +1279,28 @@ private fun WaliAsuhCareAppContent(
                     TopOnAdManager.onUserActionClick(context)
                     dashboardModalState.showSundayChurchSheet = true
                 },
+                hinduWorshipRecords = hinduWorshipRecords,
+                canManageHinduClaim = currentUserRole == UserRole.ADMIN || currentUserRole == UserRole.SUPERADMIN,
+                onOpenClaimHinduStudents = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showClaimHinduSheet = true
+                },
+                onOpenInputHinduWorship = { initialTab, defaultType, targetStudent ->
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.hinduInputInitialTab = initialTab
+                    dashboardModalState.hinduInputDefaultType = defaultType
+                    dashboardModalState.hinduInputTargetStudent = targetStudent
+                    dashboardModalState.showInputHinduWorshipDialog = true
+                },
+                onOpenHinduReport = { initialTab ->
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.hinduReportInitialTab = initialTab
+                    dashboardModalState.showHinduReportSheet = true
+                },
+                onOpenHinduScripture = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showHinduScriptureSheet = true
+                },
                 pelanggaranRecords = pelanggaranRecords,
                 currentUserRole = currentUserRole,
                 onOpenInputPelanggaran = { targetStudent, preselectedCode ->
@@ -1299,6 +1336,12 @@ private fun WaliAsuhCareAppContent(
 
         if (currentScreen == WaliNavScreen.DASHBOARD) {
             com.example.ui.screens.DashboardBibleModalsHost(
+                viewModel = viewModel,
+                modalState = dashboardModalState,
+                isEn = s.isEnglish,
+                useDialogWindow = false
+            )
+            com.example.ui.screens.DashboardHinduScriptureModalsHost(
                 viewModel = viewModel,
                 modalState = dashboardModalState,
                 isEn = s.isEnglish,

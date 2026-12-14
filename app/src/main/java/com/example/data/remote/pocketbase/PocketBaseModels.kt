@@ -13,6 +13,8 @@ import com.example.data.model.DeletionLog
 import com.example.data.model.FastingRecord
 import com.example.data.model.FastingSession
 import com.example.data.model.HaidRecord
+import com.example.data.model.HinduWorshipHelper
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.InfoPentingComment
 import com.example.data.model.InfoPentingHelper
 import com.example.data.model.InfoPentingPost
@@ -557,6 +559,158 @@ data class PbChristianWorshipRecordDto(
                 photoFallbackUrl = if (model.isMediaPurgedFromServer) "" else model.photoFallbackUrl,
                 pbRecordId = pbId,
                 pbCollectionId = model.pbCollectionId.ifBlank { "christian_worship_records" },
+                pbFilename = if (model.isMediaPurgedFromServer) "" else model.pbFilename,
+                proofUploadedAt = model.proofUploadedAt,
+                proofExpiresAt = model.proofExpiresAt,
+                proofStatus = model.proofStatus,
+                isMediaPurgedFromServer = model.isMediaPurgedFromServer,
+                isDeleted = model.isDeleted,
+                createdAt = model.createdAt,
+                updatedAt = model.updatedAt
+            )
+        }
+    }
+}
+
+@JsonClass(generateAdapter = true)
+data class PbHinduWorshipRecordDto(
+    @Json(name = "id") val id: String? = null,
+    @Json(name = "collectionId") val collectionId: String? = null,
+    @Json(name = "local_id") val localId: Long? = null,
+    @Json(name = "school_id") val schoolId: String? = null,
+    @Json(name = "student_id") val studentId: Long = 0L,
+    @Json(name = "student_name") val studentName: String = "",
+    @Json(name = "student_nik") val studentNik: String? = null,
+    @Json(name = "student_nis") val studentNis: String? = null,
+    @Json(name = "student_class") val studentClass: String? = null,
+    @Json(name = "student_dorm") val studentDorm: String? = null,
+    @Json(name = "activity_type") val activityType: String? = null,
+    @Json(name = "activity_date") val activityDate: Long? = null,
+    @Json(name = "date_key") val dateKey: String? = null,
+    @Json(name = "title") val title: String? = null,
+    @Json(name = "notes") val notes: String? = null,
+    @Json(name = "wali_username") val waliUsername: String? = null,
+    @Json(name = "wali_name") val waliName: String? = null,
+    @Json(name = "photo_url") val photoUrl: String? = null,
+    @Json(name = "photo_fallback_url") val photoFallbackUrl: String? = null,
+    @Json(name = "pb_record_id") val pbRecordId: String? = null,
+    @Json(name = "pb_collection_id") val pbCollectionId: String? = null,
+    @Json(name = "pb_filename") val pbFilename: String? = null,
+    @Json(name = "photo_file") val photoFile: PbFlexFileList? = null,
+    @Json(name = "proof_uploaded_at") val proofUploadedAt: Long? = null,
+    @Json(name = "proof_expires_at") val proofExpiresAt: Long? = null,
+    @Json(name = "proof_status") val proofStatus: String? = null,
+    @Json(name = "is_media_purged_from_server") val isMediaPurgedFromServer: Boolean? = null,
+    @Json(name = "is_deleted") val isDeleted: Boolean? = null,
+    @Json(name = "created_at") val createdAt: Long? = null,
+    @Json(name = "updated_at") val updatedAt: Long? = null
+) {
+    fun toDomainModel(
+        fallbackSchoolId: String = "SRT1-KDR",
+        pbBaseUrl: String = DashboardBannerItem.DEFAULT_POCKETBASE_BASE_URL
+    ): HinduWorshipRecord {
+        val now = System.currentTimeMillis()
+        val resolvedSchool = schoolId?.takeIf { it.isNotBlank() } ?: fallbackSchoolId
+        val purged = isMediaPurgedFromServer ?: false
+        val recId = pbRecordId.orEmpty().trim().ifBlank { id.orEmpty().trim() }
+        val colId = pbCollectionId.orEmpty().trim().ifBlank { collectionId.orEmpty().trim() }
+            .ifBlank { "hindu_worship_records" }
+        val explicitFiles = HinduWorshipHelper.decodePhotoValues(pbFilename)
+        val serverFiles = photoFile?.files.orEmpty()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val files = (explicitFiles + serverFiles)
+            .distinct()
+            .take(HinduWorshipHelper.MAX_PHOTOS_PER_ACTIVITY)
+        val encodedFiles = HinduWorshipHelper.encodePhotoValues(files)
+        val explicitPrimary = HinduWorshipHelper.decodePhotoValues(photoUrl)
+        val explicitFallback = HinduWorshipHelper.decodePhotoValues(photoFallbackUrl)
+        val resolvedPrimary = if (purged) "" else {
+            if (explicitPrimary.isNotEmpty() && (explicitPrimary.size >= files.size || recId.isBlank())) {
+                HinduWorshipHelper.encodePhotoValues(explicitPrimary)
+            } else if (recId.isNotBlank() && files.isNotEmpty()) {
+                HinduWorshipHelper.encodePhotoValues(files.map { DashboardBannerItem.buildR2CdnUrl(colId, recId, it) })
+            } else ""
+        }
+        val resolvedFallback = if (purged) "" else {
+            if (explicitFallback.isNotEmpty() && (explicitFallback.size >= files.size || recId.isBlank())) {
+                HinduWorshipHelper.encodePhotoValues(explicitFallback)
+            } else if (recId.isNotBlank() && files.isNotEmpty()) {
+                HinduWorshipHelper.encodePhotoValues(files.map { DashboardBannerItem.buildPbApiFileUrl(pbBaseUrl, colId, recId, it) })
+            } else ""
+        }
+        val actDate = activityDate?.takeIf { it > 0L } ?: now
+        val uploaded = proofUploadedAt?.takeIf { it > 0L }
+        val expires = proofExpiresAt?.takeIf { it > 0L } ?: uploaded?.let { HinduWorshipHelper.computeExpiresAt(it) }
+        val expiredByTime = expires != null && expires <= now
+        val status = when {
+            purged || proofStatus == HinduWorshipRecord.PROOF_STATUS_EXPIRED || expiredByTime ->
+                HinduWorshipRecord.PROOF_STATUS_EXPIRED
+            resolvedPrimary.isNotBlank() || resolvedFallback.isNotBlank() || proofStatus == HinduWorshipRecord.PROOF_STATUS_ACTIVE ->
+                HinduWorshipRecord.PROOF_STATUS_ACTIVE
+            else -> HinduWorshipRecord.PROOF_STATUS_NONE
+        }
+        val finalPurged = purged || (status == HinduWorshipRecord.PROOF_STATUS_EXPIRED && resolvedPrimary.isBlank() && resolvedFallback.isBlank())
+        return HinduWorshipRecord(
+            id = PocketBaseIdCodec.resolveLocalId(localId, id),
+            schoolId = resolvedSchool,
+            studentId = studentId,
+            studentName = studentName,
+            studentNik = com.example.util.StudentCsvParser.cleanDigitsOnly(studentNik),
+            studentNis = studentNis.orEmpty(),
+            studentClass = studentClass.orEmpty(),
+            studentDorm = studentDorm.orEmpty(),
+            activityType = HinduWorshipHelper.normalizeType(activityType),
+            activityDate = actDate,
+            dateKey = dateKey?.takeIf { it.isNotBlank() } ?: HinduWorshipHelper.dateKeyFromMillis(actDate),
+            title = title.orEmpty().trim(),
+            notes = notes.orEmpty().trim(),
+            waliUsername = waliUsername.orEmpty().trim(),
+            waliName = waliName?.takeIf { it.isNotBlank() } ?: "Wali Asuh",
+            photoUrl = if (finalPurged) "" else resolvedPrimary,
+            photoFallbackUrl = if (finalPurged) "" else resolvedFallback,
+            localPhotoPath = "",
+            pbRecordId = recId,
+            pbCollectionId = if (recId.isNotBlank()) colId else "",
+            pbFilename = if (finalPurged) "" else encodedFiles,
+            proofUploadedAt = uploaded,
+            proofExpiresAt = expires,
+            proofStatus = status,
+            isMediaPurgedFromServer = finalPurged,
+            isDeleted = isDeleted ?: false,
+            createdAt = createdAt?.takeIf { it > 0L } ?: actDate,
+            updatedAt = updatedAt?.takeIf { it > 0L } ?: now
+        )
+    }
+
+    companion object {
+        fun fromDomain(model: HinduWorshipRecord): PbHinduWorshipRecordDto {
+            val safeId = if (model.id > 0L) model.id else PocketBaseIdCodec.stablePositiveHash(
+                "hindu_worship:${model.schoolId}:${model.studentId}:${model.activityType}:${model.createdAt}"
+            )
+            val pbId = model.pbRecordId.trim().takeIf { it.length == 15 } ?: PocketBaseIdCodec.toPbId(safeId)
+            return PbHinduWorshipRecordDto(
+                id = pbId,
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                studentId = model.studentId,
+                studentName = model.studentName,
+                studentNik = com.example.util.StudentCsvParser.cleanDigitsOnly(model.studentNik),
+                studentNis = model.studentNis,
+                studentClass = model.studentClass,
+                studentDorm = model.studentDorm,
+                activityType = HinduWorshipHelper.normalizeType(model.activityType),
+                activityDate = model.activityDate,
+                dateKey = model.dateKey.ifBlank { HinduWorshipHelper.dateKeyFromMillis(model.activityDate) },
+                title = model.title,
+                notes = model.notes,
+                waliUsername = model.waliUsername,
+                waliName = model.waliName,
+                photoUrl = if (model.isMediaPurgedFromServer) "" else model.photoUrl,
+                photoFallbackUrl = if (model.isMediaPurgedFromServer) "" else model.photoFallbackUrl,
+                pbRecordId = pbId,
+                pbCollectionId = model.pbCollectionId.ifBlank { "hindu_worship_records" },
                 pbFilename = if (model.isMediaPurgedFromServer) "" else model.pbFilename,
                 proofUploadedAt = model.proofUploadedAt,
                 proofExpiresAt = model.proofExpiresAt,

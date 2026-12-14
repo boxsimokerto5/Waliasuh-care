@@ -7,6 +7,8 @@ import com.example.data.model.ChristianWorshipHelper
 import com.example.data.model.ChristianWorshipRecord
 import com.example.data.model.FastingRecord
 import com.example.data.model.HaidRecord
+import com.example.data.model.HinduWorshipHelper
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.MedicalRecord
 import com.example.data.model.MengajiHelper
 import com.example.data.model.MengajiRecord
@@ -41,6 +43,7 @@ enum class ParentNotifCategory(
     MENGAJI("MENGAJI", "Mengaji", "Mengaji"),
     SHOLAT("SHOLAT", "Sholat 5 Waktu", "Prayers"),
     KRISTEN("KRISTEN", "Agama Kristen", "Christian"),
+    HINDU("HINDU", "Agama Hindu", "Hindu Dharma"),
     FASTING("FASTING", "Puasa", "Fasting"),
     HAID("HAID", "Riwayat Haid", "Haid Cycle"),
     TABUNGAN("TABUNGAN", "Tabungan", "Savings"),
@@ -75,7 +78,8 @@ data class ParentStudentSnapshot(
     val visitSessions: List<VisitSession>,
     val visitRecords: List<VisitRecord>,
     val waliGalleryPosts: List<WaliGalleryPost>,
-    val parentMessages: List<ParentMessage>
+    val parentMessages: List<ParentMessage>,
+    val hinduWorshipRecords: List<HinduWorshipRecord> = emptyList()
 )
 
 object ParentNotificationCenter {
@@ -207,10 +211,12 @@ object ParentNotificationCenter {
         if (studentId <= 0L) return emptyList()
 
         val isChristian = StudentReligionHelper.isChristian(student, link)
+        val isHindu = StudentReligionHelper.isHindu(student, link)
+        val isNonMuslim = StudentReligionHelper.isNonMuslimWorship(student, link)
         val isFemale = student != null && StudentClassifier.isFemaleStudent(student)
         val allowMedical = link?.canViewMedical ?: true
-        val allowSholat = !isChristian && (link?.canViewSholat ?: true)
-        val allowMengaji = !isChristian && (link?.canViewMengaji ?: true)
+        val allowSholat = !isNonMuslim && (link?.canViewSholat ?: true)
+        val allowMengaji = !isNonMuslim && (link?.canViewMengaji ?: true)
         val allowFasting = link?.canViewFasting ?: true
         val allowHaid = isFemale && (link?.canViewHaid ?: true)
         val allowTabungan = link?.canViewTabungan ?: true
@@ -401,6 +407,30 @@ object ParentNotificationCenter {
             }
         }
 
+        // 6B. Ibadah & Dharma Siswa Hindu
+        if (isHindu) {
+            val matchedHindu = if (student != null) {
+                HinduWorshipHelper.recordsForStudent(snapshot.hinduWorshipRecords, student)
+            } else {
+                snapshot.hinduWorshipRecords.filter { !it.isDeleted && it.studentId == studentId }
+            }
+            matchedHindu.forEach { rec ->
+                val typeLabelId = HinduWorshipHelper.activityShortLabel(rec.activityType, false)
+                val typeLabelEn = HinduWorshipHelper.activityShortLabel(rec.activityType, true)
+                items.add(
+                    ParentNotificationItem(
+                        key = "HINDU:${rec.id}",
+                        category = ParentNotifCategory.HINDU,
+                        titleId = "Catatan $typeLabelId Hindu",
+                        titleEn = "Hindu $typeLabelEn Update",
+                        bodyId = rec.title.ifBlank { rec.notes.ifBlank { typeLabelId } },
+                        bodyEn = rec.title.ifBlank { rec.notes.ifBlank { typeLabelEn } },
+                        timestamp = rec.updatedAt.coerceAtLeast(rec.activityDate)
+                    )
+                )
+            }
+        }
+
         // 7. Puasa
         if (allowFasting) {
             snapshot.fastingRecords
@@ -560,7 +590,8 @@ object ParentNotificationCenter {
             visitSessions = repository.getVisitSessionsBySchoolList(cleanSchool),
             visitRecords = repository.getVisitRecordsBySchoolList(cleanSchool),
             waliGalleryPosts = repository.getActiveWaliGalleryPostsBySchoolList(cleanSchool),
-            parentMessages = repository.getParentMessagesForStudentList(resolvedStudentId, cleanSchool)
+            parentMessages = repository.getParentMessagesForStudentList(resolvedStudentId, cleanSchool),
+            hinduWorshipRecords = repository.getHinduWorshipRecordsBySchoolList(cleanSchool)
         )
     }
 

@@ -3635,10 +3635,10 @@ internal fun LazyListScope.sholatCategoryItems(
     val todayKey = SholatHelper.todayDateKey()
     val activeWaktu = SholatHelper.detectActiveWaktu()
     val dailyMatrix = SholatHelper.buildDailyMatrix(sholatRecords, todayKey)
-    val muslimStudents = allStudents.filter { !StudentReligionHelper.isChristian(it) }
+    val muslimStudents = allStudents.filter { !StudentReligionHelper.isNonMuslimWorship(it) }
 
     val displayedStudents = claimedStudents
-        .filter { !StudentReligionHelper.isChristian(it) }
+        .filter { !StudentReligionHelper.isNonMuslimWorship(it) }
         .distinctBy { it.id }
         .sortedBy { it.name.lowercase() }
 

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Swipe
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VolunteerActivism
@@ -76,6 +77,8 @@ import com.example.data.model.ChristianWorshipHelper
 import com.example.data.model.ChristianWorshipRecord
 import com.example.data.model.FastingRecord
 import com.example.data.model.HaidRecord
+import com.example.data.model.HinduWorshipHelper
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.MedicalRecord
 import com.example.data.model.MengajiHelper
 import com.example.data.model.MengajiRecord
@@ -132,7 +135,8 @@ fun ParentGreetingHeroCard(
     schoolName: String = "",
     onOpenWaliProfile: (() -> Unit)? = null,
     waliBadges: List<ResolvedWaliBadgeInfo> = emptyList(),
-    isChristianStudent: Boolean = false
+    isChristianStudent: Boolean = false,
+    isHinduStudent: Boolean = false
 ) {
     val studentName = student?.name ?: link?.studentName.orEmpty().ifBlank { "Ananda" }
     val parentName = link?.parentName?.ifBlank { student?.motherName.orEmpty() }.orEmpty()
@@ -200,17 +204,27 @@ fun ParentGreetingHeroCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isChristianStudent) {
-                            if (isEn) {
-                                if (parentName.isNotBlank()) "Warm Greetings, $parentName" else "Warm Greetings, Parent"
-                            } else {
-                                if (parentName.isNotBlank()) "Salam Sejahtera, $parentName" else "Salam Sejahtera, Ayah / Bunda"
+                        text = when {
+                            isChristianStudent -> {
+                                if (isEn) {
+                                    if (parentName.isNotBlank()) "Warm Greetings, $parentName" else "Warm Greetings, Parent"
+                                } else {
+                                    if (parentName.isNotBlank()) "Salam Sejahtera, $parentName" else "Salam Sejahtera, Ayah / Bunda"
+                                }
                             }
-                        } else {
-                            if (isEn) {
-                                if (parentName.isNotBlank()) "Assalamu'alaikum, $parentName" else "Assalamu'alaikum, Parent"
-                            } else {
-                                if (parentName.isNotBlank()) "Assalamu'alaikum, $parentName" else "Assalamu'alaikum, Ayah / Bunda"
+                            isHinduStudent -> {
+                                if (isEn) {
+                                    if (parentName.isNotBlank()) "Om Swastyastu, $parentName" else "Om Swastyastu, Parent"
+                                } else {
+                                    if (parentName.isNotBlank()) "Om Swastyastu, $parentName" else "Om Swastyastu, Ayah / Bunda"
+                                }
+                            }
+                            else -> {
+                                if (isEn) {
+                                    if (parentName.isNotBlank()) "Assalamu'alaikum, $parentName" else "Assalamu'alaikum, Parent"
+                                } else {
+                                    if (parentName.isNotBlank()) "Assalamu'alaikum, $parentName" else "Assalamu'alaikum, Ayah / Bunda"
+                                }
                             }
                         },
                         fontSize = 11.5.sp,
@@ -628,11 +642,14 @@ fun ParentSwipeableHighlightsSection(
     sholatRecords: List<SholatRecord> = emptyList(),
     isChristianStudent: Boolean = false,
     christianWorshipRecords: List<ChristianWorshipRecord> = emptyList(),
+    isHinduStudent: Boolean = false,
+    hinduWorshipRecords: List<HinduWorshipRecord> = emptyList(),
     isEn: Boolean,
     lang: AppLanguage,
     onOpenMengaji: () -> Unit,
     onOpenSholat: () -> Unit = {},
     onOpenChristianWorship: () -> Unit = {},
+    onOpenHinduWorship: () -> Unit = {},
     onOpenTabungan: () -> Unit,
     onOpenMedical: () -> Unit,
     onOpenFasting: () -> Unit,
@@ -687,9 +704,53 @@ fun ParentSwipeableHighlightsSection(
                     onClick = onOpenChristianWorship
                 )
             )
+        } else if (isHinduStudent) {
+            val activeHindu = hinduWorshipRecords.filter { !it.isDeleted }
+            val latestHindu = activeHindu.firstOrNull()
+            val triSandhyaCount = activeHindu.count { HinduWorshipHelper.isTriSandhya(it.activityType) }
+            val puraCount = activeHindu.count {
+                HinduWorshipHelper.normalizeType(it.activityType) == HinduWorshipRecord.TYPE_SEMBAHYANG_PURA
+            }
+            val slokaCount = activeHindu.count {
+                HinduWorshipHelper.normalizeType(it.activityType) == HinduWorshipRecord.TYPE_SLOKA_DHARMA
+            }
+            add(
+                ParentHighlightCardData(
+                    id = "hl_hindu",
+                    badge = if (isEn) "Hindu Dharma Worship Report" else "Laporan Ibadah Hindu",
+                    title = if (latestHindu != null) {
+                        HinduWorshipHelper.activityLabel(latestHindu.activityType, isEn)
+                    } else {
+                        if (isEn) "Hindu Dharma Active" else "Menu Agama Hindu Aktif"
+                    },
+                    mainValue = if (activeHindu.isNotEmpty()) {
+                        if (isEn) "Tri Sandhya:$triSandhyaCount • Temple:$puraCount • Sloka:$slokaCount"
+                        else "Tri Sandhya:$triSandhyaCount • Pura:$puraCount • Sloka:$slokaCount"
+                    } else {
+                        if (isEn) "Waiting for caregiver worship logs" else "Menunggu catatan kegiatan Hindu dari Wali Asuh"
+                    },
+                    detailLine = latestHindu?.let { rec ->
+                        val noteOrTitle = rec.notes.ifBlank { rec.title }
+                        noteOrTitle.ifBlank {
+                            if (isEn) "Logged by ${rec.waliName} • ${DateUtils.formatShortDate(rec.activityDate, lang)}"
+                            else "Dicatat oleh ${rec.waliName} • ${DateUtils.formatShortDate(rec.activityDate, lang)}"
+                        }
+                    } ?: if (isEn) {
+                        "Tri Sandhya, temple prayer, Sloka Dharma & Seva records appear here."
+                    } else {
+                        "Catatan Tri Sandhya, Sembahyang Pura, Hafalan Sloka & Seva tampil otomatis."
+                    },
+                    footerAction = if (isEn) "Open Hindu Worship" else "Buka Menu Agama Hindu",
+                    icon = Icons.Default.SelfImprovement,
+                    gradientColors = listOf(Color(0xFFFFF7ED), Color(0xFFFFEDD5)),
+                    accentColor = Color(0xFFC2410C),
+                    badgeBg = Color(0xFF9A3412),
+                    onClick = onOpenHinduWorship
+                )
+            )
         }
 
-        if (!isChristianStudent && link?.canViewSholat == true) {
+        if (!isChristianStudent && !isHinduStudent && link?.canViewSholat == true) {
             val todayKey = SholatHelper.todayDateKey()
             val todayRecords = sholatRecords.filter { it.dateKey == todayKey }
             val byWaktu = todayRecords.associateBy { SholatWaktu.fromCode(it.waktu) }
@@ -750,7 +811,7 @@ fun ParentSwipeableHighlightsSection(
             )
         }
 
-        if (!isChristianStudent && link?.canViewMengaji == true) {
+        if (!isChristianStudent && !isHinduStudent && link?.canViewMengaji == true) {
             val latest = mengajiRecords.firstOrNull()
             val fluency = latest?.let { MengajiHelper.fluencyLabel(it.fluencyStatus, isEn) }
             add(

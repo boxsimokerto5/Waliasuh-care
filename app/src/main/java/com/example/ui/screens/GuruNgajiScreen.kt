@@ -149,7 +149,7 @@ fun GuruNgajiScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     val eligibleStudents = remember(students) {
-        students.filter { !com.example.data.model.StudentReligionHelper.isChristian(it) }
+        students.filter { !com.example.data.model.StudentReligionHelper.isNonMuslimWorship(it) }
     }
 
     val sortedRecords = remember(mengajiRecords) {

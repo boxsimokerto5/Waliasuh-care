@@ -59,11 +59,18 @@ import com.example.data.model.ParentExpectation
 import com.example.data.dao.ChatMediaLocalSaveDao
 import com.example.data.dao.ChristianWorshipDao
 import com.example.data.dao.ChristianWorshipLocalSaveDao
+import com.example.data.dao.HinduScriptureDao
+import com.example.data.dao.HinduWorshipDao
+import com.example.data.dao.HinduWorshipLocalSaveDao
 import com.example.data.model.BibleBookmark
 import com.example.data.model.BibleNote
 import com.example.data.model.ChatMediaLocalSave
 import com.example.data.model.ChristianWorshipLocalSave
 import com.example.data.model.ChristianWorshipRecord
+import com.example.data.model.HinduScriptureBookmark
+import com.example.data.model.HinduScriptureNote
+import com.example.data.model.HinduWorshipLocalSave
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.ParentMessage
 import com.example.data.model.PelanggaranLog
 import com.example.data.model.PelanggaranRecord
@@ -121,7 +128,10 @@ class HealthRepository(
     private val shiftHandoverDao: ShiftHandoverDao? = null,
     private val schoolCalendarNoteDao: SchoolCalendarNoteDao? = null,
     private val pelanggaranRecordDao: PelanggaranRecordDao? = null,
-    private val pelanggaranLogDao: PelanggaranLogDao? = null
+    private val pelanggaranLogDao: PelanggaranLogDao? = null,
+    private val hinduWorshipDao: HinduWorshipDao? = null,
+    private val hinduWorshipLocalSaveDao: HinduWorshipLocalSaveDao? = null,
+    private val hinduScriptureDao: HinduScriptureDao? = null
 ) {
     val allStudents: Flow<List<ChildStudent>> = studentDao.getAllStudents()
     val allRecords: Flow<List<MedicalRecord>> = recordDao.getAllRecords()
@@ -188,6 +198,14 @@ class HealthRepository(
         shiftHandoverDao?.getAllActiveReports() ?: emptyFlow()
     val allSchoolCalendarNotes: Flow<List<SchoolCalendarNote>> =
         schoolCalendarNoteDao?.getAllActiveNotes() ?: emptyFlow()
+    val allHinduWorshipRecords: Flow<List<HinduWorshipRecord>> =
+        hinduWorshipDao?.getAllRecords() ?: emptyFlow()
+    val allHinduWorshipLocalSaves: Flow<List<HinduWorshipLocalSave>> =
+        hinduWorshipLocalSaveDao?.getAllLocalSaves() ?: emptyFlow()
+    val allHinduScriptureBookmarks: Flow<List<HinduScriptureBookmark>> =
+        hinduScriptureDao?.getAllBookmarks() ?: emptyFlow()
+    val allHinduScriptureNotes: Flow<List<HinduScriptureNote>> =
+        hinduScriptureDao?.getAllNotes() ?: emptyFlow()
 
     suspend fun insertWaliAccount(account: WaliAccount): Long =
         waliAccountDao.insert(account)
@@ -1229,5 +1247,63 @@ class HealthRepository(
 
     suspend fun deletePelanggaranLogsBySchool(schoolId: String) {
         pelanggaranLogDao?.deleteBySchool(schoolId)
+    }
+
+    // --- Modul Agama Hindu (Tri Sandhya, Sembahyang Pura, Sloka/Dharma + Pustaka Suci) ---
+    suspend fun insertHinduWorshipRecord(record: HinduWorshipRecord): Long =
+        hinduWorshipDao?.insertRecord(record) ?: 0L
+
+    suspend fun insertAllHinduWorshipRecords(records: List<HinduWorshipRecord>) {
+        hinduWorshipDao?.insertAllRecords(records)
+    }
+
+    suspend fun updateHinduWorshipRecord(record: HinduWorshipRecord) {
+        hinduWorshipDao?.updateRecord(record)
+    }
+
+    suspend fun getHinduWorshipRecordById(id: Long): HinduWorshipRecord? =
+        hinduWorshipDao?.getRecordById(id)
+
+    suspend fun getAllHinduWorshipRecordsIncludingDeletedList(): List<HinduWorshipRecord> =
+        hinduWorshipDao?.getAllRecordsIncludingDeletedList() ?: emptyList()
+
+    suspend fun getHinduWorshipRecordsBySchoolList(schoolId: String): List<HinduWorshipRecord> =
+        hinduWorshipDao?.getRecordsBySchoolList(schoolId) ?: emptyList()
+
+    suspend fun deleteHinduWorshipRecordById(id: Long) {
+        hinduWorshipDao?.deleteById(id)
+    }
+
+    suspend fun deleteHinduWorshipRecordsBySchool(schoolId: String) {
+        hinduWorshipDao?.deleteBySchool(schoolId)
+    }
+
+    suspend fun upsertHinduWorshipLocalSave(save: HinduWorshipLocalSave) {
+        hinduWorshipLocalSaveDao?.upsertLocalSave(save)
+    }
+
+    suspend fun getHinduWorshipLocalSave(recordId: Long): HinduWorshipLocalSave? =
+        hinduWorshipLocalSaveDao?.getByRecordId(recordId)
+
+    suspend fun deleteHinduWorshipLocalSave(recordId: Long) {
+        hinduWorshipLocalSaveDao?.deleteByRecordId(recordId)
+    }
+
+    suspend fun insertHinduBookmark(bookmark: HinduScriptureBookmark): Long =
+        hinduScriptureDao?.insertBookmark(bookmark) ?: 0L
+
+    suspend fun deleteHinduBookmark(bookmark: HinduScriptureBookmark) {
+        hinduScriptureDao?.deleteBookmark(bookmark)
+    }
+
+    suspend fun deleteHinduBookmarkByKey(sectionKey: String, chapter: Int, sloka: Int) {
+        hinduScriptureDao?.deleteBookmarkByKey(sectionKey, chapter, sloka)
+    }
+
+    suspend fun insertHinduNote(note: HinduScriptureNote): Long =
+        hinduScriptureDao?.insertNote(note) ?: 0L
+
+    suspend fun deleteHinduNote(note: HinduScriptureNote) {
+        hinduScriptureDao?.deleteNote(note)
     }
 }

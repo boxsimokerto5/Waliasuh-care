@@ -13,6 +13,7 @@ enum class DashboardIconKey(val key: String) {
     MENGAJI("MENGAJI"),
     SHOLAT("SHOLAT"),
     KRISTEN("KRISTEN"),
+    HINDU("HINDU"),
     TABUNGAN("TABUNGAN"),
     KONSELING("KONSELING"),
     PELANGGARAN("PELANGGARAN"),

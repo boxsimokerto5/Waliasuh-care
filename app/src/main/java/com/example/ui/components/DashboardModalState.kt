@@ -33,7 +33,8 @@ enum class DashboardCategoryHub {
     PELANGGARAN,
     JADWAL_WALI,
     SHOLAT,
-    KRISTEN
+    KRISTEN,
+    HINDU
 }
 
 @Stable
@@ -148,6 +149,16 @@ class DashboardModalState {
     var showChristianReportSheet by mutableStateOf(false)
     var christianReportInitialTab by mutableIntStateOf(0)
     var showSundayChurchSheet by mutableStateOf(false)
+
+    // Modul Agama Hindu (Klaim Siswa Hindu, Tri Sandhya, Sembahyang Pura, Sloka/Seva, Pustaka Suci & Laporan)
+    var showClaimHinduSheet by mutableStateOf(false)
+    var showInputHinduWorshipDialog by mutableStateOf(false)
+    var hinduInputInitialTab by mutableIntStateOf(0)
+    var hinduInputDefaultType by mutableStateOf("TRI_SANDHYA_PAGI")
+    var hinduInputTargetStudent by mutableStateOf<ChildStudent?>(null)
+    var showHinduReportSheet by mutableStateOf(false)
+    var hinduReportInitialTab by mutableIntStateOf(0)
+    var showHinduScriptureSheet by mutableStateOf(false)
 
     // Modul Kalender Sekolah & Jawa (Libur Nasional, Pasaran/Hijriyah & Agenda Sekolah)
     var showSchoolCalendarSheet by mutableStateOf(false)

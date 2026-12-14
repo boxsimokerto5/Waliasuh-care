@@ -175,6 +175,7 @@ import com.example.ui.components.StudentAvatar
 import com.example.ui.dialogs.AddStudentDialog
 import com.example.ui.dialogs.ChangeAdminPasswordDialog
 import com.example.ui.dialogs.ClaimChristianStudentsSheet
+import com.example.ui.dialogs.ClaimHinduStudentsSheet
 import com.example.ui.dialogs.CreateVisitSessionDialog
 import com.example.ui.dialogs.DaftarKodeSopSheet
 import com.example.ui.dialogs.DeleteAccountBottomSheet
@@ -185,6 +186,7 @@ import com.example.ui.dialogs.ImportStudentsCsvDialog
 import com.example.ui.dialogs.ImportWaliCsvDialog
 import com.example.ui.dialogs.InfoPentingFeedSheet
 import com.example.ui.dialogs.InputChristianWorshipDialog
+import com.example.ui.dialogs.InputHinduWorshipDialog
 import com.example.ui.dialogs.InputMengajiDialog
 import com.example.ui.dialogs.JadwalMatriksSheet
 import com.example.ui.dialogs.JadwalPersonalSheet
@@ -236,6 +238,8 @@ fun AdminScreen(
     val mengajiRecords by viewModel.mengajiRecords.collectAsStateWithLifecycle()
     val christianWorshipRecords by viewModel.christianWorshipRecords.collectAsStateWithLifecycle()
     val isSavingChristianWorship by viewModel.isSavingChristianWorship.collectAsStateWithLifecycle()
+    val hinduWorshipRecords by viewModel.hinduWorshipRecords.collectAsStateWithLifecycle()
+    val isSavingHinduWorship by viewModel.isSavingHinduWorship.collectAsStateWithLifecycle()
     val sholatRecords by viewModel.sholatRecords.collectAsStateWithLifecycle()
     val haidRecords by viewModel.allHaidRecords.collectAsStateWithLifecycle()
     val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
@@ -292,6 +296,7 @@ fun AdminScreen(
     var showEditSchoolDialog by remember { mutableStateOf(false) }
     var showCsvBackupSheet by remember { mutableStateOf(false) }
     var showAdminClaimChristianSheet by remember { mutableStateOf(false) }
+    var showAdminClaimHinduSheet by remember { mutableStateOf(false) }
     var showSecurityMaintenanceSheet by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showImportStudentsDialog by remember { mutableStateOf(false) }
@@ -325,6 +330,7 @@ fun AdminScreen(
     var selectedDetailStudent by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForMengajiInput by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForChristianWorshipInput by remember { mutableStateOf<ChildStudent?>(null) }
+    var studentForHinduWorshipInput by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForKartuMengaji by remember { mutableStateOf<ChildStudent?>(null) }
     var studentToEdit by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForManageTandem by remember { mutableStateOf<ChildStudent?>(null) }
@@ -360,6 +366,11 @@ fun AdminScreen(
     val christianSchoolStudents = remember(schoolStudents) {
         schoolStudents
             .filter { StudentReligionHelper.isChristian(it) }
+            .sortedBy { it.name.lowercase() }
+    }
+    val hinduSchoolStudents = remember(schoolStudents) {
+        schoolStudents
+            .filter { StudentReligionHelper.isHindu(it) }
             .sortedBy { it.name.lowercase() }
     }
     val schoolFastingSessions = remember(fastingSessions, activeSchoolCode) {
@@ -940,9 +951,11 @@ fun AdminScreen(
                             activeFastingCount = schoolFastingSessions.count { it.isActive },
                             activeVisitCount = schoolVisitSessions.count { it.isActive },
                             christianCount = christianSchoolStudents.size,
+                            hinduCount = hinduSchoolStudents.size,
                             isEn = isEn,
                             onSelectTab = { tabIdx -> activeAdminPage = tabIdx },
                             onOpenClaimChristian = { showAdminClaimChristianSheet = true },
+                            onOpenClaimHindu = { showAdminClaimHinduSheet = true },
                             onOpenSchoolProfile = { showEditSchoolDialog = true },
                             onOpenCsvBackupSheet = { showCsvBackupSheet = true },
                             onOpenSecuritySheet = { showSecurityMaintenanceSheet = true }
@@ -4062,6 +4075,7 @@ fun AdminScreen(
             waliName = schoolProfile.adminName.ifBlank { waliName },
             mengajiRecords = MengajiHelper.recordsForStudent(mengajiRecords, student),
             christianWorshipRecords = christianWorshipRecords,
+            hinduWorshipRecords = hinduWorshipRecords,
             fastingRecords = fastingRecords,
             sholatRecords = sholatRecords,
             haidRecords = haidRecords,
@@ -4077,6 +4091,10 @@ fun AdminScreen(
             onInputChristianWorship = { target ->
                 selectedDetailStudent = null
                 studentForChristianWorshipInput = target
+            },
+            onInputHinduWorship = { target ->
+                selectedDetailStudent = null
+                studentForHinduWorshipInput = target
             },
             onPrintKartuMengaji = { target ->
                 selectedDetailStudent = null
@@ -4098,6 +4116,7 @@ fun AdminScreen(
             },
             onDeleteMengajiRecord = { rec -> viewModel.deleteMengajiRecord(rec) },
             onDeleteChristianWorshipRecord = { rec -> viewModel.deleteChristianWorshipRecord(rec) },
+            onDeleteHinduWorshipRecord = { rec -> viewModel.deleteHinduWorshipRecord(rec) },
             onDeleteMedicalRecord = { rec -> viewModel.deleteRecord(rec) },
             onDeleteFastingRecord = { rec -> viewModel.deleteFastingRecord(rec) },
             onDeleteSholatRecord = { rec -> viewModel.deleteSholatRecord(rec) },
@@ -4249,6 +4268,52 @@ fun AdminScreen(
                 }
             },
             onDismiss = { studentForChristianWorshipInput = null }
+        )
+    }
+
+    studentForHinduWorshipInput?.let { target ->
+        val hinduStudentsList = remember(schoolStudents) {
+            schoolStudents.filter { StudentReligionHelper.isHindu(it) }
+                .distinctBy { it.id }
+                .sortedBy { it.name.lowercase() }
+        }
+        InputHinduWorshipDialog(
+            hinduStudents = hinduStudentsList,
+            initialTab = 0,
+            defaultActivityType = com.example.data.model.HinduWorshipRecord.TYPE_TRI_SANDHYA_PAGI,
+            targetStudent = target,
+            isSaving = isSavingHinduWorship,
+            canManageClaim = true,
+            onOpenClaimHindu = {
+                studentForHinduWorshipInput = null
+                showAdminClaimHinduSheet = true
+            },
+            onSaveTaggedPhotos = { pickedStudents, activityType, activityDate, title, notes, imageUris ->
+                viewModel.saveHinduWorshipActivities(
+                    students = pickedStudents,
+                    activityType = activityType,
+                    activityDate = activityDate,
+                    title = title,
+                    notes = notes,
+                    imageUris = imageUris
+                ) { ok, msg, _ ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    if (ok) studentForHinduWorshipInput = null
+                }
+            },
+            onSaveBatch = { pickedStudents, activityType, activityDate, title, notes ->
+                viewModel.saveHinduWorshipBatch(
+                    students = pickedStudents,
+                    activityType = activityType,
+                    activityDate = activityDate,
+                    title = title,
+                    notes = notes
+                ) { savedCount, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    if (savedCount > 0) studentForHinduWorshipInput = null
+                }
+            },
+            onDismiss = { studentForHinduWorshipInput = null }
         )
     }
 
@@ -4513,6 +4578,19 @@ fun AdminScreen(
                 }
             },
             onDismiss = { showAdminClaimChristianSheet = false }
+        )
+    }
+
+    if (showAdminClaimHinduSheet) {
+        ClaimHinduStudentsSheet(
+            students = schoolStudents,
+            canManageClaim = true,
+            onClaimStudents = { picked, markHindu ->
+                viewModel.claimStudentsHinduReligion(picked, markHindu) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { showAdminClaimHinduSheet = false }
         )
     }
 
@@ -6068,6 +6146,20 @@ fun AdminStudentCardItem(
                                     text = if (isEn) "✝ Christian" else "✝ Agama Kristen",
                                     fontSize = 10.sp,
                                     color = if (isLight) Color(0xFF3730A3) else Color(0xFFC7D2FE),
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (StudentReligionHelper.isHindu(student)) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isLight) Color(0xFFFEF3C7) else Color(0xFF78350F)
+                            ) {
+                                Text(
+                                    text = if (isEn) "🕉 Hindu" else "🕉 Agama Hindu",
+                                    fontSize = 10.sp,
+                                    color = if (isLight) Color(0xFF9A3412) else Color(0xFFFDE68A),
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )

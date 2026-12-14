@@ -234,6 +234,29 @@ enum class DashboardBannerFeatureTarget(
         groupEn = "Christian Worship"
     ),
 
+    // Agama Hindu
+    FEATURE_HINDU_HUB(
+        key = "FEATURE_HINDU_HUB",
+        labelId = "Menu Kategori Agama Hindu",
+        labelEn = "Hindu Dharma Hub",
+        groupId = "Agama Hindu",
+        groupEn = "Hindu Dharma"
+    ),
+    FEATURE_KLAIM_HINDU(
+        key = "FEATURE_KLAIM_HINDU",
+        labelId = "Klaim Anak Asuh Agama Hindu",
+        labelEn = "Claim Hindu Students",
+        groupId = "Agama Hindu",
+        groupEn = "Hindu Dharma"
+    ),
+    FEATURE_INPUT_IBADAH_HINDU(
+        key = "FEATURE_INPUT_IBADAH_HINDU",
+        labelId = "Input & Rekap Ibadah Hindu",
+        labelEn = "Log Hindu Daily Activity",
+        groupId = "Agama Hindu",
+        groupEn = "Hindu Dharma"
+    ),
+
     // Pesan Shift
     FEATURE_PESAN_HUB(
         key = "FEATURE_PESAN_HUB",

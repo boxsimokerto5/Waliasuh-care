@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import com.example.data.model.ChildStudent
 import com.example.data.model.ChristianWorshipRecord
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.MedicalRecord
 import com.example.data.model.MengajiHelper
 import com.example.data.model.PelanggaranRecord
@@ -66,6 +67,7 @@ import com.example.data.model.TandemWaliHelper
 import com.example.ui.HealthViewModel
 import com.example.ui.dialogs.AddStudentDialog
 import com.example.ui.dialogs.InputChristianWorshipDialog
+import com.example.ui.dialogs.InputHinduWorshipDialog
 import com.example.ui.dialogs.InputMengajiDialog
 import com.example.ui.dialogs.KartuMengajiSheet
 import com.example.ui.dialogs.StudentCardGeneratorSheet
@@ -98,6 +100,8 @@ fun StudentsScreen(
     val mengajiRecords by viewModel.mengajiRecords.collectAsStateWithLifecycle()
     val christianWorshipRecords by viewModel.christianWorshipRecords.collectAsStateWithLifecycle()
     val isSavingChristianWorship by viewModel.isSavingChristianWorship.collectAsStateWithLifecycle()
+    val hinduWorshipRecords by viewModel.hinduWorshipRecords.collectAsStateWithLifecycle()
+    val isSavingHinduWorship by viewModel.isSavingHinduWorship.collectAsStateWithLifecycle()
     val fastingRecords by viewModel.fastingRecords.collectAsStateWithLifecycle()
     val sholatRecords by viewModel.sholatRecords.collectAsStateWithLifecycle()
     val haidRecords by viewModel.allHaidRecords.collectAsStateWithLifecycle()
@@ -110,6 +114,7 @@ fun StudentsScreen(
     var studentToEdit by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForMengajiInput by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForChristianWorshipInput by remember { mutableStateOf<ChildStudent?>(null) }
+    var studentForHinduWorshipInput by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForKartuMengaji by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForPelanggaranInput by remember { mutableStateOf<ChildStudent?>(null) }
     var pelanggaranRecordToEdit by remember { mutableStateOf<PelanggaranRecord?>(null) }
@@ -478,6 +483,7 @@ fun StudentsScreen(
             waliName = waliName,
             mengajiRecords = if (medicalOnlyMode) emptyList() else studentMengaji,
             christianWorshipRecords = if (medicalOnlyMode) emptyList() else christianWorshipRecords,
+            hinduWorshipRecords = if (medicalOnlyMode) emptyList() else hinduWorshipRecords,
             fastingRecords = if (medicalOnlyMode) emptyList() else fastingRecords,
             sholatRecords = if (medicalOnlyMode) emptyList() else sholatRecords,
             haidRecords = if (medicalOnlyMode) emptyList() else haidRecords,
@@ -502,6 +508,10 @@ fun StudentsScreen(
                 selectedStudentForDetail = null
                 studentForChristianWorshipInput = target
             },
+            onInputHinduWorship = if (medicalOnlyMode) null else { target ->
+                selectedStudentForDetail = null
+                studentForHinduWorshipInput = target
+            },
             onPrintKartuMengaji = if (medicalOnlyMode) null else { target ->
                 selectedStudentForDetail = null
                 studentForKartuMengaji = target
@@ -512,6 +522,7 @@ fun StudentsScreen(
             },
             onDeleteMengajiRecord = if (medicalOnlyMode) null else { rec -> viewModel.deleteMengajiRecord(rec) },
             onDeleteChristianWorshipRecord = if (medicalOnlyMode) null else { rec -> viewModel.deleteChristianWorshipRecord(rec) },
+            onDeleteHinduWorshipRecord = if (medicalOnlyMode) null else { rec -> viewModel.deleteHinduWorshipRecord(rec) },
             onDeleteMedicalRecord = { rec -> viewModel.deleteRecord(rec) },
             onDeleteFastingRecord = if (medicalOnlyMode) null else { rec -> viewModel.deleteFastingRecord(rec) },
             onDeleteSholatRecord = if (medicalOnlyMode) null else { rec -> viewModel.deleteSholatRecord(rec) },
@@ -678,6 +689,55 @@ fun StudentsScreen(
                 }
             },
             onDismiss = { studentForChristianWorshipInput = null }
+        )
+    }
+
+    studentForHinduWorshipInput?.let { target ->
+        val hinduStudentsList = remember(students, currentUserRole, currentUsername, waliName) {
+            val base = students.filter { StudentReligionHelper.isHindu(it) }
+                .distinctBy { it.id }
+            if (currentUserRole == com.example.ui.UserRole.WALI) {
+                TandemWaliHelper.sortStudentsClaimedFirst(base, currentUsername, waliName)
+            } else {
+                base
+            }
+        }
+        val canManageClaim = currentUserRole == com.example.ui.UserRole.ADMIN ||
+            currentUserRole == com.example.ui.UserRole.SUPERADMIN
+        InputHinduWorshipDialog(
+            hinduStudents = hinduStudentsList,
+            initialTab = 0,
+            defaultActivityType = HinduWorshipRecord.TYPE_TRI_SANDHYA_PAGI,
+            targetStudent = target,
+            isSaving = isSavingHinduWorship,
+            canManageClaim = canManageClaim,
+            onOpenClaimHindu = {},
+            onSaveTaggedPhotos = { pickedStudents, activityType, activityDate, title, notes, imageUris ->
+                viewModel.saveHinduWorshipActivities(
+                    students = pickedStudents,
+                    activityType = activityType,
+                    activityDate = activityDate,
+                    title = title,
+                    notes = notes,
+                    imageUris = imageUris
+                ) { ok, msg, _ ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    if (ok) studentForHinduWorshipInput = null
+                }
+            },
+            onSaveBatch = { pickedStudents, activityType, activityDate, title, notes ->
+                viewModel.saveHinduWorshipBatch(
+                    students = pickedStudents,
+                    activityType = activityType,
+                    activityDate = activityDate,
+                    title = title,
+                    notes = notes
+                ) { savedCount, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    if (savedCount > 0) studentForHinduWorshipInput = null
+                }
+            },
+            onDismiss = { studentForHinduWorshipInput = null }
         )
     }
 

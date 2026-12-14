@@ -195,13 +195,16 @@ object PasswordGenerator {
             if (isEnglish) "Foster Caregiver" else "Wali Asuh"
         }
         val isChristian = StudentReligionHelper.isChristian(link.studentReligion)
+        val isHindu = StudentReligionHelper.isHindu(link.studentReligion)
         val enabledPermissions = buildList {
             if (link.canViewProfile) add(if (isEnglish) "Child Profile" else "Profil Anak")
-            if (isChristian) {
-                add(if (isEnglish) "Christian Worship & Reports" else "Ibadah Kristen & Laporan")
-            } else {
-                if (link.canViewSholat) add(if (isEnglish) "5 Daily Prayers" else "Pantauan Sholat")
-                if (link.canViewMengaji) add(if (isEnglish) "Mengaji History" else "Riwayat Mengaji")
+            when {
+                isChristian -> add(if (isEnglish) "Christian Worship & Reports" else "Ibadah Kristen & Laporan")
+                isHindu -> add(if (isEnglish) "Hindu Dharma & Reports" else "Agama Hindu & Laporan")
+                else -> {
+                    if (link.canViewSholat) add(if (isEnglish) "5 Daily Prayers" else "Pantauan Sholat")
+                    if (link.canViewMengaji) add(if (isEnglish) "Mengaji History" else "Riwayat Mengaji")
+                }
             }
             if (link.canViewMedical) add(if (isEnglish) "Medical History" else "Riwayat Sakit")
             if (link.canViewFasting) add(if (isEnglish) "Fasting History" else "Riwayat Puasa")

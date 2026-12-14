@@ -96,6 +96,8 @@ import com.example.data.model.DashboardBannerActionType
 import com.example.data.model.DashboardBannerFeatureTarget
 import com.example.data.model.DashboardBannerItem
 import com.example.data.model.DashboardIconKey
+import com.example.data.model.HinduWorshipHelper
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.KonselingHelper
 import com.example.data.model.MedicalRecord
 import com.example.data.model.PelanggaranHelper
@@ -133,6 +135,7 @@ import com.example.ui.dialogs.AddStudentDialog
 import com.example.ui.dialogs.ChecklistPuasaSheet
 import com.example.ui.dialogs.ChristianWorshipReportSheet
 import com.example.ui.dialogs.ClaimChristianStudentsSheet
+import com.example.ui.dialogs.ClaimHinduStudentsSheet
 import com.example.ui.dialogs.CreateFastingSessionDialog
 import com.example.ui.dialogs.CreateInfoPentingDialog
 import com.example.ui.dialogs.CreatePlanDialog
@@ -152,10 +155,13 @@ import com.example.ui.dialogs.EditJadwalSelDialog
 import com.example.ui.dialogs.FaskesReferralSheet
 import com.example.ui.dialogs.FiqihHaidDialog
 import com.example.ui.dialogs.HarapanOrangTuaSheet
+import com.example.ui.dialogs.HinduScriptureSheet
+import com.example.ui.dialogs.HinduWorshipReportSheet
 import com.example.ui.dialogs.ImportJadwalMatriksDialog
 import com.example.ui.dialogs.InfoPentingFeedSheet
 import com.example.ui.dialogs.InputChristianWorshipDialog
 import com.example.ui.dialogs.InputHaidDialog
+import com.example.ui.dialogs.InputHinduWorshipDialog
 import com.example.ui.dialogs.InputKonselingDialog
 import com.example.ui.dialogs.InputMengajiDialog
 import com.example.ui.dialogs.InputPuasaDialog
@@ -246,6 +252,8 @@ fun DashboardScreen(
     val sholatRecords by viewModel.sholatRecords.collectAsStateWithLifecycle()
     val christianWorshipRecords by viewModel.christianWorshipRecords.collectAsStateWithLifecycle()
     val isSavingChristianWorship by viewModel.isSavingChristianWorship.collectAsStateWithLifecycle()
+    val hinduWorshipRecords by viewModel.hinduWorshipRecords.collectAsStateWithLifecycle()
+    val isSavingHinduWorship by viewModel.isSavingHinduWorship.collectAsStateWithLifecycle()
     val visitSessions by viewModel.waliVisibleVisitSessions.collectAsStateWithLifecycle()
     val visitRecords by viewModel.visitRecords.collectAsStateWithLifecycle()
     val visitSessionSwaps by viewModel.visitSessionSwaps.collectAsStateWithLifecycle()
@@ -423,6 +431,20 @@ fun DashboardScreen(
             modalState.showSundayChurchSheet
         ) {
             viewModel.syncChristianWorshipOnlineQuietly()
+        }
+    }
+    LaunchedEffect(
+        modalState.activeCategoryHub,
+        modalState.showClaimHinduSheet,
+        modalState.showInputHinduWorshipDialog,
+        modalState.showHinduReportSheet
+    ) {
+        if (modalState.activeCategoryHub == DashboardCategoryHub.HINDU ||
+            modalState.showClaimHinduSheet ||
+            modalState.showInputHinduWorshipDialog ||
+            modalState.showHinduReportSheet
+        ) {
+            viewModel.syncHinduWorshipOnlineQuietly()
         }
     }
     val tabunganTotals = remember(tabunganTransactions) {
@@ -630,6 +652,18 @@ fun DashboardScreen(
                         modalState.christianInputDefaultType = ChristianWorshipRecord.TYPE_DOA_PAGI
                         modalState.christianInputTargetStudent = null
                         modalState.showInputChristianWorshipDialog = true
+                    }
+                    DashboardBannerFeatureTarget.FEATURE_HINDU_HUB -> {
+                        modalState.activeCategoryHub = DashboardCategoryHub.HINDU
+                    }
+                    DashboardBannerFeatureTarget.FEATURE_KLAIM_HINDU -> {
+                        modalState.showClaimHinduSheet = true
+                    }
+                    DashboardBannerFeatureTarget.FEATURE_INPUT_IBADAH_HINDU -> {
+                        modalState.hinduInputInitialTab = 0
+                        modalState.hinduInputDefaultType = HinduWorshipRecord.TYPE_TRI_SANDHYA_PAGI
+                        modalState.hinduInputTargetStudent = null
+                        modalState.showInputHinduWorshipDialog = true
                     }
                     DashboardBannerFeatureTarget.FEATURE_PELANGGARAN_HUB -> {
                         modalState.activeCategoryHub = DashboardCategoryHub.PELANGGARAN
@@ -994,6 +1028,11 @@ fun DashboardScreen(
                             christianWorshipTodayCount = run {
                                 val todayKey = ChristianWorshipHelper.todayDateKey()
                                 christianWorshipRecords.count { !it.isDeleted && (it.dateKey == todayKey || DateUtils.isToday(it.activityDate)) }
+                            },
+                            hinduStudentsCount = students.count { StudentReligionHelper.isHindu(it) },
+                            hinduWorshipTodayCount = run {
+                                val todayKey = HinduWorshipHelper.todayDateKey()
+                                hinduWorshipRecords.count { !it.isDeleted && (it.dateKey == todayKey || DateUtils.isToday(it.activityDate)) }
                             },
                             todayMyShiftBadge = todayMyShiftBadge,
                             schoolShortName = schoolProfile.schoolName.ifBlank { schoolProfile.shortName },
@@ -1540,6 +1579,28 @@ fun DashboardScreen(
                 onOpenSundayChurch = {
                     TopOnAdManager.onUserActionClick(context)
                     modalState.showSundayChurchSheet = true
+                },
+                hinduWorshipRecords = hinduWorshipRecords,
+                canManageHinduClaim = isAdminUser,
+                onOpenClaimHinduStudents = {
+                    TopOnAdManager.onUserActionClick(context)
+                    modalState.showClaimHinduSheet = true
+                },
+                onOpenInputHinduWorship = { initialTab, defaultType, targetStudent ->
+                    TopOnAdManager.onUserActionClick(context)
+                    modalState.hinduInputInitialTab = initialTab
+                    modalState.hinduInputDefaultType = defaultType
+                    modalState.hinduInputTargetStudent = targetStudent
+                    modalState.showInputHinduWorshipDialog = true
+                },
+                onOpenHinduReport = { initialTab ->
+                    TopOnAdManager.onUserActionClick(context)
+                    modalState.hinduReportInitialTab = initialTab
+                    modalState.showHinduReportSheet = true
+                },
+                onOpenHinduScripture = {
+                    TopOnAdManager.onUserActionClick(context)
+                    modalState.showHinduScriptureSheet = true
                 },
                 pelanggaranRecords = pelanggaranRecords,
                 currentUserRole = currentUserRole,
@@ -2309,6 +2370,7 @@ fun DashboardScreen(
         allRecords = allRecords,
         mengajiRecords = mengajiRecords,
         christianWorshipRecords = christianWorshipRecords,
+        hinduWorshipRecords = hinduWorshipRecords,
         fastingRecords = fastingRecords,
         sholatRecords = sholatRecords,
         activeHaidRecords = activeHaidRecords,
@@ -2363,6 +2425,7 @@ fun DashboardScreen(
         allRecords = allRecords,
         mengajiRecords = mengajiRecords,
         christianWorshipRecords = christianWorshipRecords,
+        hinduWorshipRecords = hinduWorshipRecords,
         fastingRecords = fastingRecords,
         sholatRecords = sholatRecords,
         haidRecords = activeHaidRecords + suciRecords,
@@ -2407,8 +2470,26 @@ fun DashboardScreen(
         isSavingChristianWorship = isSavingChristianWorship
     )
 
+    DashboardHinduModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        currentUsername = currentUsername,
+        waliName = waliName,
+        isAdminUser = isAdminUser,
+        schoolProfile = schoolProfile,
+        students = students,
+        hinduWorshipRecords = hinduWorshipRecords,
+        isSavingHinduWorship = isSavingHinduWorship
+    )
+
     if (renderInlineBibleSheet) {
         DashboardBibleModalsHost(
+            viewModel = viewModel,
+            modalState = modalState,
+            isEn = isEn,
+            useDialogWindow = true
+        )
+        DashboardHinduScriptureModalsHost(
             viewModel = viewModel,
             modalState = modalState,
             isEn = isEn,
@@ -2508,6 +2589,7 @@ private fun DashboardVisitAndParentModalsHost(
     allRecords: List<MedicalRecord>,
     mengajiRecords: List<com.example.data.model.MengajiRecord>,
     christianWorshipRecords: List<ChristianWorshipRecord>,
+    hinduWorshipRecords: List<HinduWorshipRecord> = emptyList(),
     fastingRecords: List<com.example.data.model.FastingRecord>,
     sholatRecords: List<com.example.data.model.SholatRecord>,
     activeHaidRecords: List<com.example.data.model.HaidRecord>,
@@ -2770,6 +2852,7 @@ private fun DashboardVisitAndParentModalsHost(
             waliName = waliName,
             mengajiRecords = mengajiRecords,
             christianWorshipRecords = christianWorshipRecords,
+            hinduWorshipRecords = hinduWorshipRecords,
             fastingRecords = fastingRecords,
             sholatRecords = sholatRecords,
             haidRecords = activeHaidRecords + suciRecords,
@@ -2789,6 +2872,13 @@ private fun DashboardVisitAndParentModalsHost(
                 modalState.christianInputInitialTab = 0
                 modalState.christianInputDefaultType = ChristianWorshipRecord.TYPE_DOA_PAGI
                 modalState.showInputChristianWorshipDialog = true
+            },
+            onInputHinduWorship = { target ->
+                modalState.visitStudentForDetail = null
+                modalState.hinduInputTargetStudent = target
+                modalState.hinduInputInitialTab = 0
+                modalState.hinduInputDefaultType = HinduWorshipRecord.TYPE_TRI_SANDHYA_PAGI
+                modalState.showInputHinduWorshipDialog = true
             },
             onInputSholat = { target ->
                 modalState.visitStudentForDetail = null
@@ -2813,6 +2903,7 @@ private fun DashboardVisitAndParentModalsHost(
             },
             onDeleteMengajiRecord = { rec -> viewModel.deleteMengajiRecord(rec) },
             onDeleteChristianWorshipRecord = { rec -> viewModel.deleteChristianWorshipRecord(rec) },
+            onDeleteHinduWorshipRecord = { rec -> viewModel.deleteHinduWorshipRecord(rec) },
             onDeleteMedicalRecord = { rec -> viewModel.deleteRecord(rec) },
             onDeleteFastingRecord = { rec -> viewModel.deleteFastingRecord(rec) },
             onDeleteSholatRecord = { rec -> viewModel.deleteSholatRecord(rec) },
@@ -3617,6 +3708,150 @@ internal fun DashboardBibleModalsHost(
             viewModel.deleteBibleNote(note, onResult)
         },
         onDismiss = { modalState.showBibleSheet = false }
+    )
+}
+
+@Composable
+private fun DashboardHinduModalsHost(
+    viewModel: HealthViewModel,
+    modalState: DashboardModalState,
+    currentUsername: String?,
+    waliName: String,
+    isAdminUser: Boolean,
+    schoolProfile: com.example.data.model.SchoolProfile,
+    students: List<ChildStudent>,
+    hinduWorshipRecords: List<HinduWorshipRecord>,
+    isSavingHinduWorship: Boolean
+) {
+    val context = LocalContext.current
+    val hinduStudents = remember(students) {
+        students.filter { StudentReligionHelper.isHindu(it) }
+            .distinctBy { it.id }
+    }
+
+    if (modalState.showClaimHinduSheet) {
+        ClaimHinduStudentsSheet(
+            students = students,
+            canManageClaim = isAdminUser,
+            currentUsername = currentUsername,
+            currentWaliName = waliName,
+            onClaimStudents = { picked, markHindu ->
+                viewModel.claimStudentsHinduReligion(picked, markHindu) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { modalState.showClaimHinduSheet = false }
+        )
+    }
+
+    if (modalState.showInputHinduWorshipDialog) {
+        InputHinduWorshipDialog(
+            hinduStudents = hinduStudents,
+            initialTab = modalState.hinduInputInitialTab,
+            defaultActivityType = modalState.hinduInputDefaultType,
+            targetStudent = modalState.hinduInputTargetStudent,
+            isSaving = isSavingHinduWorship,
+            canManageClaim = isAdminUser,
+            onOpenClaimHindu = {
+                modalState.showInputHinduWorshipDialog = false
+                modalState.showClaimHinduSheet = true
+            },
+            onOpenScripture = {
+                modalState.showHinduScriptureSheet = true
+            },
+            onSaveTaggedPhotos = { pickedStudents, activityType, activityDate, title, notes, imageUris ->
+                viewModel.saveHinduWorshipActivities(
+                    students = pickedStudents,
+                    activityType = activityType,
+                    activityDate = activityDate,
+                    title = title,
+                    notes = notes,
+                    imageUris = imageUris
+                ) { ok, msg, _ ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    if (ok) modalState.showInputHinduWorshipDialog = false
+                }
+            },
+            onSaveBatch = { pickedStudents, activityType, activityDate, title, notes ->
+                viewModel.saveHinduWorshipBatch(
+                    students = pickedStudents,
+                    activityType = activityType,
+                    activityDate = activityDate,
+                    title = title,
+                    notes = notes
+                ) { savedCount, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    if (savedCount > 0) modalState.showInputHinduWorshipDialog = false
+                }
+            },
+            onDismiss = {
+                modalState.showInputHinduWorshipDialog = false
+                modalState.hinduInputTargetStudent = null
+            }
+        )
+    }
+
+    if (modalState.showHinduReportSheet) {
+        HinduWorshipReportSheet(
+            hinduStudents = hinduStudents,
+            records = hinduWorshipRecords,
+            schoolProfile = schoolProfile,
+            waliName = waliName,
+            initialTab = modalState.hinduReportInitialTab,
+            onDeleteRecord = { record ->
+                viewModel.deleteHinduWorshipRecord(record) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { modalState.showHinduReportSheet = false }
+        )
+    }
+}
+
+@Composable
+internal fun DashboardHinduScriptureModalsHost(
+    viewModel: HealthViewModel,
+    modalState: DashboardModalState,
+    isEn: Boolean,
+    useDialogWindow: Boolean = false
+) {
+    if (!modalState.showHinduScriptureSheet) return
+    val bookmarks by viewModel.hinduBookmarks.collectAsStateWithLifecycle()
+    val notes by viewModel.hinduNotes.collectAsStateWithLifecycle()
+    HinduScriptureSheet(
+        bookmarks = bookmarks,
+        notes = notes,
+        initialEnglish = isEn,
+        useDialogWindow = useDialogWindow,
+        onToggleBookmark = { sectionKey, chapterNumber, slokaNumber, title, sanskritText, translationId, translationEn, onResult ->
+            viewModel.toggleHinduBookmark(
+                sectionKey = sectionKey,
+                chapterNumber = chapterNumber,
+                slokaNumber = slokaNumber,
+                title = title,
+                sanskritText = sanskritText,
+                translationId = translationId,
+                translationEn = translationEn,
+                onResult = onResult
+            )
+        },
+        onDeleteBookmark = { bm, onResult ->
+            viewModel.deleteHinduBookmark(bm, onResult)
+        },
+        onSaveNote = { existingNote, referenceLabel, title, content, categoryTag, onResult ->
+            viewModel.saveHinduNote(
+                existingNote = existingNote,
+                referenceLabel = referenceLabel,
+                title = title,
+                content = content,
+                categoryTag = categoryTag,
+                onResult = onResult
+            )
+        },
+        onDeleteNote = { note, onResult ->
+            viewModel.deleteHinduNote(note, onResult)
+        },
+        onDismiss = { modalState.showHinduScriptureSheet = false }
     )
 }
 

@@ -31,7 +31,7 @@ data class ChildStudent(
     val assignedWaliName: String = "",
     val photoUrl: String = "",
     val photoFallbackUrl: String = "",
-    val religion: String = "", // "" / "ISLAM" (default) atau "KRISTEN"
+    val religion: String = "", // "" / "ISLAM" (default), "KRISTEN", atau "HINDU"
     val tandemWalisJson: String = "",
     val tandemRequestsJson: String = ""
 )
@@ -39,6 +39,7 @@ data class ChildStudent(
 object StudentReligionHelper {
     const val RELIGION_ISLAM = "ISLAM"
     const val RELIGION_KRISTEN = "KRISTEN"
+    const val RELIGION_HINDU = "HINDU"
 
     fun isChristian(raw: String?): Boolean {
         val clean = raw?.trim()?.uppercase().orEmpty()
@@ -55,10 +56,33 @@ object StudentReligionHelper {
         return isChristian(student?.religion) || isChristian(link?.studentReligion)
     }
 
+    fun isHindu(raw: String?): Boolean {
+        val clean = raw?.trim()?.uppercase().orEmpty()
+        return clean == RELIGION_HINDU ||
+            clean.contains("HINDU") ||
+            clean == "HINDU_DHARMA" ||
+            clean == "DHARMA"
+    }
+
+    fun isHindu(student: ChildStudent?): Boolean = isHindu(student?.religion)
+
+    fun isHindu(student: ChildStudent?, link: ParentAccessLink?): Boolean {
+        return isHindu(student?.religion) || isHindu(link?.studentReligion)
+    }
+
+    fun isNonMuslimWorship(student: ChildStudent?): Boolean = isChristian(student) || isHindu(student)
+
+    fun isNonMuslimWorship(student: ChildStudent?, link: ParentAccessLink?): Boolean =
+        isChristian(student, link) || isHindu(student, link)
+
     fun normalize(raw: String?): String {
         val clean = raw?.trim().orEmpty()
         if (clean.isBlank()) return ""
-        return if (isChristian(clean)) RELIGION_KRISTEN else RELIGION_ISLAM
+        return when {
+            isChristian(clean) -> RELIGION_KRISTEN
+            isHindu(clean) -> RELIGION_HINDU
+            else -> RELIGION_ISLAM
+        }
     }
 }
 

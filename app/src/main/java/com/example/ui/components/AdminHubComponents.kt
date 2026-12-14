@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.BottomSheetDefaults
@@ -331,9 +332,11 @@ fun AdminQuickMenuGridCard(
     activeFastingCount: Int,
     activeVisitCount: Int,
     christianCount: Int = 0,
+    hinduCount: Int = 0,
     isEn: Boolean,
     onSelectTab: (Int) -> Unit,
     onOpenClaimChristian: () -> Unit = {},
+    onOpenClaimHindu: () -> Unit = {},
     onOpenSchoolProfile: () -> Unit,
     onOpenCsvBackupSheet: () -> Unit,
     onOpenSecuritySheet: () -> Unit,
@@ -444,6 +447,19 @@ fun AdminQuickMenuGridCard(
                 testTag = "tile_admin_hub_security",
                 onClick = onOpenSecuritySheet
             )
+        ),
+        listOf(
+            AdminMenuTileSpec(
+                title = if (isEn) "Hindu Kids" else "Anak Hindu",
+                icon = Icons.Default.SelfImprovement,
+                tileBg = Color(0xFFFEF3C7),
+                iconTint = Color(0xFF9A3412),
+                badgeText = "$hinduCount/$studentsCount",
+                badgeBg = Color(0xFFB45309),
+                isActive = false,
+                testTag = "tile_admin_hub_hindu",
+                onClick = onOpenClaimHindu
+            )
         )
     )
 
@@ -502,6 +518,9 @@ fun AdminQuickMenuGridCard(
                             spec = spec,
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    repeat((3 - rowSpecs.size).coerceAtLeast(0)) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }

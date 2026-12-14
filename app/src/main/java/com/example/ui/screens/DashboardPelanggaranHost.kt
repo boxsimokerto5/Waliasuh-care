@@ -12,6 +12,7 @@ import com.example.data.model.ChildStudent
 import com.example.data.model.ChristianWorshipRecord
 import com.example.data.model.FastingRecord
 import com.example.data.model.HaidRecord
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.MedicalRecord
 import com.example.data.model.MengajiRecord
 import com.example.data.model.PelanggaranHelper
@@ -49,6 +50,7 @@ fun DashboardPelanggaranModalsHost(
     allRecords: List<MedicalRecord>,
     mengajiRecords: List<MengajiRecord>,
     christianWorshipRecords: List<ChristianWorshipRecord>,
+    hinduWorshipRecords: List<HinduWorshipRecord> = emptyList(),
     fastingRecords: List<FastingRecord>,
     sholatRecords: List<SholatRecord>,
     haidRecords: List<HaidRecord>,
@@ -285,6 +287,7 @@ fun DashboardPelanggaranModalsHost(
             waliName = waliName,
             mengajiRecords = mengajiRecords,
             christianWorshipRecords = christianWorshipRecords,
+            hinduWorshipRecords = hinduWorshipRecords,
             fastingRecords = fastingRecords,
             sholatRecords = sholatRecords,
             haidRecords = haidRecords,

@@ -375,6 +375,7 @@ fun PilihanAksesOrangTuaSheet(
 
                                     if (link != null) {
                                         val isChristian = com.example.data.model.StudentReligionHelper.isChristian(student, link)
+                                        val isHindu = com.example.data.model.StudentReligionHelper.isHindu(student, link)
                                         PermissionCheckboxRow(
                                             label = if (isEn) "Child Profile & Biodata" else "Profil & Biodata Anak",
                                             checked = link.canViewProfile,
@@ -401,6 +402,28 @@ fun PilihanAksesOrangTuaSheet(
                                                     },
                                                     fontSize = 11.5.sp,
                                                     color = Color(0xFF3730A3),
+                                                    fontWeight = FontWeight.Medium,
+                                                    lineHeight = 16.sp,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                        } else if (isHindu) {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = Color(0xFFFFF7ED),
+                                                border = BorderStroke(1.dp, Color(0xFFFED7AA)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("info_hindu_auto_portal_${student.id}")
+                                            ) {
+                                                Text(
+                                                    text = if (isEn) {
+                                                        "🕉️ Hindu Student: Hindu Dharma & Daily Worship menu is auto-enabled in Parent Portal (5 Prayers & Mengaji are hidden)."
+                                                    } else {
+                                                        "🕉️ Anak Agama Hindu: Menu Kegiatan & Dharma Hindu aktif otomatis di Portal Orang Tua (Sholat & Mengaji disembunyikan)."
+                                                    },
+                                                    fontSize = 11.5.sp,
+                                                    color = Color(0xFF9A3412),
                                                     fontWeight = FontWeight.Medium,
                                                     lineHeight = 16.sp,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)

@@ -61,6 +61,8 @@ import com.example.data.model.ChildStudent
 import com.example.data.model.VisitSessionSwap
 import com.example.data.model.ChristianWorshipRecord
 import com.example.data.model.FastingRecord
+import com.example.data.model.HinduWorshipHelper
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.StudentReligionHelper
 import com.example.data.model.FastingSession
 import com.example.data.model.HaidRecord
@@ -202,6 +204,12 @@ fun CategoryHubOverlay(
     onOpenChristianReport: (initialTab: Int) -> Unit = {},
     onOpenBibleFromKristen: () -> Unit = {},
     onOpenSundayChurch: () -> Unit = {},
+    hinduWorshipRecords: List<HinduWorshipRecord> = emptyList(),
+    canManageHinduClaim: Boolean = false,
+    onOpenClaimHinduStudents: () -> Unit = {},
+    onOpenInputHinduWorship: (initialTab: Int, defaultType: String, targetStudent: ChildStudent?) -> Unit = { _, _, _ -> },
+    onOpenHinduReport: (initialTab: Int) -> Unit = {},
+    onOpenHinduScripture: () -> Unit = {},
     pelanggaranRecords: List<PelanggaranRecord> = emptyList(),
     currentUserRole: com.example.ui.UserRole = com.example.ui.UserRole.WALI,
     onOpenInputPelanggaran: (ChildStudent?, String?) -> Unit = { _, _ -> },
@@ -249,6 +257,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.JADWAL_WALI -> listOf(Color(0xFF0F766E), Color(0xFF0369A1))
             DashboardCategoryHub.SHOLAT -> listOf(Color(0xFF065F46), Color(0xFF059669))
             DashboardCategoryHub.KRISTEN -> listOf(Color(0xFF3730A3), Color(0xFF0369A1))
+            DashboardCategoryHub.HINDU -> listOf(Color(0xFF9A3412), Color(0xFFD97706))
             DashboardCategoryHub.PELANGGARAN -> listOf(Color(0xFF991B1B), Color(0xFFD97706))
         }
 
@@ -265,6 +274,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.JADWAL_WALI -> if (isEn) "Wali Asuh Duty Roster" else "Jadwal Kerja Wali Asuh"
             DashboardCategoryHub.SHOLAT -> if (isEn) "5 Daily Prayers Attendance" else "Absen Sholat 5 Waktu"
             DashboardCategoryHub.KRISTEN -> if (isEn) "Christian Faith & Worship" else "Pembinaan Agama Kristen"
+            DashboardCategoryHub.HINDU -> if (isEn) "Hindu Dharma & Puja" else "Pembinaan Agama Hindu"
             DashboardCategoryHub.PELANGGARAN -> if (isEn) "Violations & Positive Discipline" else "Catatan Pelanggaran & Disiplin"
         }
 
@@ -341,7 +351,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.SHOLAT -> {
                 val todayKey = SholatHelper.todayDateKey()
                 val activeWaktu = SholatHelper.detectActiveWaktu()
-                val eligibleMuslimStudents = students.filter { !StudentReligionHelper.isChristian(it) }
+                val eligibleMuslimStudents = students.filter { !StudentReligionHelper.isNonMuslimWorship(it) }
                 val todayWaktuRecords = sholatRecords.filter {
                     it.dateKey == todayKey && SholatWaktu.fromCode(it.waktu) == activeWaktu
                 }
@@ -359,6 +369,15 @@ fun CategoryHubOverlay(
                     "$christianCount Christian Kids • $activeLogs Worship Logs"
                 } else {
                     "$christianCount Anak Kristen • $activeLogs Catatan Ibadah"
+                }
+            }
+            DashboardCategoryHub.HINDU -> {
+                val hinduCount = students.count { StudentReligionHelper.isHindu(it) }
+                val activeLogs = hinduWorshipRecords.count { !it.isDeleted }
+                if (isEn) {
+                    "$hinduCount Hindu Kids • $activeLogs Dharma Logs"
+                } else {
+                    "$hinduCount Anak Hindu • $activeLogs Catatan Dharma"
                 }
             }
             DashboardCategoryHub.PELANGGARAN -> {
@@ -384,6 +403,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.JADWAL_WALI -> R.drawable.img_menu_jadwal
             DashboardCategoryHub.SHOLAT -> R.drawable.img_menu_sholat
             DashboardCategoryHub.KRISTEN -> R.drawable.img_menu_kristen
+            DashboardCategoryHub.HINDU -> R.drawable.img_menu_hindu
             DashboardCategoryHub.PELANGGARAN -> R.drawable.img_menu_tindakan
         }
 
@@ -499,6 +519,7 @@ fun CategoryHubOverlay(
                                 }
                                 DashboardCategoryHub.SHOLAT -> if (isEn) "Scan Prayer Card QR" else "Scan Kartu Sholat"
                                 DashboardCategoryHub.KRISTEN -> if (isEn) "Log Christian Worship" else "Catat Ibadah Kristen"
+                                DashboardCategoryHub.HINDU -> if (isEn) "Log Hindu Worship" else "Catat Tri Sandhyā / Ibadah"
                                 DashboardCategoryHub.PELANGGARAN -> if (isEn) "Log Violation Case" else "Catat Pelanggaran Baru"
                             }
                             Surface(
@@ -525,6 +546,7 @@ fun CategoryHubOverlay(
                                             }
                                             DashboardCategoryHub.SHOLAT -> onOpenAbsenSholatSheet(0, true, "ALL", null)
                                             DashboardCategoryHub.KRISTEN -> onOpenInputChristianWorship(0, ChristianWorshipRecord.TYPE_DOA_PAGI, null)
+                                            DashboardCategoryHub.HINDU -> onOpenInputHinduWorship(0, HinduWorshipRecord.TYPE_TRI_SANDHYA_PAGI, null)
                                             DashboardCategoryHub.PELANGGARAN -> onOpenInputPelanggaran(null, null)
                                         }
                                     }
@@ -771,6 +793,19 @@ fun CategoryHubOverlay(
                                     onOpenChristianReport = onOpenChristianReport,
                                     onOpenBible = onOpenBibleFromKristen,
                                     onOpenSundayChurch = onOpenSundayChurch
+                                )
+                                DashboardCategoryHub.HINDU -> hinduCategoryItems(
+                                    isEn = isEn,
+                                    lang = lang,
+                                    allStudents = students,
+                                    claimedStudents = claimedFosterStudents,
+                                    hinduWorshipRecords = hinduWorshipRecords,
+                                    waliName = currentWaliName.ifBlank { "Wali Asuh" },
+                                    canManageHinduClaim = canManageHinduClaim,
+                                    onOpenClaimHinduStudents = onOpenClaimHinduStudents,
+                                    onOpenInputHinduWorship = onOpenInputHinduWorship,
+                                    onOpenHinduReport = onOpenHinduReport,
+                                    onOpenHinduScripture = onOpenHinduScripture
                                 )
                                 DashboardCategoryHub.PELANGGARAN -> pelanggaranCategoryItems(
                                     isEn = isEn,

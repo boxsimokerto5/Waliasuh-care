@@ -142,7 +142,7 @@ fun SholatAttendanceSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val eligibleStudents = remember(students) {
-        students.filter { !com.example.data.model.StudentReligionHelper.isChristian(it) }
+        students.filter { !com.example.data.model.StudentReligionHelper.isNonMuslimWorship(it) }
     }
 
     val myStudentIds = remember(eligibleStudents, currentWaliUsername, currentWaliName) {

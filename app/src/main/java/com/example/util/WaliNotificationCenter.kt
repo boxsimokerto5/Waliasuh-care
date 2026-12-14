@@ -868,7 +868,7 @@ object WaliNotificationCenter {
             }
 
         // 3B. Pengingat Absen Sholat Berjamaah Aktif (bila belum ada absensi tercatat)
-        val muslimStudentsCount = snapshot.students.count { !StudentReligionHelper.isChristian(it) }
+        val muslimStudentsCount = snapshot.students.count { !StudentReligionHelper.isNonMuslimWorship(it) }
         if (muslimStudentsCount > 0) {
             val calNow = Calendar.getInstance().apply { timeInMillis = now }
             val activeWaktu = SholatHelper.detectActiveWaktu(calNow)

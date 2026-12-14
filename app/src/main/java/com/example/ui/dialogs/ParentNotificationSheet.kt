@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -450,6 +451,7 @@ private fun categoryVisual(category: ParentNotifCategory): Pair<ImageVector, Col
         ParentNotifCategory.MENGAJI -> Icons.AutoMirrored.Filled.MenuBook to Color(0xFF059669)
         ParentNotifCategory.SHOLAT -> Icons.Default.AutoAwesome to Color(0xFF0D9488)
         ParentNotifCategory.KRISTEN -> Icons.Default.Church to Color(0xFF4F46E5)
+        ParentNotifCategory.HINDU -> Icons.Default.SelfImprovement to Color(0xFFD97706)
         ParentNotifCategory.FASTING -> Icons.Default.NightlightRound to Color(0xFF7C3AED)
         ParentNotifCategory.HAID -> Icons.Default.Favorite to Color(0xFFDB2777)
         ParentNotifCategory.TABUNGAN -> Icons.Default.AccountBalanceWallet to Color(0xFFD97706)

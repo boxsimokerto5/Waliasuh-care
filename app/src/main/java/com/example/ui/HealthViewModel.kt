@@ -22,6 +22,11 @@ import com.example.data.model.FastingJenjangHelper
 import com.example.data.model.FastingRecord
 import com.example.data.model.FastingSession
 import com.example.data.model.HaidRecord
+import com.example.data.model.HinduScriptureBookmark
+import com.example.data.model.HinduScriptureNote
+import com.example.data.model.HinduWorshipHelper
+import com.example.data.model.HinduWorshipLocalSave
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.InfoPentingComment
 import com.example.data.model.InfoPentingHelper
 import com.example.data.model.InfoPentingPost
@@ -280,7 +285,10 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             db.shiftHandoverDao(),
             db.schoolCalendarNoteDao(),
             db.pelanggaranRecordDao(),
-            db.pelanggaranLogDao()
+            db.pelanggaranLogDao(),
+            db.hinduWorshipDao(),
+            db.hinduWorshipLocalSaveDao(),
+            db.hinduScriptureDao()
         )
     }
 
@@ -883,6 +891,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 repository.allMengajiRecords.map { Unit },
                 repository.allSholatRecords.map { Unit },
                 repository.allChristianWorshipRecords.map { Unit },
+                repository.allHinduWorshipRecords.map { Unit },
                 repository.allFastingRecords.map { Unit },
                 repository.allHaidRecords.map { Unit },
                 repository.allTabunganTransactions.map { Unit },
@@ -1105,6 +1114,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 runUnifiedSchoolCloudSync(activeCode)
                 PocketBaseSyncManager.syncWaliGalleryOnlineQuietly(getApplication(), activeCode, repository)
                 PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(getApplication(), activeCode, repository)
+                PocketBaseSyncManager.syncHinduWorshipOnlineQuietly(getApplication(), activeCode, repository)
             }
             evaluateParentPortalNotifications(triggerSystemNotification = true)
         }
@@ -1147,6 +1157,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                             runUnifiedSchoolCloudSync(activeCode)
                             PocketBaseSyncManager.syncWaliGalleryOnlineQuietly(getApplication(), activeCode, repository)
                             PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(getApplication(), activeCode, repository)
+                            PocketBaseSyncManager.syncHinduWorshipOnlineQuietly(getApplication(), activeCode, repository)
                         }
                         else -> {
                             if (trigger == "pelanggaran_records" || trigger == "pelanggaran_logs") {
@@ -1182,6 +1193,12 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                                         )
                                     } else if (trigger == "christian_worship_records") {
                                         PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(
+                                            getApplication(),
+                                            activeCode,
+                                            repository
+                                        )
+                                    } else if (trigger == "hindu_worship_records") {
+                                        PocketBaseSyncManager.syncHinduWorshipOnlineQuietly(
                                             getApplication(),
                                             activeCode,
                                             repository
@@ -2353,7 +2370,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             var jamaahCount = 0
             var haidCount = 0
 
-            students.filter { !StudentReligionHelper.isChristian(it) }.forEach { st ->
+            students.filter { !StudentReligionHelper.isNonMuslimWorship(it) }.forEach { st ->
                 val already = existingMatrix[st.id]?.get(waktu)
                 if (already == null) {
                     val activeSchool = st.schoolId.ifBlank { activeSchoolDefault }
@@ -7862,6 +7879,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                         runUnifiedSchoolCloudSync(activeSchoolCode)
                         PocketBaseSyncManager.syncWaliGalleryOnlineQuietly(getApplication(), activeSchoolCode, repository)
                         PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(getApplication(), activeSchoolCode, repository)
+                        PocketBaseSyncManager.syncHinduWorshipOnlineQuietly(getApplication(), activeSchoolCode, repository)
                     } finally {
                         isParentInitialLoginSyncPending = false
                         evaluateParentPortalNotifications(triggerSystemNotification = false)
@@ -8075,6 +8093,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 repository.deleteKonselingRecordsBySchool(registration.generatedSchoolCode)
                 repository.deleteKonselingLogsBySchool(registration.generatedSchoolCode)
                 repository.deleteChristianWorshipRecordsBySchool(registration.generatedSchoolCode)
+                repository.deleteHinduWorshipRecordsBySchool(registration.generatedSchoolCode)
                 repository.deleteSchoolRegistrationsByCode(registration.generatedSchoolCode)
             }
             if (registration.id > 0L) {
@@ -8962,6 +8981,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 repository.deleteMengajiRecordsBySchool(targetSchoolId)
                 repository.deleteHaidRecordsBySchool(targetSchoolId)
                 repository.deleteChristianWorshipRecordsBySchool(targetSchoolId)
+                repository.deleteHinduWorshipRecordsBySchool(targetSchoolId)
                 repository.deleteBibleBookmarksBySchool(targetSchoolId)
                 repository.deleteBibleNotesBySchool(targetSchoolId)
                 repository.deleteShiftMessagesBySchool(targetSchoolId)
@@ -10723,6 +10743,561 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 PocketBaseSyncManager.uploadSingleBibleNote(getApplication(), deleted)
             }
+            onResult(if (isEn) "Note deleted." else "Catatan dihapus.")
+        }
+    }
+
+    // ==================== MODUL AGAMA HINDU & PUSTAKA SUCI DHARMA ====================
+
+    private val _hinduWorshipAutoSaveEnabled = MutableStateFlow(
+        galleryPrefs.getBoolean("hindu_auto_save_media", true)
+    )
+    val hinduWorshipAutoSaveEnabled: StateFlow<Boolean> = _hinduWorshipAutoSaveEnabled.asStateFlow()
+
+    fun setHinduWorshipAutoSaveEnabled(enabled: Boolean) {
+        _hinduWorshipAutoSaveEnabled.value = enabled
+        galleryPrefs.edit().putBoolean("hindu_auto_save_media", enabled).apply()
+    }
+
+    private val _isSavingHinduWorship = MutableStateFlow(false)
+    val isSavingHinduWorship: StateFlow<Boolean> = _isSavingHinduWorship.asStateFlow()
+
+    private val _isSavingHinduMedia = MutableStateFlow(false)
+    val isSavingHinduMedia: StateFlow<Boolean> = _isSavingHinduMedia.asStateFlow()
+
+    val hinduWorshipRecords: StateFlow<List<HinduWorshipRecord>> = combine(
+        repository.allHinduWorshipRecords,
+        _schoolProfile,
+        _currentUserRole
+    ) { records, profile, role ->
+        val active = records.filter { !it.isDeleted }
+        if (role == UserRole.SUPERADMIN) {
+            active
+        } else {
+            val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+            active.filter { it.schoolId.equals(tenant, ignoreCase = true) }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val hinduWorshipLocalSaves: StateFlow<List<HinduWorshipLocalSave>> =
+        repository.allHinduWorshipLocalSaves
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val hinduBookmarks: StateFlow<List<HinduScriptureBookmark>> = combine(
+        repository.allHinduScriptureBookmarks,
+        _schoolProfile,
+        _currentUsername,
+        _waliName
+    ) { list, profile, _, _ ->
+        val activeSchool = profile.tenantCode.trim().ifBlank { "SRT1-KDR" }
+        val activeOwner = activeBibleOwnerUsername(activeSchool)
+        list.filter { item ->
+            (item.schoolId.isBlank() || item.schoolId.equals(activeSchool, ignoreCase = true)) &&
+                (item.ownerUsername.isBlank() || item.ownerUsername.equals(activeOwner, ignoreCase = true))
+        }.sortedByDescending { it.createdAt }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val hinduNotes: StateFlow<List<HinduScriptureNote>> = combine(
+        repository.allHinduScriptureNotes,
+        _schoolProfile,
+        _currentUsername,
+        _waliName
+    ) { list, profile, _, _ ->
+        val activeSchool = profile.tenantCode.trim().ifBlank { "SRT1-KDR" }
+        val activeOwner = activeBibleOwnerUsername(activeSchool)
+        list.filter { item ->
+            (item.schoolId.isBlank() || item.schoolId.equals(activeSchool, ignoreCase = true)) &&
+                (item.ownerUsername.isBlank() || item.ownerUsername.equals(activeOwner, ignoreCase = true))
+        }.sortedByDescending { it.updatedAt }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun syncHinduWorshipOnlineQuietly() {
+        if (isUnitTestEnvironment()) return
+        val activeSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+        viewModelScope.launch {
+            PocketBaseSyncManager.syncHinduWorshipOnlineQuietly(getApplication(), activeSchool, repository)
+        }
+    }
+
+    fun claimStudentsHinduReligion(
+        selectedStudents: List<ChildStudent>,
+        markAsHindu: Boolean,
+        onResult: (Int, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        val isAdmin = _currentUserRole.value == UserRole.ADMIN || _currentUserRole.value == UserRole.SUPERADMIN
+        if (!isAdmin) {
+            onResult(
+                0,
+                if (isEn) {
+                    "Only School Admins can assign or remove Hindu religion status."
+                } else {
+                    "Hanya Admin Sekolah yang berhak menetapkan atau melepas klaim Agama Hindu."
+                }
+            )
+            return
+        }
+        if (selectedStudents.isEmpty()) {
+            onResult(0, if (isEn) "Select at least 1 student first." else "Pilih minimal 1 anak asuh terlebih dahulu.")
+            return
+        }
+        viewModelScope.launch {
+            val targetReligion = if (markAsHindu) StudentReligionHelper.RELIGION_HINDU else ""
+            val updatedStudents = mutableListOf<ChildStudent>()
+            val updatedLinks = mutableListOf<ParentAccessLink>()
+            val now = System.currentTimeMillis()
+            selectedStudents.forEach { st ->
+                val cleanStudent = st.copy(religion = targetReligion)
+                repository.updateStudent(cleanStudent)
+                updatedStudents.add(cleanStudent)
+
+                val school = cleanStudent.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
+                val existingLink = repository.getParentAccessLinkByStudentId(cleanStudent.id, school)
+                if (existingLink != null) {
+                    val syncedLink = existingLink.copy(
+                        studentReligion = targetReligion,
+                        updatedAt = maxOf(now, existingLink.updatedAt + 1L)
+                    )
+                    repository.insertParentAccessLink(syncedLink)
+                    updatedLinks.add(syncedLink)
+                }
+            }
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                if (updatedStudents.isNotEmpty()) {
+                    PocketBaseSyncManager.uploadStudents(getApplication(), updatedStudents)
+                }
+                updatedLinks.forEach { link ->
+                    PocketBaseSyncManager.uploadSingleParentAccessLink(getApplication(), link)
+                }
+            }
+            val msg = if (markAsHindu) {
+                if (isEn) "${updatedStudents.size} student(s) marked as Hindu."
+                else "${updatedStudents.size} anak berhasil diklaim sebagai Agama Hindu."
+            } else {
+                if (isEn) "${updatedStudents.size} student(s) removed from Hindu list."
+                else "${updatedStudents.size} anak dihapus dari daftar Agama Hindu."
+            }
+            onResult(updatedStudents.size, msg)
+        }
+    }
+
+    fun saveHinduWorshipActivities(
+        students: List<ChildStudent>,
+        activityType: String,
+        activityDate: Long,
+        title: String,
+        notes: String,
+        imageUris: List<Uri> = emptyList(),
+        onResult: (Boolean, String, Int) -> Unit = { _, _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        val hinduTargets = students.filter { StudentReligionHelper.isHindu(it) }.distinctBy { it.id }
+        if (hinduTargets.isEmpty()) {
+            onResult(
+                false,
+                if (isEn) "Select at least 1 Hindu student first."
+                else "Pilih minimal 1 anak Agama Hindu terlebih dahulu.",
+                0
+            )
+            return
+        }
+        val cleanUris = imageUris.distinct().take(HinduWorshipHelper.MAX_PHOTOS_PER_ACTIVITY)
+        viewModelScope.launch {
+            _isSavingHinduWorship.value = true
+            try {
+                val now = System.currentTimeMillis()
+                val cleanType = HinduWorshipHelper.normalizeType(activityType)
+                val cleanDate = activityDate.takeIf { it > 0L } ?: now
+                val dateKey = HinduWorshipHelper.dateKeyFromMillis(cleanDate)
+                val waliUser = _currentUsername.value?.trim().orEmpty()
+                val waliDisplay = when (_currentUserRole.value) {
+                    UserRole.ADMIN -> _schoolProfile.value.adminName.ifBlank { "Admin Sekolah" }
+                    UserRole.SUPERADMIN -> "Superadmin"
+                    else -> _waliName.value.trim().ifBlank { "Wali Asuh" }
+                }
+                val resolvedTitle = title.trim().ifBlank { HinduWorshipHelper.activityLabel(cleanType, isEn) }
+                val hasPhotos = cleanUris.isNotEmpty()
+                val baseId = PocketBaseSyncManager.generateCloudSafeId()
+
+                val draftRecords = hinduTargets.mapIndexed { idx, student ->
+                    val activeSchool = student.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
+                    val recordId = baseId + idx.toLong()
+                    HinduWorshipRecord(
+                        id = recordId,
+                        schoolId = activeSchool,
+                        studentId = student.id,
+                        studentName = student.name,
+                        studentNik = com.example.util.StudentCsvParser.cleanDigitsOnly(student.nik),
+                        studentNis = student.nis,
+                        studentClass = student.classGrade,
+                        studentDorm = student.dormitory,
+                        activityType = cleanType,
+                        activityDate = cleanDate,
+                        dateKey = dateKey,
+                        title = resolvedTitle,
+                        notes = notes.trim(),
+                        waliUsername = waliUser,
+                        waliName = waliDisplay,
+                        pbRecordId = PocketBaseIdCodec.toPbId(recordId),
+                        pbCollectionId = "hindu_worship_records",
+                        proofUploadedAt = if (hasPhotos) now else null,
+                        proofExpiresAt = if (hasPhotos) HinduWorshipHelper.computeExpiresAt(now) else null,
+                        proofStatus = if (hasPhotos) HinduWorshipRecord.PROOF_STATUS_ACTIVE else HinduWorshipRecord.PROOF_STATUS_NONE,
+                        isMediaPurgedFromServer = false,
+                        isDeleted = false,
+                        createdAt = now + idx,
+                        updatedAt = now + idx
+                    )
+                }
+
+                val finalRecords = if (hasPhotos) {
+                    if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                        val uploadRes = PocketBaseSyncManager.uploadHinduWorshipWithPhotos(
+                            context = getApplication(),
+                            draftRecords = draftRecords,
+                            imageUris = cleanUris
+                        )
+                        if (uploadRes.isFailure) {
+                            onResult(
+                                false,
+                                uploadRes.exceptionOrNull()?.message
+                                    ?: if (isEn) "Failed to upload activity photo(s)." else "Gagal mengunggah foto kegiatan.",
+                                0
+                            )
+                            return@launch
+                        }
+                        val localPathStr = HinduWorshipHelper.encodePhotoValues(cleanUris.map { it.toString() })
+                        uploadRes.getOrThrow().map { it.copy(localPhotoPath = localPathStr) }
+                    } else {
+                        val encodedUris = HinduWorshipHelper.encodePhotoValues(cleanUris.map { it.toString() })
+                        draftRecords.map { rec ->
+                            rec.copy(
+                                photoUrl = encodedUris,
+                                localPhotoPath = encodedUris
+                            )
+                        }
+                    }
+                } else {
+                    if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                        PocketBaseSyncManager.uploadHinduWorshipWithPhotos(
+                            context = getApplication(),
+                            draftRecords = draftRecords,
+                            imageUris = emptyList()
+                        )
+                    }
+                    draftRecords
+                }
+
+                repository.insertAllHinduWorshipRecords(finalRecords)
+                val studentCount = finalRecords.size
+                val photoCount = cleanUris.size
+                val msg = when {
+                    photoCount > 0 && studentCount > 1 -> {
+                        if (isEn) "Saved for $studentCount students with $photoCount shared photo(s)!"
+                        else "Tersimpan untuk $studentCount anak + $photoCount foto bersama (masuk ke semua Portal Ortu)!"
+                    }
+                    photoCount > 0 -> {
+                        if (isEn) "Saved with $photoCount photo(s)! Kept for 90 days & synced to Parent Gallery."
+                        else "Tersimpan dengan $photoCount foto! Disimpan 90 hari & masuk Galeri Orang Tua."
+                    }
+                    studentCount > 1 -> {
+                        if (isEn) "$studentCount Hindu activity log(s) saved."
+                        else "$studentCount catatan ${HinduWorshipHelper.activityLabel(cleanType, false)} berhasil disimpan!"
+                    }
+                    else -> {
+                        if (isEn) "Hindu activity saved!" else "Kegiatan ibadah Hindu berhasil dicatat!"
+                    }
+                }
+                onResult(true, msg, studentCount)
+            } catch (e: Exception) {
+                onResult(
+                    false,
+                    e.message ?: if (isEn) "Failed to save Hindu activity." else "Gagal menyimpan kegiatan Hindu.",
+                    0
+                )
+            } finally {
+                _isSavingHinduWorship.value = false
+            }
+        }
+    }
+
+    fun saveHinduWorshipActivity(
+        student: ChildStudent,
+        activityType: String,
+        activityDate: Long,
+        title: String,
+        notes: String,
+        imageUri: Uri? = null,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        if (!StudentReligionHelper.isHindu(student)) {
+            onResult(
+                false,
+                if (isEn) "This student is not registered under Hindu religion yet."
+                else "Anak ini belum diklaim pada daftar Agama Hindu."
+            )
+            return
+        }
+        saveHinduWorshipActivities(
+            students = listOf(student),
+            activityType = activityType,
+            activityDate = activityDate,
+            title = title,
+            notes = notes,
+            imageUris = listOfNotNull(imageUri),
+            onResult = { ok, msg, _ -> onResult(ok, msg) }
+        )
+    }
+
+    fun saveHinduWorshipBatch(
+        students: List<ChildStudent>,
+        activityType: String,
+        activityDate: Long,
+        title: String,
+        notes: String,
+        onResult: (Int, String) -> Unit = { _, _ -> }
+    ) {
+        saveHinduWorshipActivities(
+            students = students,
+            activityType = activityType,
+            activityDate = activityDate,
+            title = title,
+            notes = notes,
+            imageUris = emptyList(),
+            onResult = { _, msg, count -> onResult(count, msg) }
+        )
+    }
+
+    fun deleteHinduWorshipRecord(
+        record: HinduWorshipRecord,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        viewModelScope.launch {
+            val activeSchool = record.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
+            val stillSharedWithOthers = repository.getHinduWorshipRecordsBySchoolList(activeSchool).any { other ->
+                !other.isDeleted &&
+                    other.id != record.id &&
+                    HinduWorshipHelper.sharesRemotePhotoWith(other, record)
+            }
+            val deleted = record.copy(
+                photoUrl = "",
+                photoFallbackUrl = "",
+                localPhotoPath = "",
+                pbFilename = "",
+                isMediaPurgedFromServer = true,
+                isDeleted = true,
+                updatedAt = maxOf(System.currentTimeMillis(), record.updatedAt + 1L)
+            )
+            repository.updateHinduWorshipRecord(deleted)
+            repository.deleteHinduWorshipLocalSave(record.id)
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSingleHinduWorshipRecord(getApplication(), deleted)
+                if (!stillSharedWithOthers) {
+                    PocketBaseSyncManager.deleteRemoteHinduWorshipRecord(getApplication(), record)
+                }
+            }
+            onResult(true, if (isEn) "Hindu activity deleted." else "Catatan kegiatan Hindu dihapus.")
+        }
+    }
+
+    fun saveHinduWorshipPhotoToParentDevice(
+        record: HinduWorshipRecord,
+        silentAuto: Boolean = false,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        if (!HinduWorshipHelper.isProofActive(record)) {
+            if (!silentAuto) {
+                onResult(
+                    false,
+                    if (isEn) "Photo is no longer stored on server (90-day retention ended)."
+                    else "Foto sudah melewati masa simpan 90 hari di server."
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            val existingSave = repository.getHinduWorshipLocalSave(record.id)
+            if (existingSave != null &&
+                HinduWorshipHelper.hasSavedAllPhotosLocally(record, existingSave) &&
+                WaliGalleryMediaHelper.isLocalSaveAccessible(getApplication(), existingSave.localGalleryUri)
+            ) {
+                if (!silentAuto) {
+                    onResult(true, if (isEn) "Already saved in phone gallery." else "Foto sudah tersimpan di Galeri HP Anda.")
+                }
+                return@launch
+            }
+            if (!silentAuto) _isSavingHinduMedia.value = true
+            try {
+                val saveRes = WaliGalleryMediaHelper.saveHinduWorshipPhotoToParentGallery(getApplication(), record)
+                if (saveRes.isFailure) {
+                    if (!silentAuto) {
+                        onResult(
+                            false,
+                            saveRes.exceptionOrNull()?.message
+                                ?: if (isEn) "Failed to save to phone gallery." else "Gagal menyimpan foto ke Galeri HP."
+                        )
+                    }
+                    return@launch
+                }
+                val saved = saveRes.getOrThrow()
+                repository.upsertHinduWorshipLocalSave(saved)
+                val savedTotal = HinduWorshipHelper.decodePhotoValues(saved.localGalleryUri).size
+                if (!silentAuto) {
+                    onResult(
+                        true,
+                        if (savedTotal > 1) {
+                            if (isEn) "$savedTotal photos saved permanently to Pictures/WaliAsuhCare!"
+                            else "$savedTotal foto tersimpan permanen di Galeri HP (Pictures/WaliAsuhCare)!"
+                        } else {
+                            if (isEn) "Saved permanently to Pictures/WaliAsuhCare!"
+                            else "Foto tersimpan permanen di Galeri HP (Pictures/WaliAsuhCare)!"
+                        }
+                    )
+                }
+            } finally {
+                if (!silentAuto) _isSavingHinduMedia.value = false
+            }
+        }
+    }
+
+    fun saveAllPendingHinduPhotosToDevice(
+        records: List<HinduWorshipRecord>,
+        onResult: (Int, Int) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            _isSavingHinduMedia.value = true
+            var savedCount = 0
+            var failCount = 0
+            try {
+                for (rec in records) {
+                    if (!HinduWorshipHelper.isProofActive(rec)) continue
+                    val existing = repository.getHinduWorshipLocalSave(rec.id)
+                    if (existing != null &&
+                        HinduWorshipHelper.hasSavedAllPhotosLocally(rec, existing) &&
+                        WaliGalleryMediaHelper.isLocalSaveAccessible(getApplication(), existing.localGalleryUri)
+                    ) {
+                        continue
+                    }
+                    val saveRes = WaliGalleryMediaHelper.saveHinduWorshipPhotoToParentGallery(getApplication(), rec)
+                    if (saveRes.isSuccess) {
+                        savedCount++
+                        repository.upsertHinduWorshipLocalSave(saveRes.getOrThrow())
+                    } else {
+                        failCount++
+                    }
+                }
+                onResult(savedCount, failCount)
+            } finally {
+                _isSavingHinduMedia.value = false
+            }
+        }
+    }
+
+    fun toggleHinduBookmark(
+        sectionKey: String,
+        chapterNumber: Int,
+        slokaNumber: Int,
+        title: String,
+        sanskritText: String,
+        translationId: String,
+        translationEn: String,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        val schoolId = _schoolProfile.value.tenantCode.trim().ifBlank { "SRT1-KDR" }
+        val ownerUsername = activeBibleOwnerUsername(schoolId)
+        viewModelScope.launch {
+            val existing = hinduBookmarks.value.firstOrNull {
+                it.sectionKey.equals(sectionKey, ignoreCase = true) &&
+                    it.chapterNumber == chapterNumber &&
+                    it.slokaNumber == slokaNumber
+            }
+            if (existing != null) {
+                repository.deleteHinduBookmark(existing)
+                onResult(false, if (isEn) "Sloka bookmark removed." else "Bookmark sloka dihapus.")
+            } else {
+                val deterministicId = PocketBaseIdCodec.stablePositiveHash(
+                    "hindu_bm:$schoolId:$ownerUsername:$sectionKey:$chapterNumber:$slokaNumber"
+                )
+                repository.insertHinduBookmark(
+                    HinduScriptureBookmark(
+                        id = deterministicId,
+                        ownerUsername = ownerUsername,
+                        schoolId = schoolId,
+                        sectionKey = sectionKey,
+                        chapterNumber = chapterNumber,
+                        slokaNumber = slokaNumber,
+                        title = title,
+                        sanskritText = sanskritText,
+                        translationId = translationId,
+                        translationEn = translationEn,
+                        createdAt = System.currentTimeMillis()
+                    )
+                )
+                onResult(true, if (isEn) "Sloka bookmarked." else "Sloka ditandai ke favorit.")
+            }
+        }
+    }
+
+    fun deleteHinduBookmark(bookmark: HinduScriptureBookmark, onResult: (String) -> Unit = {}) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        viewModelScope.launch {
+            repository.deleteHinduBookmark(bookmark)
+            onResult(if (isEn) "Bookmark removed." else "Bookmark dihapus.")
+        }
+    }
+
+    fun saveHinduNote(
+        existingNote: HinduScriptureNote? = null,
+        referenceLabel: String,
+        title: String,
+        content: String,
+        categoryTag: String = "Dharma",
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        val cleanContent = content.trim()
+        if (cleanContent.isBlank()) {
+            onResult(
+                false,
+                if (isEn) "Please write your Dharma note first." else "Isi catatan Dharma belum boleh kosong."
+            )
+            return
+        }
+        val schoolId = _schoolProfile.value.tenantCode.trim().ifBlank { "SRT1-KDR" }
+        val ownerUsername = activeBibleOwnerUsername(schoolId)
+        val cleanTitle = title.trim().ifBlank { referenceLabel.ifBlank { "Catatan Dharma" } }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val noteId = existingNote?.id?.takeIf { it > 0L } ?: PocketBaseIdCodec.stablePositiveHash(
+                "hindu_note:$schoolId:$ownerUsername:$now:${cleanTitle.hashCode()}"
+            )
+            repository.insertHinduNote(
+                HinduScriptureNote(
+                    id = noteId,
+                    ownerUsername = ownerUsername,
+                    schoolId = schoolId,
+                    referenceLabel = referenceLabel.ifBlank { "Pustaka Suci Hindu" },
+                    title = cleanTitle,
+                    content = cleanContent,
+                    categoryTag = categoryTag.ifBlank { "Dharma" },
+                    updatedAt = now
+                )
+            )
+            onResult(
+                true,
+                if (isEn) "Dharma reflection saved." else "Catatan Dharma tersimpan."
+            )
+        }
+    }
+
+    fun deleteHinduNote(note: HinduScriptureNote, onResult: (String) -> Unit = {}) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        viewModelScope.launch {
+            repository.deleteHinduNote(note)
             onResult(if (isEn) "Note deleted." else "Catatan dihapus.")
         }
     }

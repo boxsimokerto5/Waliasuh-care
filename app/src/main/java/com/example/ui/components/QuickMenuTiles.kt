@@ -168,6 +168,12 @@ fun dashboardIconUiMeta(key: DashboardIconKey, isEn: Boolean): DashboardIconUiMe
             imageRes = R.drawable.img_menu_kristen,
             tileBg = Color(0xFFE0E7FF)
         )
+        DashboardIconKey.HINDU -> DashboardIconUiMeta(
+            key = key,
+            title = if (isEn) "Hindu Dharma" else "Agama Hindu",
+            imageRes = R.drawable.img_menu_hindu,
+            tileBg = Color(0xFFFEF3C7)
+        )
     }
 }
 
@@ -263,6 +269,8 @@ fun QuickMenuTiles(
     sharedJournalCount: Int = 0,
     christianStudentsCount: Int = 0,
     christianWorshipTodayCount: Int = 0,
+    hinduStudentsCount: Int = 0,
+    hinduWorshipTodayCount: Int = 0,
     todayMyShiftBadge: String? = null,
     schoolShortName: String = "",
     faskesBannerSubtitle: String = "",
@@ -536,6 +544,20 @@ fun QuickMenuTiles(
                     badgeBg = Color(0xFF4338CA),
                     testTag = "category_kristen",
                     onClick = { onOpenCategoryHub(DashboardCategoryHub.KRISTEN) }
+                )
+            }
+            DashboardIconKey.HINDU -> {
+                val hinduBadge = when {
+                    hinduWorshipTodayCount > 0 -> "$hinduWorshipTodayCount ${if (isEn) "Log" else "Giat"}"
+                    hinduStudentsCount > 0 -> "$hinduStudentsCount ${if (isEn) "Kids" else "Anak"}"
+                    else -> if (isEn) "Dharma" else "Hindu"
+                }
+                GridTileSpec(
+                    meta = meta,
+                    badgeText = hinduBadge,
+                    badgeBg = Color(0xFFD97706),
+                    testTag = "category_hindu",
+                    onClick = { onOpenCategoryHub(DashboardCategoryHub.HINDU) }
                 )
             }
         }

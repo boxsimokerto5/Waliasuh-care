@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.WarningAmber
@@ -130,6 +131,8 @@ import com.example.data.model.ChristianWorshipLocalSave
 import com.example.data.model.ChristianWorshipRecord
 import com.example.data.model.FastingRecord
 import com.example.data.model.HaidRecord
+import com.example.data.model.HinduWorshipHelper
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.MedicalRecord
 import com.example.data.model.MengajiHelper
 import com.example.data.model.MengajiRecord
@@ -201,6 +204,7 @@ private enum class ParentPortalTab(
     HOME("Ringkasan", "Overview", Icons.Default.Home, "parent_tab_home"),
     PROFILE("Profil Anak", "Profile", Icons.Default.Badge, "parent_tab_profile"),
     KRISTEN("Agama Kristen", "Christian", Icons.Default.Church, "parent_tab_kristen"),
+    HINDU("Agama Hindu", "Hindu", Icons.Default.SelfImprovement, "parent_tab_hindu"),
     SHOLAT("Sholat 5 Waktu", "Prayers", Icons.Default.AutoAwesome, "parent_tab_sholat"),
     MENGAJI("Mengaji", "Mengaji", Icons.AutoMirrored.Filled.MenuBook, "parent_tab_mengaji"),
     MEDICAL("Riwayat Sakit", "Medical", Icons.Default.LocalHospital, "parent_tab_medical"),
@@ -238,6 +242,9 @@ fun ParentPortalScreen(
     val christianWorshipRecords by viewModel.christianWorshipRecords.collectAsStateWithLifecycle()
     val christianWorshipLocalSaves by viewModel.christianWorshipLocalSaves.collectAsStateWithLifecycle()
     val isSavingChristianMedia by viewModel.isSavingChristianMedia.collectAsStateWithLifecycle()
+    val hinduWorshipRecords by viewModel.hinduWorshipRecords.collectAsStateWithLifecycle()
+    val hinduWorshipLocalSaves by viewModel.hinduWorshipLocalSaves.collectAsStateWithLifecycle()
+    val isSavingHinduMedia by viewModel.isSavingHinduMedia.collectAsStateWithLifecycle()
     val tabunganRecords by viewModel.parentTabunganTransactions.collectAsStateWithLifecycle()
     val parentMessages by viewModel.parentMessages.collectAsStateWithLifecycle()
     val parentExpectations by viewModel.parentExpectations.collectAsStateWithLifecycle()
@@ -378,13 +385,18 @@ fun ParentPortalScreen(
     val isChristianStudent = remember(student, activeLink) {
         StudentReligionHelper.isChristian(student, activeLink)
     }
+    val isHinduStudent = remember(student, activeLink) {
+        StudentReligionHelper.isHindu(student, activeLink)
+    }
 
-    val visibleTabs = remember(activeLink, isFemaleStudent, isChristianStudent) {
+    val visibleTabs = remember(activeLink, isFemaleStudent, isChristianStudent, isHinduStudent) {
         buildList {
             add(ParentPortalTab.HOME)
             if (activeLink?.canViewProfile == true) add(ParentPortalTab.PROFILE)
             if (isChristianStudent) {
                 add(ParentPortalTab.KRISTEN)
+            } else if (isHinduStudent) {
+                add(ParentPortalTab.HINDU)
             } else {
                 if (activeLink?.canViewSholat == true) add(ParentPortalTab.SHOLAT)
                 if (activeLink?.canViewMengaji == true) add(ParentPortalTab.MENGAJI)
@@ -406,6 +418,7 @@ fun ParentPortalScreen(
     var showDeleteAccountSheet by remember { mutableStateOf(false) }
     var showQuranSheet by remember { mutableStateOf(false) }
     var showBibleSheet by remember { mutableStateOf(false) }
+    var showHinduScriptureSheet by remember { mutableStateOf(false) }
     var readyPdfDialogData by remember { mutableStateOf<ParentReadyPdfDialogData?>(null) }
     var pendingRewardPdfAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val safeTabIndex = selectedTabIndex.coerceIn(0, (visibleTabs.size - 1).coerceAtLeast(0))
@@ -519,6 +532,17 @@ fun ParentPortalScreen(
     val localChristianSavesByRecordId = remember(christianWorshipLocalSaves) {
         christianWorshipLocalSaves.associateBy { it.recordId }
     }
+    val studentHinduWorship = remember(hinduWorshipRecords, student, resolvedStudentId) {
+        if (student != null) {
+            HinduWorshipHelper.recordsForStudent(hinduWorshipRecords, student)
+        } else {
+            hinduWorshipRecords.filter { !it.isDeleted && it.studentId == resolvedStudentId }
+                .sortedWith(compareByDescending<HinduWorshipRecord> { it.activityDate }.thenByDescending { it.createdAt })
+        }
+    }
+    val localHinduSavesByRecordId = remember(hinduWorshipLocalSaves) {
+        hinduWorshipLocalSaves.associateBy { it.recordId }
+    }
     val galleryRecipientKey = remember(resolvedStudentId, activeLink) {
         WaliGalleryHelper.buildParentRecipientKey(resolvedStudentId, activeLink?.username.orEmpty())
     }
@@ -529,6 +553,7 @@ fun ParentPortalScreen(
         viewModel.syncSholatOnlineQuietly()
         viewModel.syncWaliGalleryOnlineQuietly()
         viewModel.syncChristianWorshipOnlineQuietly()
+        viewModel.syncHinduWorshipOnlineQuietly()
         viewModel.syncVisitsOnlineQuietly()
     }
 
@@ -542,6 +567,8 @@ fun ParentPortalScreen(
             viewModel.syncWaliGalleryOnlineQuietly()
         } else if (currentTab == ParentPortalTab.KRISTEN) {
             viewModel.syncChristianWorshipOnlineQuietly()
+        } else if (currentTab == ParentPortalTab.HINDU) {
+            viewModel.syncHinduWorshipOnlineQuietly()
         } else if (currentTab == ParentPortalTab.VISIT) {
             viewModel.syncVisitsOnlineQuietly()
         }
@@ -557,6 +584,7 @@ fun ParentPortalScreen(
         buildList {
             add(ParentPortalTab.HOME)
             if (ParentPortalTab.KRISTEN in visibleTabs) add(ParentPortalTab.KRISTEN)
+            if (ParentPortalTab.HINDU in visibleTabs) add(ParentPortalTab.HINDU)
             if (ParentPortalTab.MENGAJI in visibleTabs) add(ParentPortalTab.MENGAJI)
             if (ParentPortalTab.TABUNGAN in visibleTabs) add(ParentPortalTab.TABUNGAN)
             if (size < 3 && ParentPortalTab.MEDICAL in visibleTabs) add(ParentPortalTab.MEDICAL)
@@ -898,9 +926,11 @@ fun ParentPortalScreen(
                         schoolName = resolvedSchoolName,
                         isFemaleStudent = isFemaleStudent,
                         isChristianStudent = isChristianStudent,
+                        isHinduStudent = isHinduStudent,
                         mengajiRecords = studentMengaji,
                         sholatRecords = studentSholat,
                         christianWorshipRecords = studentChristianWorship,
+                        hinduWorshipRecords = studentHinduWorship,
                         medicalRecords = studentMedical,
                         fastingRecords = studentFasting,
                         haidRecords = studentHaid,
@@ -954,6 +984,10 @@ fun ParentPortalScreen(
                             TopOnAdManager.onUserActionClick(context)
                             showBibleSheet = true
                         },
+                        onOpenHinduScripture = {
+                            TopOnAdManager.onUserActionClick(context)
+                            showHinduScriptureSheet = true
+                        },
                         onDownloadComprehensivePdf = if (student != null) {
                             {
                                 val actionDesc = if (isEn) {
@@ -979,7 +1013,9 @@ fun ParentPortalScreen(
                                         haidRecords = studentHaid,
                                         medicalRecords = studentMedical,
                                         tabunganTransactions = sortedTabungan,
-                                        expectations = studentExpectations
+                                        expectations = studentExpectations,
+                                        isHinduStudent = isHinduStudent,
+                                        hinduRecords = studentHinduWorship
                                     )
                                     if (file != null) {
                                         readyPdfDialogData = ParentReadyPdfDialogData(
@@ -1076,7 +1112,9 @@ fun ParentPortalScreen(
                                         haidRecords = studentHaid,
                                         medicalRecords = studentMedical,
                                         tabunganTransactions = sortedTabungan,
-                                        expectations = studentExpectations
+                                        expectations = studentExpectations,
+                                        isHinduStudent = isHinduStudent,
+                                        hinduRecords = studentHinduWorship
                                     )
                                     if (file != null) {
                                         readyPdfDialogData = ParentReadyPdfDialogData(
@@ -1140,6 +1178,44 @@ fun ParentPortalScreen(
                         onOpenBible = {
                             TopOnAdManager.onUserActionClick(context)
                             showBibleSheet = true
+                        },
+                        onPdfReady = { readyPdfDialogData = it }
+                    )
+                    ParentPortalTab.HINDU -> ParentHinduWorshipContent(
+                        student = student,
+                        records = studentHinduWorship,
+                        localSavesByRecordId = localHinduSavesByRecordId,
+                        schoolProfile = schoolProfile,
+                        waliName = assignedWaliAccount?.name?.ifBlank { assignedWaliName } ?: assignedWaliName,
+                        isSavingMedia = isSavingHinduMedia,
+                        onSavePhotoToDevice = { record, silentAuto ->
+                            viewModel.saveHinduWorshipPhotoToParentDevice(
+                                record = record,
+                                silentAuto = silentAuto
+                            ) { _, msg ->
+                                if (!silentAuto) {
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        onSaveAllPending = { pendingRecords ->
+                            viewModel.saveAllPendingHinduPhotosToDevice(pendingRecords) { saved, failed ->
+                                val msg = when {
+                                    saved > 0 && failed == 0 -> if (isEn) {
+                                        "$saved worship photo(s) saved to Phone Gallery!"
+                                    } else {
+                                        "$saved foto kegiatan Hindu berhasil disimpan ke Galeri HP!"
+                                    }
+                                    saved > 0 -> if (isEn) "$saved saved, $failed failed." else "$saved tersimpan, $failed gagal."
+                                    failed > 0 -> if (isEn) "Failed to download photos." else "Gagal mengunduh foto ke galeri."
+                                    else -> if (isEn) "All photos already saved." else "Semua foto sudah tersimpan."
+                                }
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onOpenScripture = {
+                            TopOnAdManager.onUserActionClick(context)
+                            showHinduScriptureSheet = true
                         },
                         onPdfReady = { readyPdfDialogData = it }
                     )
@@ -1423,7 +1499,7 @@ fun ParentPortalScreen(
             onDismiss = { selectedWaliBadgeForSheet = null }
         )
     }
-    if (showQuranSheet && !isChristianStudent) {
+    if (showQuranSheet && !isChristianStudent && !isHinduStudent) {
         com.example.ui.dialogs.QuranReaderSheet(
             initialEnglish = isEn,
             onRecordToMengaji = null,
@@ -1435,6 +1511,13 @@ fun ParentPortalScreen(
             viewModel = viewModel,
             isEn = isEn,
             onDismiss = { showBibleSheet = false }
+        )
+    }
+    if (showHinduScriptureSheet && isHinduStudent) {
+        ParentHinduScriptureHost(
+            viewModel = viewModel,
+            isEn = isEn,
+            onDismiss = { showHinduScriptureSheet = false }
         )
     }
     readyPdfDialogData?.let { pdfData ->
@@ -1518,9 +1601,11 @@ private fun ParentOverviewContent(
     schoolName: String,
     isFemaleStudent: Boolean,
     isChristianStudent: Boolean = false,
+    isHinduStudent: Boolean = false,
     mengajiRecords: List<MengajiRecord>,
     sholatRecords: List<SholatRecord> = emptyList(),
     christianWorshipRecords: List<ChristianWorshipRecord> = emptyList(),
+    hinduWorshipRecords: List<HinduWorshipRecord> = emptyList(),
     medicalRecords: List<MedicalRecord>,
     fastingRecords: List<FastingRecord>,
     haidRecords: List<HaidRecord>,
@@ -1543,6 +1628,7 @@ private fun ParentOverviewContent(
     onOpenWaliProfile: (() -> Unit)? = null,
     onOpenQuran: () -> Unit = {},
     onOpenBible: () -> Unit = {},
+    onOpenHinduScripture: () -> Unit = {},
     onDownloadComprehensivePdf: (() -> Unit)? = null
 ) {
     val s = LocalAppStrings.current
@@ -1598,9 +1684,11 @@ private fun ParentOverviewContent(
         link,
         isFemaleStudent,
         isChristianStudent,
+        isHinduStudent,
         mengajiRecords.size,
         sholatRecords,
         christianWorshipRecords.size,
+        hinduWorshipRecords.size,
         medicalRecords.size,
         fastingRecords.size,
         haidRecords,
@@ -1655,7 +1743,35 @@ private fun ParentOverviewContent(
                     )
                 )
             }
-            if (!isChristianStudent && link?.canViewSholat == true) {
+            if (isHinduStudent) {
+                add(
+                    ParentMenuTileSpec(
+                        id = "hindu",
+                        title = if (isEn) "Hindu Dharma" else "Agama Hindu",
+                        imageRes = R.drawable.img_menu_hindu,
+                        accentColor = Color(0xFFC2410C),
+                        softBg = Color(0xFFFFF7ED),
+                        badgeText = if (hinduWorshipRecords.isNotEmpty()) "${hinduWorshipRecords.size}" else if (isEn) "Active" else "Aktif",
+                        badgeColor = Color(0xFFC2410C),
+                        testTag = "card_parent_summary_hindu",
+                        onClick = { onOpenTab(ParentPortalTab.HINDU) }
+                    )
+                )
+                add(
+                    ParentMenuTileSpec(
+                        id = "hindu_scripture",
+                        title = if (isEn) "Sacred Texts" else "Pustaka Suci",
+                        imageRes = R.drawable.img_menu_hindu_scripture,
+                        accentColor = Color(0xFFB45309),
+                        softBg = Color(0xFFFFFBEB),
+                        badgeText = if (isEn) "18 Ch." else "18 Bab",
+                        badgeColor = Color(0xFFB45309),
+                        testTag = "card_parent_summary_hindu_scripture",
+                        onClick = onOpenHinduScripture
+                    )
+                )
+            }
+            if (!isChristianStudent && !isHinduStudent && link?.canViewSholat == true) {
                 val todayKey = SholatHelper.todayDateKey()
                 val todayPrayerCount = sholatRecords.count { it.dateKey == todayKey }
                 add(
@@ -1672,7 +1788,7 @@ private fun ParentOverviewContent(
                     )
                 )
             }
-            if (!isChristianStudent && link?.canViewMengaji == true) {
+            if (!isChristianStudent && !isHinduStudent && link?.canViewMengaji == true) {
                 add(
                     ParentMenuTileSpec(
                         id = "mengaji",
@@ -1687,7 +1803,7 @@ private fun ParentOverviewContent(
                     )
                 )
             }
-            if (!isChristianStudent) {
+            if (!isChristianStudent && !isHinduStudent) {
                 add(
                     ParentMenuTileSpec(
                         id = "alquran",
@@ -1871,7 +1987,8 @@ private fun ParentOverviewContent(
                 schoolName = schoolName,
                 onOpenWaliProfile = onOpenWaliProfile,
                 waliBadges = waliBadges,
-                isChristianStudent = isChristianStudent
+                isChristianStudent = isChristianStudent,
+                isHinduStudent = isHinduStudent
             )
         }
 
@@ -2082,11 +2199,14 @@ private fun ParentOverviewContent(
             sholatRecords = sholatRecords,
             isChristianStudent = isChristianStudent,
             christianWorshipRecords = christianWorshipRecords,
+            isHinduStudent = isHinduStudent,
+            hinduWorshipRecords = hinduWorshipRecords,
             isEn = isEn,
             lang = lang,
             onOpenMengaji = { onOpenTab(ParentPortalTab.MENGAJI) },
             onOpenSholat = { onOpenTab(ParentPortalTab.SHOLAT) },
             onOpenChristianWorship = { onOpenTab(ParentPortalTab.KRISTEN) },
+            onOpenHinduWorship = { onOpenTab(ParentPortalTab.HINDU) },
             onOpenTabungan = { onOpenTab(ParentPortalTab.TABUNGAN) },
             onOpenMedical = { onOpenTab(ParentPortalTab.MEDICAL) },
             onOpenFasting = { onOpenTab(ParentPortalTab.FASTING) },
@@ -5050,6 +5170,51 @@ private fun ParentBibleReaderHost(
         },
         onDeleteNote = { note, onResult ->
             viewModel.deleteBibleNote(note, onResult)
+        },
+        onDismiss = onDismiss
+    )
+}
+
+@Composable
+private fun ParentHinduScriptureHost(
+    viewModel: HealthViewModel,
+    isEn: Boolean,
+    onDismiss: () -> Unit
+) {
+    val hinduBookmarks by viewModel.hinduBookmarks.collectAsStateWithLifecycle()
+    val hinduNotes by viewModel.hinduNotes.collectAsStateWithLifecycle()
+    com.example.ui.dialogs.HinduScriptureSheet(
+        bookmarks = hinduBookmarks,
+        notes = hinduNotes,
+        initialEnglish = isEn,
+        useDialogWindow = true,
+        onToggleBookmark = { sectionKey, chapterNumber, slokaNumber, title, sanskritText, translationId, translationEn, onResult ->
+            viewModel.toggleHinduBookmark(
+                sectionKey = sectionKey,
+                chapterNumber = chapterNumber,
+                slokaNumber = slokaNumber,
+                title = title,
+                sanskritText = sanskritText,
+                translationId = translationId,
+                translationEn = translationEn,
+                onResult = onResult
+            )
+        },
+        onDeleteBookmark = { bm, onResult ->
+            viewModel.deleteHinduBookmark(bm, onResult)
+        },
+        onSaveNote = { existingNote, referenceLabel, title, content, tag, onResult ->
+            viewModel.saveHinduNote(
+                existingNote = existingNote,
+                referenceLabel = referenceLabel,
+                title = title,
+                content = content,
+                categoryTag = tag,
+                onResult = onResult
+            )
+        },
+        onDeleteNote = { note, onResult ->
+            viewModel.deleteHinduNote(note, onResult)
         },
         onDismiss = onDismiss
     )

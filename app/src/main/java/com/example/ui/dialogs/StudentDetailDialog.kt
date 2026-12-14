@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.AlertDialog
@@ -108,6 +109,8 @@ import com.example.data.model.ChristianWorshipHelper
 import com.example.data.model.ChristianWorshipRecord
 import com.example.data.model.FastingRecord
 import com.example.data.model.HaidRecord
+import com.example.data.model.HinduWorshipHelper
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.MedicalRecord
 import com.example.data.model.MengajiHelper
 import com.example.data.model.MengajiRecord
@@ -141,6 +144,7 @@ enum class StudentDetailTab {
     BIODATA,
     MENGAJI,
     IBADAH_KRISTEN,
+    IBADAH_HINDU,
     SHOLAT,
     BEROBAT,
     PUASA,
@@ -156,6 +160,7 @@ fun StudentDetailDialog(
     waliName: String = "Wali Asuh",
     mengajiRecords: List<MengajiRecord> = emptyList(),
     christianWorshipRecords: List<ChristianWorshipRecord> = emptyList(),
+    hinduWorshipRecords: List<HinduWorshipRecord> = emptyList(),
     fastingRecords: List<FastingRecord> = emptyList(),
     sholatRecords: List<SholatRecord> = emptyList(),
     haidRecords: List<HaidRecord> = emptyList(),
@@ -171,11 +176,13 @@ fun StudentDetailDialog(
     isPetugasKesehatan: Boolean = false,
     onInputMengaji: ((ChildStudent) -> Unit)? = null,
     onInputChristianWorship: ((ChildStudent) -> Unit)? = null,
+    onInputHinduWorship: ((ChildStudent) -> Unit)? = null,
     onInputSholat: ((ChildStudent) -> Unit)? = null,
     onPrintKartuMengaji: ((ChildStudent) -> Unit)? = null,
     onEditStudent: ((ChildStudent) -> Unit)? = null,
     onDeleteMengajiRecord: ((MengajiRecord) -> Unit)? = null,
     onDeleteChristianWorshipRecord: ((ChristianWorshipRecord) -> Unit)? = null,
+    onDeleteHinduWorshipRecord: ((HinduWorshipRecord) -> Unit)? = null,
     onDeleteMedicalRecord: ((MedicalRecord) -> Unit)? = null,
     onDeleteFastingRecord: ((FastingRecord) -> Unit)? = null,
     onDeleteSholatRecord: ((SholatRecord) -> Unit)? = null,
@@ -194,14 +201,22 @@ fun StudentDetailDialog(
     val s = LocalAppStrings.current
     val isEn = s.isEnglish
     val isChristianStudent = remember(student) { StudentReligionHelper.isChristian(student) }
-    val effectiveAllowedTabs = remember(allowedTabs, isChristianStudent) {
-        val filtered = if (isChristianStudent) {
-            allowedTabs.filter { tab ->
-                tab != StudentDetailTab.MENGAJI && tab != StudentDetailTab.SHOLAT
+    val isHinduStudent = remember(student) { StudentReligionHelper.isHindu(student) }
+    val effectiveAllowedTabs = remember(allowedTabs, isChristianStudent, isHinduStudent) {
+        val filtered = when {
+            isChristianStudent -> allowedTabs.filter { tab ->
+                tab != StudentDetailTab.MENGAJI &&
+                    tab != StudentDetailTab.SHOLAT &&
+                    tab != StudentDetailTab.IBADAH_HINDU
             }
-        } else {
-            allowedTabs.filter { tab ->
-                tab != StudentDetailTab.IBADAH_KRISTEN
+            isHinduStudent -> allowedTabs.filter { tab ->
+                tab != StudentDetailTab.MENGAJI &&
+                    tab != StudentDetailTab.SHOLAT &&
+                    tab != StudentDetailTab.IBADAH_KRISTEN
+            }
+            else -> allowedTabs.filter { tab ->
+                tab != StudentDetailTab.IBADAH_KRISTEN &&
+                    tab != StudentDetailTab.IBADAH_HINDU
             }
         }
         filtered.ifEmpty { listOf(StudentDetailTab.BIODATA) }
@@ -228,8 +243,10 @@ fun StudentDetailDialog(
     var showPhotoManager by remember { mutableStateOf(false) }
     var showPhotoPreview by remember { mutableStateOf(false) }
     var previewChristianWorship by remember { mutableStateOf<ChristianWorshipRecord?>(null) }
+    var previewHinduWorship by remember { mutableStateOf<HinduWorshipRecord?>(null) }
     var pendingDeleteMengaji by remember { mutableStateOf<MengajiRecord?>(null) }
     var pendingDeleteChristianWorship by remember { mutableStateOf<ChristianWorshipRecord?>(null) }
+    var pendingDeleteHinduWorship by remember { mutableStateOf<HinduWorshipRecord?>(null) }
     var pendingDeleteMedical by remember { mutableStateOf<MedicalRecord?>(null) }
     var pendingDeleteFasting by remember { mutableStateOf<FastingRecord?>(null) }
     var pendingDeleteSholat by remember { mutableStateOf<SholatRecord?>(null) }
@@ -239,6 +256,9 @@ fun StudentDetailDialog(
     }
     val orderedChristianRecords = remember(christianWorshipRecords, student) {
         ChristianWorshipHelper.recordsForStudent(christianWorshipRecords, student)
+    }
+    val orderedHinduRecords = remember(hinduWorshipRecords, student) {
+        HinduWorshipHelper.recordsForStudent(hinduWorshipRecords, student)
     }
     val orderedSholatRecords = remember(sholatRecords, student) {
         SholatHelper.recordsForStudent(sholatRecords, student)
@@ -302,6 +322,7 @@ fun StudentDetailDialog(
 
     val emeraldPrimary = Color(0xFF047857)
     val christianIndigo = Color(0xFF4338CA)
+    val hinduSaffron = Color(0xFFB45309)
     val sholatTeal = Color(0xFF0F766E)
     val medicalSky = Color(0xFF0369A1)
     val fastingAmber = Color(0xFFB45309)
@@ -449,6 +470,15 @@ fun StudentDetailDialog(
                                                 text = if (isEn) "✝ Christian" else "✝ Agama Kristen",
                                                 bgColor = Color(0xFFE0E7FF),
                                                 textColor = Color(0xFF3730A3)
+                                            )
+                                        }
+                                    }
+                                    if (isHinduStudent) {
+                                        Box(modifier = Modifier.testTag("tag_student_detail_hindu_badge")) {
+                                            StudentChipBadge(
+                                                text = if (isEn) "🕉 Hindu" else "🕉 Agama Hindu",
+                                                bgColor = Color(0xFFFEF3C7),
+                                                textColor = Color(0xFF9A3412)
                                             )
                                         }
                                     }
@@ -629,6 +659,17 @@ fun StudentDetailDialog(
                             countBadge = orderedChristianRecords.size,
                             modifier = Modifier.testTag("tab_student_detail_kristen"),
                             onClick = { selectedTab = StudentDetailTab.IBADAH_KRISTEN }
+                        )
+                    }
+                    if (StudentDetailTab.IBADAH_HINDU in effectiveAllowedTabs) {
+                        SlimCategoryTabPill(
+                            label = if (isEn) "Hindu" else "Ibadah Hindu",
+                            icon = Icons.Default.SelfImprovement,
+                            selected = selectedTab == StudentDetailTab.IBADAH_HINDU,
+                            accentColor = hinduSaffron,
+                            countBadge = orderedHinduRecords.size,
+                            modifier = Modifier.testTag("tab_student_detail_hindu"),
+                            onClick = { selectedTab = StudentDetailTab.IBADAH_HINDU }
                         )
                     }
                     if (StudentDetailTab.MENGAJI in effectiveAllowedTabs) {
@@ -1445,6 +1486,270 @@ fun StudentDetailDialog(
                                                             .clip(RoundedCornerShape(8.dp))
                                                             .clickable { previewChristianWorship = rec }
                                                             .testTag("btn_student_christian_photo_${rec.id}")
+                                                    ) {
+                                                        Image(
+                                                            painter = rememberAsyncImagePainter(imgModel),
+                                                            contentDescription = rec.title.ifBlank { student.name },
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.matchParentSize()
+                                                        )
+                                                        Surface(
+                                                            shape = RoundedCornerShape(6.dp),
+                                                            color = Color.Black.copy(alpha = 0.6f),
+                                                            modifier = Modifier
+                                                                .align(Alignment.BottomEnd)
+                                                                .padding(6.dp)
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.ZoomIn,
+                                                                    contentDescription = null,
+                                                                    tint = Color.White,
+                                                                    modifier = Modifier.size(13.dp)
+                                                                )
+                                                                Text(
+                                                                    text = if (remDays > 0) "${remDays}h" else if (isEn) "Photo" else "Foto",
+                                                                    fontSize = 10.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = Color.White
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            StudentDetailTab.IBADAH_HINDU -> {
+                                val triSandhyaCount = orderedHinduRecords.count {
+                                    HinduWorshipHelper.isTriSandhya(it.activityType)
+                                }
+                                val puraCount = orderedHinduRecords.count {
+                                    HinduWorshipHelper.normalizeType(it.activityType) == HinduWorshipRecord.TYPE_SEMBAHYANG_PURA
+                                }
+                                val slokaCount = orderedHinduRecords.count {
+                                    HinduWorshipHelper.normalizeType(it.activityType) == HinduWorshipRecord.TYPE_SLOKA_DHARMA
+                                }
+                                val sevaCount = orderedHinduRecords.count {
+                                    HinduWorshipHelper.normalizeType(it.activityType) == HinduWorshipRecord.TYPE_SEVA_KEBAIKAN
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.SelfImprovement,
+                                            contentDescription = null,
+                                            tint = hinduSaffron,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isEn) {
+                                                "Hindu Dharma (${orderedHinduRecords.size})"
+                                            } else {
+                                                "Riwayat Ibadah Hindu (${orderedHinduRecords.size})"
+                                            },
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (onInputHinduWorship != null) {
+                                        FilledTonalButton(
+                                            onClick = { onInputHinduWorship(student) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = Color(0xFFFEF3C7),
+                                                contentColor = Color(0xFF9A3412)
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("btn_student_detail_input_hindu")
+                                        ) {
+                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = if (isEn) "Add Worship" else "Input Ibadah",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    FastingStatMiniPill(
+                                        label = "Tri Sandhyā",
+                                        count = triSandhyaCount,
+                                        bgColor = Color(0xFFFEF3C7),
+                                        textColor = Color(0xFF9A3412),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    FastingStatMiniPill(
+                                        label = if (isEn) "Temple" else "Pura",
+                                        count = puraCount,
+                                        bgColor = Color(0xFFCCFBF1),
+                                        textColor = Color(0xFF0F766E),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    FastingStatMiniPill(
+                                        label = "Sloka",
+                                        count = slokaCount,
+                                        bgColor = Color(0xFFF3E8FF),
+                                        textColor = Color(0xFF7E22CE),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    FastingStatMiniPill(
+                                        label = "Seva",
+                                        count = sevaCount,
+                                        bgColor = Color(0xFFDCFCE7),
+                                        textColor = Color(0xFF15803D),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+
+                                if (orderedHinduRecords.isEmpty()) {
+                                    EmptyTabStateCard(
+                                        icon = Icons.Default.SelfImprovement,
+                                        accentColor = hinduSaffron,
+                                        title = if (isEn) "No Hindu Worship Records Yet" else "Belum Ada Catatan Ibadah Hindu",
+                                        subtitle = if (isEn) {
+                                            "Record Tri Sandhyā, Temple prayers, Gita/Sārasamuccaya slokas, and Seva acts via the Hindu menu."
+                                        } else {
+                                            "Catat Tri Sandhyā, sembahyang Pura, sloka Bhagavad Gītā, dan Seva siswa melalui menu Agama Hindu."
+                                        },
+                                        modifier = Modifier.testTag("empty_student_hindu_state")
+                                    )
+                                } else {
+                                    orderedHinduRecords.forEach { rec ->
+                                        val vis = hinduActivityVisual(rec.activityType)
+                                        val hasPhoto = HinduWorshipHelper.hasAnyPhoto(rec)
+                                        val remDays = HinduWorshipHelper.remainingDays(rec)
+                                        Card(
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .border(
+                                                    1.dp,
+                                                    vis.borderLight.copy(alpha = 0.65f),
+                                                    RoundedCornerShape(10.dp)
+                                                )
+                                                .testTag("student_hindu_item_${rec.id}")
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        color = vis.bgLight
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = vis.icon,
+                                                                contentDescription = null,
+                                                                tint = vis.accent,
+                                                                modifier = Modifier.size(12.dp)
+                                                            )
+                                                            Text(
+                                                                text = HinduWorshipHelper.activityLabel(rec.activityType, isEn),
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = vis.accent
+                                                            )
+                                                        }
+                                                    }
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(
+                                                            text = DateUtils.formatShortDate(rec.activityDate, s.language),
+                                                            fontSize = 10.5.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                        if (onDeleteHinduWorshipRecord != null) {
+                                                            IconButton(
+                                                                onClick = { pendingDeleteHinduWorship = rec },
+                                                                modifier = Modifier
+                                                                    .size(48.dp)
+                                                                    .testTag("btn_delete_hindu_${rec.id}")
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.DeleteOutline,
+                                                                    contentDescription = if (isEn) "Delete Hindu worship log" else "Hapus catatan ibadah Hindu",
+                                                                    tint = MaterialTheme.colorScheme.error,
+                                                                    modifier = Modifier.size(19.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                if (rec.title.isNotBlank()) {
+                                                    Text(
+                                                        text = rec.title,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                                if (rec.notes.isNotBlank()) {
+                                                    Text(
+                                                        text = rec.notes,
+                                                        fontSize = 11.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                if (rec.waliName.isNotBlank()) {
+                                                    Text(
+                                                        text = if (isEn) "Caregiver: ${rec.waliName}" else "Pembina: ${rec.waliName}",
+                                                        fontSize = 10.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+
+                                                if (hasPhoto && !HinduWorshipHelper.isProofExpired(rec)) {
+                                                    val firstEntry = HinduWorshipHelper.extractPhotoEntries(rec).firstOrNull()
+                                                    val imgModel = firstEntry?.primaryModel?.ifBlank { firstEntry.localPath }
+                                                        ?: rec.photoUrl.ifBlank { rec.photoFallbackUrl.ifBlank { rec.localPhotoPath } }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(110.dp)
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable { previewHinduWorship = rec }
+                                                            .testTag("btn_student_hindu_photo_${rec.id}")
                                                     ) {
                                                         Image(
                                                             painter = rememberAsyncImagePainter(imgModel),
@@ -2866,6 +3171,55 @@ fun StudentDetailDialog(
         )
     }
 
+    pendingDeleteHinduWorship?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteHinduWorship = null },
+            title = {
+                Text(
+                    text = if (isEn) "Delete Hindu Worship Log?" else "Hapus Catatan Ibadah Hindu?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (isEn) {
+                        "Are you sure you want to delete ${HinduWorshipHelper.activityLabel(target.activityType, true)} for ${student.name}?"
+                    } else {
+                        "Yakin ingin menghapus catatan ${HinduWorshipHelper.activityLabel(target.activityType, false)} milik ${student.name}?"
+                    },
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteHinduWorshipRecord?.invoke(target)
+                        pendingDeleteHinduWorship = null
+                        Toast.makeText(
+                            context,
+                            if (isEn) "Hindu worship log deleted" else "Catatan ibadah Hindu dihapus",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_confirm_delete_student_hindu")
+                ) {
+                    Text(if (isEn) "Delete" else "Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDeleteHinduWorship = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(if (isEn) "Cancel" else "Batal")
+                }
+            }
+        )
+    }
+
     pendingDeletePelanggaran?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDeletePelanggaran = null },
@@ -2945,6 +3299,58 @@ fun StudentDetailDialog(
                     }
                     IconButton(
                         onClick = { previewChristianWorship = null },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = s.nav.close)
+                    }
+                }
+                Image(
+                    painter = rememberAsyncImagePainter(imgModel),
+                    contentDescription = rec.title.ifBlank { student.name },
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(280.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                )
+            }
+        }
+    }
+
+    previewHinduWorship?.let { rec ->
+        val firstEntry = HinduWorshipHelper.extractPhotoEntries(rec).firstOrNull()
+        val imgModel = firstEntry?.primaryModel?.ifBlank { firstEntry.localPath }
+            ?: rec.photoUrl.ifBlank { rec.photoFallbackUrl.ifBlank { rec.localPhotoPath } }
+        ModalBottomSheet(
+            onDismissRequest = { previewHinduWorship = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            dragHandle = null,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(16.dp)
+                    .testTag("sheet_student_hindu_photo_preview"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(student.name, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${HinduWorshipHelper.activityLabel(rec.activityType, isEn)} • ${rec.title}",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = { previewHinduWorship = null },
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(Icons.Default.Close, contentDescription = s.nav.close)

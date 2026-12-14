@@ -20,6 +20,8 @@ import com.example.data.model.ChristianWorshipHelper
 import com.example.data.model.ChristianWorshipRecord
 import com.example.data.model.FastingRecord
 import com.example.data.model.HaidRecord
+import com.example.data.model.HinduWorshipHelper
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.MedicalRecord
 import com.example.data.model.MengajiHelper
 import com.example.data.model.MengajiRecord
@@ -822,7 +824,9 @@ object ParentPortalPdfHelper {
         haidRecords: List<HaidRecord>,
         medicalRecords: List<MedicalRecord>,
         tabunganTransactions: List<TabunganTransaction>,
-        expectations: List<ParentExpectation>
+        expectations: List<ParentExpectation>,
+        isHinduStudent: Boolean = false,
+        hinduRecords: List<HinduWorshipRecord> = emptyList()
     ): File? {
         val document = PdfDocument()
         var currentPage: PdfDocument.Page? = null
@@ -842,6 +846,8 @@ object ParentPortalPdfHelper {
                 medicalRecords = medicalRecords,
                 tabunganTransactions = tabunganTransactions,
                 expectations = expectations,
+                isHinduStudent = isHinduStudent,
+                hinduRecords = hinduRecords,
                 startNewCanvas = { num ->
                     val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, num).create()
                     currentPage = document.startPage(pageInfo)
@@ -888,7 +894,9 @@ object ParentPortalPdfHelper {
         tabunganTransactions: List<TabunganTransaction>,
         expectations: List<ParentExpectation>,
         startNewCanvas: (pageNumber: Int) -> Canvas,
-        finishCanvas: () -> Unit = {}
+        finishCanvas: () -> Unit = {},
+        isHinduStudent: Boolean = false,
+        hinduRecords: List<HinduWorshipRecord> = emptyList()
     ) {
         val lang = AppLanguageManager.getLanguage(context)
         val isEn = lang == AppLanguage.ENGLISH
@@ -1019,6 +1027,28 @@ object ParentPortalPdfHelper {
                             "${dateFmt.format(Date(latestChristian.activityDate))} — ${latestChristian.title.ifBlank { latestChristian.activityType }}"
                     } else {
                         if (isEn) "Latest Activity: No worship logs recorded yet." else "Kegiatan Terakhir: Belum ada catatan ibadah."
+                    }
+                )
+            )
+        } else if (isHinduStudent) {
+            val activeHindu = hinduRecords.filter { !it.isDeleted }
+            val triSandhyaCount = activeHindu.count { HinduWorshipHelper.isTriSandhya(it.activityType) }
+            val puraCount = activeHindu.count { HinduWorshipHelper.normalizeType(it.activityType) == HinduWorshipRecord.TYPE_SEMBAHYANG_PURA }
+            val dharmaCount = activeHindu.count { HinduWorshipHelper.isExtraType(it.activityType) }
+            val latestHindu = activeHindu.maxByOrNull { it.activityDate }
+            drawSectionBlock(
+                title = if (isEn) "2. HINDU DHARMA & DAILY WORSHIP" else "2. PEMBINAAN IBADAH & DHARMA AGAMA HINDU",
+                accentColor = Color.rgb(180, 83, 9),
+                bgColor = Color.rgb(255, 247, 237),
+                borderColor = Color.rgb(254, 215, 170),
+                lines = listOf(
+                    if (isEn) "Total Records: ${activeHindu.size} (Tri Sandhya $triSandhyaCount • Temple $puraCount • Sloka/Seva $dharmaCount)"
+                    else "Total Catatan: ${activeHindu.size} (Tri Sandhya $triSandhyaCount • Pura $puraCount • Sloka/Seva $dharmaCount)",
+                    if (latestHindu != null) {
+                        (if (isEn) "Latest Activity: " else "Kegiatan Terakhir: ") +
+                            "${dateFmt.format(Date(latestHindu.activityDate))} — ${latestHindu.title.ifBlank { HinduWorshipHelper.activityShortLabel(latestHindu.activityType, isEn) }}"
+                    } else {
+                        if (isEn) "Latest Activity: No Hindu worship logs recorded yet." else "Kegiatan Terakhir: Belum ada catatan ibadah Hindu."
                     }
                 )
             )

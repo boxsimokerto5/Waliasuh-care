@@ -302,6 +302,15 @@ interface PocketBaseService {
         @Query("sort") sort: String? = "-activity_date,-created_at"
     ): Response<PbListResponse<PbChristianWorshipRecordDto>>
 
+    // --- Modul Agama Hindu (Tri Sandhya, Sembahyang Pura, Sloka/Dharma + Foto 90 Hari R2) ---
+    @GET("api/collections/hindu_worship_records/records")
+    suspend fun listHinduWorshipRecords(
+        @Query("page") page: Int = 1,
+        @Query("perPage") perPage: Int = 500,
+        @Query("filter") filter: String? = null,
+        @Query("sort") sort: String? = "-activity_date,-created_at"
+    ): Response<PbListResponse<PbHinduWorshipRecordDto>>
+
     // --- Modul Alkitab Digital & Catatan Pribadi (Bookmark & Catatan Pribadi Sinkron) ---
     @GET("api/collections/bible_bookmarks/records")
     suspend fun listBibleBookmarks(

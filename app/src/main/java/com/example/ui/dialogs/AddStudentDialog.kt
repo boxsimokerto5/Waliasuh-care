@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ChildStudent
+import com.example.data.model.StudentReligionHelper
 import com.example.ui.components.StudentAvatar
 import com.example.util.StudentClassifier
 import com.example.util.StudentCsvParser
@@ -96,6 +97,9 @@ fun AddStudentDialog(
     var classGrade by remember { mutableStateOf(initialStudent?.classGrade ?: "VII-1") }
     var dormitory by remember { mutableStateOf(initialStudent?.dormitory ?: "Asrama Putra") }
     var roomNumber by remember { mutableStateOf(initialStudent?.roomNumber ?: "") }
+    var selectedReligion by remember {
+        mutableStateOf(StudentReligionHelper.normalize(initialStudent?.religion))
+    }
 
     // Data Kependudukan Lengkap
     var nik by remember { mutableStateOf(StudentCsvParser.cleanDigitsOnly(initialStudent?.nik)) }
@@ -358,6 +362,41 @@ fun AddStudentDialog(
                             modifier = Modifier.height(32.dp)
                         )
                     }
+                }
+
+                Text(
+                    if (isEn) "Religion / Worship Portal:" else "Agama & Portal Ibadah:",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedReligion.isBlank(),
+                        onClick = { selectedReligion = "" },
+                        label = { Text(if (isEn) "Islam / General" else "Islam / Umum", fontSize = 11.sp) },
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("chip_student_religion_general")
+                    )
+                    FilterChip(
+                        selected = selectedReligion == StudentReligionHelper.RELIGION_KRISTEN,
+                        onClick = { selectedReligion = StudentReligionHelper.RELIGION_KRISTEN },
+                        label = { Text(if (isEn) "Christian" else "Kristen", fontSize = 11.sp) },
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("chip_student_religion_christian")
+                    )
+                    FilterChip(
+                        selected = selectedReligion == StudentReligionHelper.RELIGION_HINDU,
+                        onClick = { selectedReligion = StudentReligionHelper.RELIGION_HINDU },
+                        label = { Text("Hindu", fontSize = 11.sp) },
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("chip_student_religion_hindu")
+                    )
                 }
 
                 Row(
@@ -649,6 +688,7 @@ fun AddStudentDialog(
                                     district = district.trim(),
                                     roomNumber = roomNumber.trim(),
                                     jenjang = jenjang.trim().ifBlank { StudentCsvParser.deriveJenjang(classGrade) },
+                                    religion = selectedReligion,
                                     schoolId = initialStudent?.schoolId?.ifBlank { activeSchoolId } ?: activeSchoolId,
                                     photoUrl = if (removeExistingPhoto && pendingPhotoUri == null) "" else (initialStudent?.photoUrl ?: ""),
                                     photoFallbackUrl = if (removeExistingPhoto && pendingPhotoUri == null) "" else (initialStudent?.photoFallbackUrl ?: "")

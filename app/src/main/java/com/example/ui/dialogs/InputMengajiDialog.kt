@@ -183,7 +183,7 @@ fun InputMengajiDialog(
     }
 
     val eligibleStudents = remember(students) {
-        students.filter { !com.example.data.model.StudentReligionHelper.isChristian(it) }
+        students.filter { !com.example.data.model.StudentReligionHelper.isNonMuslimWorship(it) }
     }
 
     val matchedStudents = remember(eligibleStudents, searchQuery) {

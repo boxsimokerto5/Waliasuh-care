@@ -50,6 +50,9 @@ import com.example.data.dao.BibleBookmarkDao
 import com.example.data.dao.BibleNoteDao
 import com.example.data.dao.ChristianWorshipDao
 import com.example.data.dao.ChristianWorshipLocalSaveDao
+import com.example.data.dao.HinduScriptureDao
+import com.example.data.dao.HinduWorshipDao
+import com.example.data.dao.HinduWorshipLocalSaveDao
 import com.example.data.dao.WaliGalleryLocalSaveDao
 import com.example.data.dao.WaliGalleryPostDao
 import com.example.data.dao.WaliScheduleEntryDao
@@ -63,6 +66,10 @@ import com.example.data.model.DeletionLog
 import com.example.data.model.FastingRecord
 import com.example.data.model.FastingSession
 import com.example.data.model.HaidRecord
+import com.example.data.model.HinduScriptureBookmark
+import com.example.data.model.HinduScriptureNote
+import com.example.data.model.HinduWorshipLocalSave
+import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.InfoPentingComment
 import com.example.data.model.InfoPentingPost
 import com.example.data.model.InfoPentingReaction
@@ -129,9 +136,13 @@ import com.example.data.model.WaliShiftCode
         ShiftHandoverReport::class,
         SchoolCalendarNote::class,
         PelanggaranRecord::class,
-        PelanggaranLog::class
+        PelanggaranLog::class,
+        HinduWorshipRecord::class,
+        HinduWorshipLocalSave::class,
+        HinduScriptureBookmark::class,
+        HinduScriptureNote::class
     ],
-    version = 47,
+    version = 48,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -174,6 +185,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun schoolCalendarNoteDao(): SchoolCalendarNoteDao
     abstract fun pelanggaranRecordDao(): PelanggaranRecordDao
     abstract fun pelanggaranLogDao(): PelanggaranLogDao
+    abstract fun hinduWorshipDao(): HinduWorshipDao
+    abstract fun hinduWorshipLocalSaveDao(): HinduWorshipLocalSaveDao
+    abstract fun hinduScriptureDao(): HinduScriptureDao
 
     companion object {
         @Volatile
@@ -1331,6 +1345,86 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_47_48 = object : androidx.room.migration.Migration(47, 48) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS hindu_worship_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        schoolId TEXT NOT NULL DEFAULT 'SRT1-KDR',
+                        studentId INTEGER NOT NULL DEFAULT 0,
+                        studentName TEXT NOT NULL,
+                        studentNik TEXT NOT NULL DEFAULT '',
+                        studentNis TEXT NOT NULL DEFAULT '',
+                        studentClass TEXT NOT NULL DEFAULT '',
+                        studentDorm TEXT NOT NULL DEFAULT '',
+                        activityType TEXT NOT NULL DEFAULT 'TRI_SANDHYA_PAGI',
+                        activityDate INTEGER NOT NULL DEFAULT 0,
+                        dateKey TEXT NOT NULL DEFAULT '',
+                        title TEXT NOT NULL DEFAULT '',
+                        notes TEXT NOT NULL DEFAULT '',
+                        waliUsername TEXT NOT NULL DEFAULT '',
+                        waliName TEXT NOT NULL DEFAULT 'Wali Asuh',
+                        photoUrl TEXT NOT NULL DEFAULT '',
+                        photoFallbackUrl TEXT NOT NULL DEFAULT '',
+                        localPhotoPath TEXT NOT NULL DEFAULT '',
+                        pbRecordId TEXT NOT NULL DEFAULT '',
+                        pbCollectionId TEXT NOT NULL DEFAULT '',
+                        pbFilename TEXT NOT NULL DEFAULT '',
+                        proofUploadedAt INTEGER,
+                        proofExpiresAt INTEGER,
+                        proofStatus TEXT NOT NULL DEFAULT 'NONE',
+                        isMediaPurgedFromServer INTEGER NOT NULL DEFAULT 0,
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS hindu_worship_local_saves (
+                        recordId INTEGER PRIMARY KEY NOT NULL,
+                        localGalleryUri TEXT NOT NULL DEFAULT '',
+                        displayFileName TEXT NOT NULL DEFAULT '',
+                        savedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS hindu_scripture_bookmarks (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        ownerUsername TEXT NOT NULL DEFAULT '',
+                        schoolId TEXT NOT NULL DEFAULT 'SRT1-KDR',
+                        sectionKey TEXT NOT NULL,
+                        chapterNumber INTEGER NOT NULL DEFAULT 1,
+                        slokaNumber INTEGER NOT NULL DEFAULT 1,
+                        title TEXT NOT NULL DEFAULT '',
+                        sanskritText TEXT NOT NULL DEFAULT '',
+                        translationId TEXT NOT NULL DEFAULT '',
+                        translationEn TEXT NOT NULL DEFAULT '',
+                        createdAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS hindu_scripture_notes (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        ownerUsername TEXT NOT NULL DEFAULT '',
+                        schoolId TEXT NOT NULL DEFAULT 'SRT1-KDR',
+                        referenceLabel TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        content TEXT NOT NULL,
+                        categoryTag TEXT NOT NULL DEFAULT 'Dharma',
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val appContext = context.applicationContext
@@ -1378,7 +1472,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_43_44,
                         MIGRATION_44_45,
                         MIGRATION_45_46,
-                        MIGRATION_46_47
+                        MIGRATION_46_47,
+                        MIGRATION_47_48
                     )
                     .addCallback(DatabaseCallback(appContext))
                     .fallbackToDestructiveMigration()
