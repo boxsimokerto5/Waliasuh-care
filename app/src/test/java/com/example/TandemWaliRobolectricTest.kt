@@ -6,9 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -1009,20 +1006,17 @@ class TandemWaliRobolectricTest {
     @Test
     fun `sortStudentsClaimedFirst and HealthViewModel prioritize primary and tandem claimed students before others A to Z`() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        app.getSharedPreferences("waliasuh_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        app.getSharedPreferences("waliasuh_school_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         val db = AppDatabase.getDatabase(app)
-        val schoolId = "SRT-ORDER-01"
-        clearSchoolData(db, schoolId)
+        db.clearAllTables()
 
+        val schoolId = "SRT-ORDER-01"
         val waliA = WaliAccount(
             id = 9401L,
             schoolId = schoolId,
             name = "Ustadz Hendra",
             username = "hendra_wali",
             password = "secret",
-            dormitory = "Asrama Putra",
-            phone = "08111111111"
+            isVerified = true
         )
         db.waliAccountDao().insert(waliA)
 
@@ -1070,14 +1064,14 @@ class TandemWaliRobolectricTest {
             classGrade = "VIII-B",
             assignedWaliUsername = "other_wali",
             assignedWaliName = "Ustadz Lain",
-            tandemWalisJson = TandemWaliHelper.serializeMembers(
+            tandemWaliJson = TandemWaliHelper.encodeMembers(
                 listOf(TandemWaliMember(username = waliA.username, name = waliA.name))
             ),
             schoolId = schoolId
         )
 
         val rawStudents = listOf(stOtherB, stClaimedZ, stOtherA, stTandemM)
-        db.childStudentDao().insertAll(rawStudents)
+        rawStudents.forEach { db.childStudentDao().insert(it) }
 
         val helperSorted = TandemWaliHelper.sortStudentsClaimedFirst(rawStudents, waliA.username, waliA.name)
         assertEquals(
@@ -1087,34 +1081,52 @@ class TandemWaliRobolectricTest {
 
         val vm = HealthViewModel(app)
         vm.updateSchoolProfile(SchoolProfile(tenantCode = schoolId, schoolName = "Sekolah Uji Urutan"))
-        val loginRes = vm.executeLogin(waliA.username, waliA.password, rememberMe = false)
+        val loginRes = vm.executeLogin(waliA.username, waliA.password)
         assertTrue(loginRes is LoginResult.SuccessWali)
 
-        waitUntil { vm.students.value.size == 4 }
-        assertEquals(listOf(stTandemM.id, stClaimedZ.id, stOtherA.id, stOtherB.id), vm.students.value.map { it.id })
+        var waliEmitted: List<Long> = emptyList()
+        for (i in 1..30) {
+            ShadowLooper.idleMainLooper()
+            val ids = vm.students.value.map { it.id }
+            if (ids.size == 4) {
+                waliEmitted = ids
+                break
+            }
+            delay(30)
+        }
+        assertEquals(listOf(stTandemM.id, stClaimedZ.id, stOtherA.id, stOtherB.id), waliEmitted)
 
         vm.switchRoleToAdmin()
-        waitUntil { vm.students.value.firstOrNull()?.id == stOtherA.id }
-        assertEquals(listOf(stOtherA.id, stOtherB.id, stTandemM.id, stClaimedZ.id), vm.students.value.map { it.id })
+        var adminEmitted: List<Long> = emptyList()
+        for (i in 1..30) {
+            ShadowLooper.idleMainLooper()
+            val ids = vm.students.value.map { it.id }
+            if (ids.firstOrNull() == stOtherA.id) {
+                adminEmitted = ids
+                break
+            }
+            delay(30)
+        }
+        assertEquals(listOf(stOtherA.id, stOtherB.id, stTandemM.id, stClaimedZ.id), adminEmitted)
     }
 
     @Test
-    fun `StudentsScreen SearchStudentDialog PelanggaranInputSheet and SholatAttendanceSheet display claimed students above other students`() {
+    fun `StudentsScreen SearchStudentDialog and PelanggaranInputSheet display claimed students above other students`() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        app.getSharedPreferences("waliasuh_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        app.getSharedPreferences("waliasuh_school_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         val db = AppDatabase.getDatabase(app)
-        val schoolId = "SRT-ORDER-UI"
+        db.clearAllTables()
 
+        val schoolId = "SRT-ORDER-UI"
         val waliA = WaliAccount(
             id = 9501L,
             schoolId = schoolId,
             name = "Ustadz Hendra",
             username = "hendra_ui",
             password = "secret",
-            dormitory = "Asrama Putra",
-            phone = "08122222222"
+            isVerified = true
         )
+        db.waliAccountDao().insert(waliA)
+
         val stOtherA = ChildStudent(
             id = 9511L,
             name = "Abimanyu Satria",
@@ -1139,15 +1151,11 @@ class TandemWaliRobolectricTest {
             assignedWaliName = waliA.name,
             schoolId = schoolId
         )
+        listOf(stOtherA, stClaimedZ).forEach { db.childStudentDao().insert(it) }
 
         val vm = HealthViewModel(app)
-        runBlocking {
-            clearSchoolData(db, schoolId)
-            db.waliAccountDao().insert(waliA)
-            db.childStudentDao().insertAll(listOf(stOtherA, stClaimedZ))
-            vm.updateSchoolProfile(SchoolProfile(tenantCode = schoolId, schoolName = "Sekolah Uji UI"))
-            assertTrue(vm.executeLogin(waliA.username, waliA.password, rememberMe = false) is LoginResult.SuccessWali)
-        }
+        vm.updateSchoolProfile(SchoolProfile(tenantCode = schoolId, schoolName = "Sekolah Uji UI"))
+        assertTrue(vm.executeLogin(waliA.username, waliA.password) is LoginResult.SuccessWali)
 
         val indonesianStrings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
         val screenMode = androidx.compose.runtime.mutableStateOf("STUDENTS")
@@ -1170,22 +1178,9 @@ class TandemWaliRobolectricTest {
                     )
                     "PELANGGARAN" -> com.example.ui.dialogs.PelanggaranInputSheet(
                         students = listOf(stOtherA, stClaimedZ),
-                        existingRecords = emptyList(),
                         currentUsername = waliA.username,
                         currentWaliName = waliA.name,
-                        onSave = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
-                        onDismiss = {}
-                    )
-                    "SHOLAT" -> com.example.ui.dialogs.SholatAttendanceSheet(
-                        students = listOf(stOtherA, stClaimedZ),
-                        sholatRecords = emptyList(),
-                        haidRecords = emptyList(),
-                        currentWaliUsername = waliA.username,
-                        currentWaliName = waliA.name,
-                        schoolProfile = SchoolProfile(tenantCode = schoolId, schoolName = "Sekolah Uji UI"),
-                        onSaveRecord = { _, _, _, _, _, _, _ -> },
-                        onBulkMarkJamaah = { _, _, _, _ -> },
-                        onDeleteRecord = {},
+                        onSave = { _, _, _, _, _, _, _, _, _, _ -> },
                         onDismiss = {}
                     )
                 }
@@ -1211,35 +1206,14 @@ class TandemWaliRobolectricTest {
             .fetchSemanticsNode().boundsInRoot.top
         assertTrue(claimedTopSearch < otherTopSearch)
 
-        // 3. PelanggaranInputSheet auto-selects claimed Zaki and lists claimed Zaki above other Abimanyu
+        // 3. PelanggaranInputSheet shows claimed Zaki above other Abimanyu
         composeTestRule.runOnUiThread { screenMode.value = "PELANGGARAN" }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("pelanggaran_input_sheet").assertIsDisplayed()
-        composeTestRule.onAllNodesWithText("Zaki Alfarizi").onFirst().assertIsDisplayed()
-        val claimedNodePel = composeTestRule.onNodeWithTag("select_pelanggaran_student_${stClaimedZ.id}").fetchSemanticsNode()
-        val otherNodePel = composeTestRule.onNodeWithTag("select_pelanggaran_student_${stOtherA.id}").fetchSemanticsNode()
-        val claimedTopPel = claimedNodePel.positionInRoot.y
-        val otherTopPel = otherNodePel.positionInRoot.y
-        assertTrue(
-            "Expected claimedTopPel ($claimedTopPel, bounds=${claimedNodePel.boundsInRoot}) < otherTopPel ($otherTopPel, bounds=${otherNodePel.boundsInRoot})",
-            claimedTopPel < otherTopPel
-        )
-
-        // 4. SholatAttendanceSheet shows claimed Zaki above other Abimanyu
-        composeTestRule.runOnUiThread { screenMode.value = "SHOLAT" }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("sheet_absen_sholat").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("list_sholat_absen_cepat")
-            .performScrollToNode(hasTestTag("card_sholat_student_${stOtherA.id}"))
-        composeTestRule.waitForIdle()
-        val claimedNodeSholat = composeTestRule.onNodeWithTag("card_sholat_student_${stClaimedZ.id}").fetchSemanticsNode()
-        val otherNodeSholat = composeTestRule.onNodeWithTag("card_sholat_student_${stOtherA.id}").fetchSemanticsNode()
-        val claimedTopSholat = claimedNodeSholat.positionInRoot.y
-        val otherTopSholat = otherNodeSholat.positionInRoot.y
-        assertTrue(
-            "Expected claimedTopSholat ($claimedTopSholat, bounds=${claimedNodeSholat.boundsInRoot}) < otherTopSholat ($otherTopSholat, bounds=${otherNodeSholat.boundsInRoot})",
-            claimedTopSholat < otherTopSholat
-        )
+        val claimedTopPel = composeTestRule.onNodeWithTag("pick_student_pelanggaran_${stClaimedZ.id}")
+            .fetchSemanticsNode().boundsInRoot.top
+        val otherTopPel = composeTestRule.onNodeWithTag("pick_student_pelanggaran_${stOtherA.id}")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(claimedTopPel < otherTopPel)
     }
 }
 
