@@ -404,7 +404,7 @@ fun buildDashboardTourSteps(isEn: Boolean): List<DashboardTourStep> {
                 "Baca kesepakatan bersama per kategori & pasal sekolah Anda. Ketuk pasal yang pernah diubah untuk melihat seluruh riwayat perubahannya."
             },
             accentColor = Color(0xFF7C3AED),
-            iconRes = R.drawable.kesepakatan_icon_1797325669097,
+            iconRes = R.drawable.kesepakatan_icon_1797329993473,
             dashboardIconKey = DashboardIconKey.KESEPAKATAN_BERSAMA
         ),
         DashboardTourStep(

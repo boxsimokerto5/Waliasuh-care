@@ -950,121 +950,24 @@ fun DashboardScreen(
 
                 if (showGridTiles) {
                     item {
-                        QuickMenuTiles(
-                            onOpenCategoryHub = { category ->
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.activeCategoryHub = category
-                            },
+                        DashboardQuickMenuTilesHost(
+                            viewModel = viewModel,
+                            modalState = modalState,
                             onNavigateToPlan = onNavigateToPlan,
-                            onNavigateToDirectTreatment = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showDirectTreatmentDialog = true
-                            },
                             onNavigateToRecords = onNavigateToRecords,
                             onNavigateToStudents = onNavigateToStudents,
-                            onShowPuskesmasInfo = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showPuskesmasInfoSheet = true
-                            },
-                            onOpenShiftMessages = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showShiftMessagesSheet = true
-                            },
-                            onOpenCreateShiftMessage = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showCreateShiftMessageDialog = true
-                            },
-                            onOpenShiftHistory = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showShiftHistorySheet = true
-                            },
-                            onOpenInputHaid = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showInputHaidDialog = true
-                            },
-                            onOpenDaftarHaid = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showDaftarHaidSheet = true
-                            },
-                            onOpenDaftarSuci = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showDaftarSuciSheet = true
-                            },
-                            onOpenFiqihHaid = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showFiqihHaidDialog = true
-                            },
-                            onOpenInputPuasa = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showInputPuasaDialog = true
-                            },
-                            onOpenDaftarPuasa = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showDaftarPuasaSheet = true
-                            },
-                            onOpenChecklistPuasa = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showChecklistPuasaSheet = true
-                            },
-                            onOpenRankingPuasa = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showRankingPuasaSheet = true
-                            },
-                            onOpenInputMengaji = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.mengajiTargetStudent = null
-                                modalState.mengajiRecordToEdit = null
-                                modalState.showInputMengajiDialog = true
-                            },
-                            onOpenPilihAnakAsuh = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showPilihAnakAsuhSheet = true
-                            },
-                            onOpenInfoPenting = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showInfoPentingSheet = true
-                            },
-                            onOpenAbsenSholat = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.activeCategoryHub = DashboardCategoryHub.SHOLAT
-                            },
-                            onOpenBible = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showBibleSheet = true
-                            },
-                            onOpenSharedJournal = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showSharedJournalSheet = true
-                            },
-                            onOpenKesepakatanBersama = {
-                                TopOnAdManager.onUserActionClick(context)
-                                modalState.showKesepakatanBersamaSheet = true
-                            },
-                            todayPlansCount = totalToday,
+                            totalToday = totalToday,
                             inpatientCount = inpatientRecords.size,
-                            studentsCount = students.size,
-                            activeShiftMessagesCount = shiftMessages.count { !it.isCompleted && DateUtils.isToday(it.followUpDate) },
-                            urgentShiftMessagesCount = shiftMessages.count { it.priority == "URGENT" && !it.isCompleted && DateUtils.isToday(it.followUpDate) },
-                            pastShiftMessagesCount = shiftMessages.count { DateUtils.isBeforeToday(it.followUpDate) },
-                            uncompletedPastShiftCount = shiftMessages.count { !it.isCompleted && DateUtils.isBeforeToday(it.followUpDate) },
-                            activeHaidCount = activeHaidRecords.size,
-                            suciCount = suciRecords.size,
-                            istihadhahCount = activeHaidRecords.count { it.isIstihadhahWarning },
-                            fastingSessionsCount = fastingSessions.size,
-                            todayFastingCount = run {
-                                val latestSession = fastingSessions.firstOrNull { it.isActive } ?: fastingSessions.firstOrNull()
-                                if (latestSession == null) 0 else fastingRecords.count { it.sessionId == latestSession.id }
-                            },
-                            mengajiTodayCount = mengajiRecords.count { DateUtils.isToday(it.sessionDate) },
-                            mengajiTotalCount = mengajiRecords.size,
-                            sholatTodayCount = run {
-                                val todayKey = SholatHelper.todayDateKey()
-                                val activeWaktu = SholatHelper.detectActiveWaktu()
-                                sholatRecords.count { it.dateKey == todayKey && it.waktu == activeWaktu.code }
-                            },
-                            activeSholatWaktuLabel = SholatHelper.detectActiveWaktu().shortCode,
-                            visitSessionsCount = visitSessions.size,
-                            todayVisitsCount = visitRecords.count { DateUtils.isToday(it.visitDate) },
+                            students = students,
+                            shiftMessages = shiftMessages,
+                            activeHaidRecords = activeHaidRecords,
+                            suciRecords = suciRecords,
+                            fastingSessions = fastingSessions,
+                            fastingRecords = fastingRecords,
+                            mengajiRecords = mengajiRecords,
+                            sholatRecords = sholatRecords,
+                            visitSessions = visitSessions,
+                            visitRecords = visitRecords,
                             unreadParentMessagesCount = unreadParentMessagesCount,
                             myFosterStudentsCount = myFosterStudentsCount,
                             tabunganTotalBalance = tabunganTotals.totalBalance,
@@ -1077,22 +980,11 @@ fun DashboardScreen(
                             bibleSavedCount = bibleBookmarks.size + bibleNotes.size,
                             sharedJournalCount = sharedJournalNotes.size,
                             kesepakatanCount = kesepakatanCategories.size,
-                            christianStudentsCount = students.count { StudentReligionHelper.isChristian(it) },
-                            christianWorshipTodayCount = run {
-                                val todayKey = ChristianWorshipHelper.todayDateKey()
-                                christianWorshipRecords.count { !it.isDeleted && (it.dateKey == todayKey || DateUtils.isToday(it.activityDate)) }
-                            },
-                            hinduStudentsCount = students.count { StudentReligionHelper.isHindu(it) },
-                            hinduWorshipTodayCount = run {
-                                val todayKey = HinduWorshipHelper.todayDateKey()
-                                hinduWorshipRecords.count { !it.isDeleted && (it.dateKey == todayKey || DateUtils.isToday(it.activityDate)) }
-                            },
+                            christianWorshipRecords = christianWorshipRecords,
+                            hinduWorshipRecords = hinduWorshipRecords,
                             todayMyShiftBadge = todayMyShiftBadge,
-                            schoolShortName = schoolProfile.schoolName.ifBlank { schoolProfile.shortName },
-                            faskesBannerSubtitle = schoolProfile.getReferralFaskesSummary(),
-                            iconOrder = dashboardIconOrder,
-                            showPuskesmasCard = false,
-                            lazyRowState = quickMenuRowState,
+                            schoolProfile = schoolProfile,
+                            quickMenuRowState = quickMenuRowState,
                             tourRegistry = tourRegistry
                         )
                     }
@@ -1338,385 +1230,33 @@ fun DashboardScreen(
 
         // Fallback inline overlay bila DashboardScreen dipanggil langsung tanpa MainActivity wrapper
         if (renderInlineCategoryHub) {
-            CategoryHubOverlay(
-                category = modalState.activeCategoryHub,
+            DashboardInlineCategoryHubHost(
+                viewModel = viewModel,
+                modalState = modalState,
+                waliName = waliName,
+                currentUsername = currentUsername,
+                currentUserRole = currentUserRole,
+                isAdminUser = isAdminUser,
+                isAnakSuperAdmin = isAnakSuperAdmin,
+                isAnakAdminSekolah = isAnakAdminSekolah,
+                canManageSchedule = canManageSchedule,
+                canPinScheduleTasks = canPinScheduleTasks,
+                isAnakAdminPenyematan = isAnakAdminPenyematan,
                 schoolProfile = schoolProfile,
                 activePlans = activePlans,
                 inpatientCount = inpatientRecords.size,
-                fastingSessions = fastingSessions,
-                fastingRecords = fastingRecords,
-                activeHaidRecords = activeHaidRecords,
-                suciRecords = suciRecords,
-                shiftMessages = shiftMessages,
-                mengajiRecords = mengajiRecords,
                 students = students,
-                visitSessions = visitSessions,
-                visitRecords = visitRecords,
-                visitSessionSwaps = visitSessionSwaps,
-                parentAccessLinks = parentAccessLinks,
-                parentMessages = myFosterParentMessages,
-                parentExpectations = myFosterParentExpectations,
+                myFosterStudents = myFosterStudents,
                 myFosterStudentsCount = myFosterStudentsCount,
-                isAdmin = isAdminUser,
-                onDismiss = { modalState.activeCategoryHub = null },
-                onNavigateToPlan = {
-                    modalState.activeCategoryHub = null
-                    onNavigateToPlan()
-                },
-                onNavigateToRecords = {
-                    modalState.activeCategoryHub = null
-                    onNavigateToRecords()
-                },
-                onOpenCreatePlan = { modalState.showCreateDialog = true },
-                onOpenDirectTreatment = { modalState.showDirectTreatmentDialog = true },
-                onOpenFaskesInfo = { modalState.showPuskesmasInfoSheet = true },
-                onOpenInputPuasa = { modalState.showInputPuasaDialog = true },
-                onOpenDaftarPuasa = { modalState.showDaftarPuasaSheet = true },
-                onOpenChecklistPuasa = { modalState.showChecklistPuasaSheet = true },
-                onOpenRankingPuasa = { modalState.showRankingPuasaSheet = true },
-                onOpenCreatePuasaSession = { modalState.showCreatePuasaSessionDialog = true },
-                onOpenInputHaid = { modalState.showInputHaidDialog = true },
-                onOpenDaftarHaid = { modalState.showDaftarHaidSheet = true },
-                onOpenDaftarSuci = { modalState.showDaftarSuciSheet = true },
-                onOpenFiqihHaid = { modalState.showFiqihHaidDialog = true },
-                onOpenShiftMessages = { modalState.showShiftMessagesSheet = true },
-                onOpenCreateShiftMessage = { modalState.showCreateShiftMessageDialog = true },
-                onOpenShiftHistory = { modalState.showShiftHistorySheet = true },
-                onOpenInputMengaji = {
-                    modalState.mengajiTargetStudent = null
-                    modalState.mengajiRecordToEdit = null
-                    modalState.showInputMengajiDialog = true
-                },
-                onOpenRiwayatMengaji = {
-                    modalState.riwayatMengajiInitialTab = 0
-                    modalState.showRiwayatMengajiSheet = true
-                },
-                onOpenKartuMengaji = {
-                    modalState.mengajiTargetStudent = null
-                    modalState.showKartuMengajiSheet = true
-                },
-                onOpenRekapMengaji = {
-                    modalState.riwayatMengajiInitialTab = 1
-                    modalState.showRiwayatMengajiSheet = true
-                },
-                onOpenQuranFromMengaji = {
-                    modalState.showQuranSheet = true
-                },
-                onOpenJadwalKunjungan = { modalState.showJadwalKunjunganSheet = true },
-                onOpenDaftarHadirKunjungan = { tabIdx ->
-                    modalState.daftarHadirKunjunganInitialTab = tabIdx
-                    modalState.showDaftarHadirKunjunganSheet = true
-                },
-                onOpenLaporanKunjungan = { modalState.showLaporanKunjunganSheet = true },
-                onOpenSiswaPerKecamatan = { modalState.showSiswaPerKecamatanSheet = true },
-                onOpenEdaranOrangTua = { modalState.showEdaranOrangTuaSheet = true },
-                onOpenCreateVisitSession = {
-                    modalState.visitSessionToEdit = null
-                    modalState.showCreateVisitSessionDialog = true
-                },
-                onOpenPilihAnakAsuh = { modalState.showPilihAnakAsuhSheet = true },
-                incomingTandemRequestCount = incomingTandemBundles.size,
-                onOpenKartuAksesOrtu = { modalState.showKartuAksesOrtuSheet = true },
-                onOpenPilihanAksesOrtu = { modalState.showPilihanAksesOrtuSheet = true },
-                onOpenPesanOrtu = {
-                    modalState.selectedParentChatStudent = null
-                    modalState.showPesanOrtuSheet = true
-                },
-                onOpenHarapanOrtu = { modalState.showHarapanOrtuSheet = true },
-                waliGalleryPostsCount = myWaliGalleryPostsCount,
-                onOpenWaliGallery = { modalState.showWaliGallerySheet = true },
-                tabunganTransactions = tabunganTransactions,
-                tabunganLogs = tabunganLogs,
-                claimedFosterStudents = myFosterStudents,
-                isAnakSuperAdmin = isAnakSuperAdmin,
-                onOpenInputTabungan = { defaultType, targetStudent ->
-                    modalState.tabunganTxToEdit = null
-                    modalState.inputTabunganDefaultType = defaultType
-                    modalState.inputTabunganTargetStudent = targetStudent
-                    modalState.showInputTabunganDialog = true
-                },
-                onOpenTabunganStudentList = { modalState.showTabunganStudentListSheet = true },
-                onOpenTabunganStudentDetail = { student -> modalState.tabunganStudentForDetail = student },
-                onOpenTabunganHistory = {
-                    modalState.tabunganHistoryInitialTab = 0
-                    modalState.showTabunganHistoryLogsSheet = true
-                },
-                onOpenTabunganPdfSummary = {
-                    val summaryStudents = TabunganHelper.buildSummaryStudents(
-                        myFosterStudents = myFosterStudents,
-                        allStudents = students,
-                        transactions = tabunganTransactions
-                    )
-                    val pdf = PdfReportGenerator.generateTabunganSummaryPdf(
-                        context = context,
-                        students = summaryStudents,
-                        transactions = tabunganTransactions,
-                        waliName = waliName,
-                        schoolProfile = schoolProfile
-                    )
-                    if (pdf != null) {
-                        readyTabunganSummaryPdf = pdf
-                    } else {
-                        Toast.makeText(
-                            context,
-                            if (isEn) "Failed to generate savings recap PDF." else "Gagal membuat PDF rekap tabungan.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                konselingRecords = konselingRecords,
-                konselingLogs = konselingLogs,
-                onOpenInputKonseling = { defaultEntryType, targetStudent ->
-                    modalState.konselingRecordToEdit = null
-                    modalState.inputKonselingDefaultEntryType = defaultEntryType
-                    modalState.inputKonselingTargetStudent = targetStudent
-                    modalState.showInputKonselingDialog = true
-                },
-                onOpenKonselingFollowUp = { modalState.showKonselingFollowUpSheet = true },
-                onOpenKonselingStudentDetail = { student -> modalState.konselingStudentForDetail = student },
-                onOpenKonselingHistory = { initialTab ->
-                    modalState.konselingHistoryInitialTab = initialTab
-                    modalState.showKonselingHistoryLogsSheet = true
-                },
-                onOpenKonselingGuide = { modalState.showKonselingGuideDialog = true },
-                onOpenKonselingPdfSummary = {
-                    if (!isGeneratingKonselingPdf) {
-                        isGeneratingKonselingPdf = true
-                        Toast.makeText(
-                            context,
-                            if (isEn) "Preparing counseling PDF with photos..." else "Menyiapkan PDF konseling beserta foto...",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        coroutineScope.launch {
-                            val pdf = PdfReportGenerator.generateKonselingSummaryPdfWithPhotos(
-                                context = context,
-                                students = myFosterStudents,
-                                records = konselingRecords,
-                                waliName = waliName,
-                                schoolProfile = schoolProfile
-                            )
-                            isGeneratingKonselingPdf = false
-                            if (pdf != null) {
-                                readyKonselingSummaryPdf = pdf
-                            } else {
-                                Toast.makeText(
-                                    context,
-                                    if (isEn) "Failed to generate confidential counseling PDF." else "Gagal membuat PDF rekap konseling rahasia.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    }
-                },
-                jadwalMonthKey = modalState.jadwalSelectedMonthKey,
-                jadwalSelectedDay = modalState.jadwalSelectedDay,
-                shiftCodes = schoolShiftCodes,
-                scheduleEntries = schoolScheduleEntries,
-                canManageSchedule = canManageSchedule,
-                isAnakAdminSekolah = isAnakAdminSekolah,
-                canPinScheduleTasks = canPinScheduleTasks,
-                isAnakAdminPenyematan = isAnakAdminPenyematan,
-                scheduleWaliAccounts = waliAccounts,
-                currentUsername = currentUsername,
-                currentWaliName = waliName,
-                onChangeJadwalMonth = { newMonth ->
-                    modalState.jadwalSelectedMonthKey = newMonth
-                    val maxD = WaliScheduleHelper.daysInMonth(newMonth)
-                    if (modalState.jadwalSelectedDay > maxD) {
-                        modalState.jadwalSelectedDay = maxD
-                    }
-                },
-                onChangeJadwalDay = { newDay ->
-                    modalState.jadwalSelectedDay = newDay
-                },
-                onOpenJadwalMatriks = { modalState.showJadwalMatriksSheet = true },
-                onOpenJadwalPersonal = { entry ->
-                    modalState.jadwalPersonalTargetEntry = entry
-                    modalState.showJadwalPersonalSheet = true
-                },
-                onOpenPetugasJamIni = { modalState.showPetugasJamIniDialog = true },
-                onOpenRekapIzinJadwal = { modalState.showRekapIzinJadwalSheet = true },
-                onOpenKodeSopJadwal = { modalState.showDaftarKodeSopSheet = true },
-                onOpenPinTugasJadwal = { modalState.showPenyematanTugasSheet = true },
-                onOpenManageShiftCodes = {
-                    if (canManageSchedule) {
-                        modalState.showManageShiftCodesDialog = true
-                    } else {
-                        Toast.makeText(
-                            context,
-                            if (isEn) "Only school admin can edit shift codes." else "Hanya admin sekolah yang dapat mengatur daftar kode shift.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onOpenImportJadwalMatriks = {
-                    if (canManageSchedule) {
-                        modalState.importJadwalInitialTab = 0
-                        modalState.showImportJadwalMatriksDialog = true
-                    } else {
-                        Toast.makeText(
-                            context,
-                            if (isEn) "Only school admin can manage the roster." else "Hanya admin sekolah yang dapat mengatur jadwal.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onOpenUploadJadwalCsv = {
-                    if (canManageSchedule) {
-                        modalState.importJadwalInitialTab = 2
-                        modalState.showImportJadwalMatriksDialog = true
-                    } else {
-                        Toast.makeText(
-                            context,
-                            if (isEn) "Only school admin can manage the roster." else "Hanya admin sekolah yang dapat mengatur jadwal.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onEditScheduleCell = { entry, day ->
-                    if (canManageSchedule || canPinScheduleTasks) {
-                        modalState.editingScheduleCellTarget = entry to day
-                    } else {
-                        Toast.makeText(
-                            context,
-                            if (isEn) "Schedule is managed by the school admin." else "Jadwal hanya dapat diubah oleh Admin Sekolah.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onShareJadwalWhatsapp = {
-                    val waText = WaliScheduleHelper.buildDailyWhatsappSummary(
-                        monthKey = modalState.jadwalSelectedMonthKey,
-                        day = modalState.jadwalSelectedDay,
-                        schoolName = schoolProfile.schoolName.ifBlank { schoolProfile.shortName },
-                        entries = schoolScheduleEntries.filter { it.monthKey == modalState.jadwalSelectedMonthKey },
-                        shiftMap = WaliScheduleHelper.buildShiftMap(schoolShiftCodes, schoolProfile.tenantCode),
-                        isEn = isEn
-                    )
-                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, waText)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    runCatching {
-                        context.startActivity(
-                            Intent.createChooser(
-                                sendIntent,
-                                if (isEn) "Share Daily Roster" else "Bagikan Jadwal Harian"
-                            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                        )
-                    }
-                },
-                onExportJadwalMatriksPdf = {
-                    val monthEntries = schoolScheduleEntries.filter { it.monthKey == modalState.jadwalSelectedMonthKey }
-                    val pdf = PdfReportGenerator.generateJadwalMatriksPdf(
-                        context = context,
-                        monthKey = modalState.jadwalSelectedMonthKey,
-                        entries = monthEntries,
-                        shiftCodes = schoolShiftCodes,
-                        waliName = waliName,
-                        schoolProfile = schoolProfile
-                    )
-                    if (pdf != null) {
-                        readyJadwalPdf = pdf
-                    } else {
-                        Toast.makeText(
-                            context,
-                            if (isEn) "Failed to generate duty roster PDF." else "Gagal membuat PDF matriks jadwal.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
+                myWaliGalleryPostsCount = myWaliGalleryPostsCount,
                 shiftHandoverDraftCount = shiftHandoverDraftCount,
-                onOpenSerahTerimaShift = { modalState.showSerahTerimaShiftSheet = true },
-                sholatRecords = sholatRecords,
-                onOpenAbsenSholatSheet = { tabIdx, autoScan, scopeFilter, targetStudent ->
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.absenSholatInitialTab = tabIdx
-                    modalState.absenSholatAutoOpenScanner = autoScan
-                    modalState.absenSholatInitialScope = scopeFilter
-                    modalState.absenSholatInitialStudent = targetStudent
-                    modalState.showAbsenSholatSheet = true
-                },
-                christianWorshipRecords = christianWorshipRecords,
-                canManageChristianClaim = isAdminUser,
-                onOpenClaimChristianStudents = {
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.showClaimChristianSheet = true
-                },
-                onOpenInputChristianWorship = { initialTab, defaultType, targetStudent ->
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.christianInputInitialTab = initialTab
-                    modalState.christianInputDefaultType = defaultType
-                    modalState.christianInputTargetStudent = targetStudent
-                    modalState.showInputChristianWorshipDialog = true
-                },
-                onOpenChristianReport = { initialTab ->
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.christianReportInitialTab = initialTab
-                    modalState.showChristianReportSheet = true
-                },
-                onOpenBibleFromKristen = {
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.showBibleSheet = true
-                },
-                onOpenSundayChurch = {
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.showSundayChurchSheet = true
-                },
-                hinduWorshipRecords = hinduWorshipRecords,
-                canManageHinduClaim = isAdminUser,
-                onOpenClaimHinduStudents = {
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.showClaimHinduSheet = true
-                },
-                onOpenInputHinduWorship = { initialTab, defaultType, targetStudent ->
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.hinduInputInitialTab = initialTab
-                    modalState.hinduInputDefaultType = defaultType
-                    modalState.hinduInputTargetStudent = targetStudent
-                    modalState.showInputHinduWorshipDialog = true
-                },
-                onOpenHinduReport = { initialTab ->
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.hinduReportInitialTab = initialTab
-                    modalState.showHinduReportSheet = true
-                },
-                onOpenHinduScripture = {
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.showHinduScriptureSheet = true
-                },
-                pelanggaranRecords = pelanggaranRecords,
-                pelanggaranRuleSpecs = activePelanggaranRuleSpecs,
-                currentUserRole = currentUserRole,
-                onOpenInputPelanggaran = { targetStudent, preselectedCode ->
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.pelanggaranRecordToEdit = null
-                    modalState.pelanggaranInputTargetStudent = targetStudent
-                    modalState.pelanggaranPreselectedRuleCode = preselectedCode
-                    modalState.showPelanggaranInputDialog = true
-                },
-                onOpenPelanggaranRekamAnak = { filter ->
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.pelanggaranRekamFilter = filter
-                    modalState.showPelanggaranRekamAnakSheet = true
-                },
-                onOpenPelanggaranTindakLanjut = {
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.showPelanggaranTindakLanjutSheet = true
-                },
-                onOpenPelanggaranPedoman = {
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.showPelanggaranPedomanSheet = true
-                },
-                onOpenPelanggaranRekap = {
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.showPelanggaranRekapSheet = true
-                },
-                onOpenPelanggaranStudentDetail = { student ->
-                    TopOnAdManager.onUserActionClick(context)
-                    modalState.pelanggaranStudentForDetail = student
-                }
+                onNavigateToPlan = onNavigateToPlan,
+                onNavigateToRecords = onNavigateToRecords,
+                isGeneratingKonselingPdf = isGeneratingKonselingPdf,
+                onSetGeneratingKonselingPdf = { isGeneratingKonselingPdf = it },
+                onSetReadyTabunganSummaryPdf = { readyTabunganSummaryPdf = it },
+                onSetReadyKonselingSummaryPdf = { readyKonselingSummaryPdf = it },
+                onSetReadyJadwalPdf = { readyJadwalPdf = it }
             )
         }
 
@@ -1741,6 +1281,873 @@ fun DashboardScreen(
             }
         )
     }
+
+    DashboardMedicalAndShiftModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        schoolProfile = schoolProfile,
+        students = students,
+        allRecords = allRecords,
+        waliName = waliName,
+        currentUsername = currentUsername,
+        selectedTodayShiftMessage = selectedTodayShiftMessage,
+        onClearSelectedTodayShiftMessage = { selectedTodayShiftMessageId = null },
+        recordPlanToEdit = recordPlanToEdit,
+        onSetRecordPlanToEdit = { recordPlanToEdit = it },
+        recordToRefer = recordToRefer,
+        onSetRecordToRefer = { recordToRefer = it },
+        recordToDiagnose = recordToDiagnose,
+        onSetRecordToDiagnose = { recordToDiagnose = it },
+        recordTreatmentToEdit = recordTreatmentToEdit,
+        onSetRecordTreatmentToEdit = { recordTreatmentToEdit = it },
+        inpatientPickerForFaskes = inpatientPickerForFaskes,
+        onSetInpatientPickerForFaskes = { inpatientPickerForFaskes = it },
+        selectedInpatientRecordForDetail = selectedInpatientRecordForDetail,
+        onSetSelectedInpatientRecordForDetail = { selectedInpatientRecordForDetail = it },
+        recordToShare = recordToShare,
+        onSetRecordToShare = { recordToShare = it },
+        studentForPdfPrint = studentForPdfPrint,
+        onSetStudentForPdfPrint = { studentForPdfPrint = it }
+    )
+
+    DashboardHaidPuasaMengajiModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        schoolProfile = schoolProfile,
+        students = students,
+        waliName = waliName,
+        currentUsername = currentUsername
+    )
+
+    DashboardVisitAndParentModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        waliName = waliName,
+        currentUsername = currentUsername,
+        isAdminUser = isAdminUser,
+        currentUserRole = currentUserRole,
+        isAnakSuperAdmin = isAnakSuperAdmin,
+        isAnakAdminSekolah = isAnakAdminSekolah,
+        schoolProfile = schoolProfile,
+        students = students,
+        myFosterStudents = myFosterStudents,
+        allRecords = allRecords,
+        mengajiRecords = mengajiRecords,
+        christianWorshipRecords = christianWorshipRecords,
+        hinduWorshipRecords = hinduWorshipRecords,
+        fastingRecords = fastingRecords,
+        sholatRecords = sholatRecords,
+        activeHaidRecords = activeHaidRecords,
+        suciRecords = suciRecords,
+        pelanggaranRecords = pelanggaranRecords,
+        pelanggaranLogs = pelanggaranLogs,
+        showLayoutEditorSheet = showLayoutEditorSheet,
+        onDismissLayoutEditor = { showLayoutEditorSheet = false },
+        showBannerEditorSheet = showBannerEditorSheet,
+        onDismissBannerEditor = { showBannerEditorSheet = false }
+    )
+
+    DashboardTabunganModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        waliName = waliName,
+        isAnakSuperAdmin = isAnakSuperAdmin,
+        schoolProfile = schoolProfile,
+        students = students,
+        myFosterStudents = myFosterStudents,
+        readyTabunganSummaryPdf = readyTabunganSummaryPdf,
+        onClearReadyTabunganSummaryPdf = { readyTabunganSummaryPdf = null }
+    )
+
+    DashboardKonselingAndSholatModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        waliName = waliName,
+        currentUsername = currentUsername,
+        schoolProfile = schoolProfile,
+        students = students,
+        myFosterStudents = myFosterStudents,
+        konselingRecords = konselingRecords,
+        konselingLogs = konselingLogs,
+        sholatRecords = sholatRecords,
+        activeHaidRecords = activeHaidRecords,
+        suciRecords = suciRecords,
+        readyKonselingSummaryPdf = readyKonselingSummaryPdf,
+        onClearReadyKonselingSummaryPdf = { readyKonselingSummaryPdf = null }
+    )
+
+    DashboardPelanggaranModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        waliName = waliName,
+        currentUsername = currentUsername,
+        currentUserRole = currentUserRole,
+        isAdminUser = isAdminUser,
+        isAnakAdminSekolah = isAnakAdminSekolah,
+        schoolProfile = schoolProfile,
+        students = students,
+        allRecords = allRecords,
+        mengajiRecords = mengajiRecords,
+        christianWorshipRecords = christianWorshipRecords,
+        hinduWorshipRecords = hinduWorshipRecords,
+        fastingRecords = fastingRecords,
+        sholatRecords = sholatRecords,
+        haidRecords = activeHaidRecords + suciRecords,
+        pelanggaranRecords = pelanggaranRecords,
+        pelanggaranLogs = pelanggaranLogs
+    )
+
+    DashboardJadwalAndInfoModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        waliName = waliName,
+        currentUsername = currentUsername,
+        schoolProfile = schoolProfile,
+        waliAccounts = waliAccounts,
+        schoolShiftCodes = schoolShiftCodes,
+        schoolScheduleEntries = schoolScheduleEntries,
+        shiftHandovers = shiftHandovers,
+        students = students,
+        allRecords = allRecords,
+        fastingRecords = fastingRecords,
+        shiftMessages = shiftMessages,
+        canManageSchedule = canManageSchedule,
+        canPinScheduleTasks = canPinScheduleTasks,
+        isAnakSuperAdmin = isAnakSuperAdmin,
+        infoPentingPosts = infoPentingPosts,
+        infoPentingReactions = infoPentingReactions,
+        infoPentingComments = infoPentingComments,
+        isPublishingInfoPenting = isPublishingInfoPenting,
+        readyJadwalPdf = readyJadwalPdf,
+        onClearReadyJadwalPdf = { readyJadwalPdf = null }
+    )
+
+    DashboardChristianModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        currentUsername = currentUsername,
+        waliName = waliName,
+        isAdminUser = isAdminUser,
+        schoolProfile = schoolProfile,
+        students = students,
+        christianWorshipRecords = christianWorshipRecords,
+        isSavingChristianWorship = isSavingChristianWorship
+    )
+
+    DashboardHinduModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        currentUsername = currentUsername,
+        waliName = waliName,
+        isAdminUser = isAdminUser,
+        schoolProfile = schoolProfile,
+        students = students,
+        hinduWorshipRecords = hinduWorshipRecords,
+        isSavingHinduWorship = isSavingHinduWorship
+    )
+
+    if (renderInlineBibleSheet) {
+        DashboardBibleModalsHost(
+            viewModel = viewModel,
+            modalState = modalState,
+            isEn = isEn,
+            useDialogWindow = true
+        )
+        DashboardHinduScriptureModalsHost(
+            viewModel = viewModel,
+            modalState = modalState,
+            isEn = isEn,
+            useDialogWindow = true
+        )
+    }
+
+    if (renderInlineQuranSheet) {
+        DashboardQuranModalsHost(
+            modalState = modalState,
+            isEn = isEn
+        )
+    }
+
+    DashboardJournalAndCalendarModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        schoolProfile = schoolProfile,
+        waliName = waliName,
+        currentUsername = currentUsername,
+        isAdminUser = isAdminUser,
+        isAnakSuperAdmin = isAnakSuperAdmin,
+        isAnakAdminSekolah = isAnakAdminSekolah
+    )
+}
+
+@Composable
+private fun DashboardQuickMenuTilesHost(
+    viewModel: HealthViewModel,
+    modalState: DashboardModalState,
+    onNavigateToPlan: () -> Unit,
+    onNavigateToRecords: () -> Unit,
+    onNavigateToStudents: () -> Unit,
+    totalToday: Int,
+    inpatientCount: Int,
+    students: List<ChildStudent>,
+    shiftMessages: List<ShiftMessage>,
+    activeHaidRecords: List<com.example.data.model.HaidRecord>,
+    suciRecords: List<com.example.data.model.HaidRecord>,
+    fastingSessions: List<com.example.data.model.FastingSession>,
+    fastingRecords: List<com.example.data.model.FastingRecord>,
+    mengajiRecords: List<com.example.data.model.MengajiRecord>,
+    sholatRecords: List<com.example.data.model.SholatRecord>,
+    visitSessions: List<com.example.data.model.VisitSession>,
+    visitRecords: List<com.example.data.model.VisitRecord>,
+    unreadParentMessagesCount: Int,
+    myFosterStudentsCount: Int,
+    tabunganTotalBalance: Long,
+    tabunganHoldersCount: Int,
+    konselingFollowUpCount: Int,
+    konselingTotalCount: Int,
+    pelanggaranActiveCount: Int,
+    pelanggaranUrgentSlaCount: Int,
+    unreadInfoPentingCount: Int,
+    bibleSavedCount: Int,
+    sharedJournalCount: Int,
+    kesepakatanCount: Int,
+    christianWorshipRecords: List<ChristianWorshipRecord>,
+    hinduWorshipRecords: List<HinduWorshipRecord>,
+    todayMyShiftBadge: String?,
+    schoolProfile: com.example.data.model.SchoolProfile,
+    quickMenuRowState: androidx.compose.foundation.lazy.LazyListState,
+    tourRegistry: TourCoordinateRegistry
+) {
+    val context = LocalContext.current
+    val dashboardIconOrder by viewModel.dashboardIconOrder.collectAsStateWithLifecycle()
+    QuickMenuTiles(
+        onOpenCategoryHub = { category ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.activeCategoryHub = category
+        },
+        onNavigateToPlan = onNavigateToPlan,
+        onNavigateToDirectTreatment = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showDirectTreatmentDialog = true
+        },
+        onNavigateToRecords = onNavigateToRecords,
+        onNavigateToStudents = onNavigateToStudents,
+        onShowPuskesmasInfo = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showPuskesmasInfoSheet = true
+        },
+        onOpenShiftMessages = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showShiftMessagesSheet = true
+        },
+        onOpenCreateShiftMessage = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showCreateShiftMessageDialog = true
+        },
+        onOpenShiftHistory = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showShiftHistorySheet = true
+        },
+        onOpenInputHaid = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showInputHaidDialog = true
+        },
+        onOpenDaftarHaid = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showDaftarHaidSheet = true
+        },
+        onOpenDaftarSuci = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showDaftarSuciSheet = true
+        },
+        onOpenFiqihHaid = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showFiqihHaidDialog = true
+        },
+        onOpenInputPuasa = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showInputPuasaDialog = true
+        },
+        onOpenDaftarPuasa = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showDaftarPuasaSheet = true
+        },
+        onOpenChecklistPuasa = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showChecklistPuasaSheet = true
+        },
+        onOpenRankingPuasa = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showRankingPuasaSheet = true
+        },
+        onOpenInputMengaji = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.mengajiTargetStudent = null
+            modalState.mengajiRecordToEdit = null
+            modalState.showInputMengajiDialog = true
+        },
+        onOpenPilihAnakAsuh = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showPilihAnakAsuhSheet = true
+        },
+        onOpenInfoPenting = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showInfoPentingSheet = true
+        },
+        onOpenAbsenSholat = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.activeCategoryHub = DashboardCategoryHub.SHOLAT
+        },
+        onOpenBible = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showBibleSheet = true
+        },
+        onOpenSharedJournal = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showSharedJournalSheet = true
+        },
+        onOpenKesepakatanBersama = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showKesepakatanBersamaSheet = true
+        },
+        todayPlansCount = totalToday,
+        inpatientCount = inpatientCount,
+        studentsCount = students.size,
+        activeShiftMessagesCount = shiftMessages.count { !it.isCompleted && DateUtils.isToday(it.followUpDate) },
+        urgentShiftMessagesCount = shiftMessages.count { it.priority == "URGENT" && !it.isCompleted && DateUtils.isToday(it.followUpDate) },
+        pastShiftMessagesCount = shiftMessages.count { DateUtils.isBeforeToday(it.followUpDate) },
+        uncompletedPastShiftCount = shiftMessages.count { !it.isCompleted && DateUtils.isBeforeToday(it.followUpDate) },
+        activeHaidCount = activeHaidRecords.size,
+        suciCount = suciRecords.size,
+        istihadhahCount = activeHaidRecords.count { it.isIstihadhahWarning },
+        fastingSessionsCount = fastingSessions.size,
+        todayFastingCount = run {
+            val latestSession = fastingSessions.firstOrNull { it.isActive } ?: fastingSessions.firstOrNull()
+            if (latestSession == null) 0 else fastingRecords.count { it.sessionId == latestSession.id }
+        },
+        mengajiTodayCount = mengajiRecords.count { DateUtils.isToday(it.sessionDate) },
+        mengajiTotalCount = mengajiRecords.size,
+        sholatTodayCount = run {
+            val todayKey = SholatHelper.todayDateKey()
+            val activeWaktu = SholatHelper.detectActiveWaktu()
+            sholatRecords.count { it.dateKey == todayKey && it.waktu == activeWaktu.code }
+        },
+        activeSholatWaktuLabel = SholatHelper.detectActiveWaktu().shortCode,
+        visitSessionsCount = visitSessions.size,
+        todayVisitsCount = visitRecords.count { DateUtils.isToday(it.visitDate) },
+        unreadParentMessagesCount = unreadParentMessagesCount,
+        myFosterStudentsCount = myFosterStudentsCount,
+        tabunganTotalBalance = tabunganTotalBalance,
+        tabunganHoldersCount = tabunganHoldersCount,
+        konselingFollowUpCount = konselingFollowUpCount,
+        konselingTotalCount = konselingTotalCount,
+        pelanggaranActiveCount = pelanggaranActiveCount,
+        pelanggaranUrgentSlaCount = pelanggaranUrgentSlaCount,
+        unreadInfoPentingCount = unreadInfoPentingCount,
+        bibleSavedCount = bibleSavedCount,
+        sharedJournalCount = sharedJournalCount,
+        kesepakatanCount = kesepakatanCount,
+        christianStudentsCount = students.count { StudentReligionHelper.isChristian(it) },
+        christianWorshipTodayCount = run {
+            val todayKey = ChristianWorshipHelper.todayDateKey()
+            christianWorshipRecords.count { !it.isDeleted && (it.dateKey == todayKey || DateUtils.isToday(it.activityDate)) }
+        },
+        hinduStudentsCount = students.count { StudentReligionHelper.isHindu(it) },
+        hinduWorshipTodayCount = run {
+            val todayKey = HinduWorshipHelper.todayDateKey()
+            hinduWorshipRecords.count { !it.isDeleted && (it.dateKey == todayKey || DateUtils.isToday(it.activityDate)) }
+        },
+        todayMyShiftBadge = todayMyShiftBadge,
+        schoolShortName = schoolProfile.schoolName.ifBlank { schoolProfile.shortName },
+        faskesBannerSubtitle = schoolProfile.getReferralFaskesSummary(),
+        iconOrder = dashboardIconOrder,
+        showPuskesmasCard = false,
+        lazyRowState = quickMenuRowState,
+        tourRegistry = tourRegistry
+    )
+}
+
+@Composable
+private fun DashboardInlineCategoryHubHost(
+    viewModel: HealthViewModel,
+    modalState: DashboardModalState,
+    waliName: String,
+    currentUsername: String?,
+    currentUserRole: UserRole,
+    isAdminUser: Boolean,
+    isAnakSuperAdmin: Boolean,
+    isAnakAdminSekolah: Boolean,
+    canManageSchedule: Boolean,
+    canPinScheduleTasks: Boolean,
+    isAnakAdminPenyematan: Boolean,
+    schoolProfile: com.example.data.model.SchoolProfile,
+    activePlans: List<MedicalRecord>,
+    inpatientCount: Int,
+    students: List<ChildStudent>,
+    myFosterStudents: List<ChildStudent>,
+    myFosterStudentsCount: Int,
+    myWaliGalleryPostsCount: Int,
+    shiftHandoverDraftCount: Int,
+    onNavigateToPlan: () -> Unit,
+    onNavigateToRecords: () -> Unit,
+    isGeneratingKonselingPdf: Boolean,
+    onSetGeneratingKonselingPdf: (Boolean) -> Unit,
+    onSetReadyTabunganSummaryPdf: (File?) -> Unit,
+    onSetReadyKonselingSummaryPdf: (File?) -> Unit,
+    onSetReadyJadwalPdf: (File?) -> Unit
+) {
+    val context = LocalContext.current
+    val isEn = LocalAppStrings.current.isEnglish
+    val coroutineScope = rememberCoroutineScope()
+    val waliAccounts by viewModel.waliAccounts.collectAsStateWithLifecycle()
+    val shiftMessages by viewModel.shiftMessages.collectAsStateWithLifecycle()
+    val activeHaidRecords by viewModel.activeHaidRecords.collectAsStateWithLifecycle()
+    val suciRecords by viewModel.suciRecords.collectAsStateWithLifecycle()
+    val fastingSessions by viewModel.fastingSessions.collectAsStateWithLifecycle()
+    val fastingRecords by viewModel.fastingRecords.collectAsStateWithLifecycle()
+    val mengajiRecords by viewModel.mengajiRecords.collectAsStateWithLifecycle()
+    val sholatRecords by viewModel.sholatRecords.collectAsStateWithLifecycle()
+    val christianWorshipRecords by viewModel.christianWorshipRecords.collectAsStateWithLifecycle()
+    val hinduWorshipRecords by viewModel.hinduWorshipRecords.collectAsStateWithLifecycle()
+    val visitSessions by viewModel.waliVisibleVisitSessions.collectAsStateWithLifecycle()
+    val visitRecords by viewModel.visitRecords.collectAsStateWithLifecycle()
+    val visitSessionSwaps by viewModel.visitSessionSwaps.collectAsStateWithLifecycle()
+    val parentAccessLinks by viewModel.parentAccessLinks.collectAsStateWithLifecycle()
+    val parentMessages by viewModel.parentMessages.collectAsStateWithLifecycle()
+    val parentExpectations by viewModel.parentExpectations.collectAsStateWithLifecycle()
+    val incomingTandemBundles by viewModel.incomingTandemRequestBundles.collectAsStateWithLifecycle()
+    val tabunganTransactions by viewModel.tabunganTransactions.collectAsStateWithLifecycle()
+    val tabunganLogs by viewModel.tabunganLogs.collectAsStateWithLifecycle()
+    val konselingRecords by viewModel.konselingRecords.collectAsStateWithLifecycle()
+    val konselingLogs by viewModel.konselingLogs.collectAsStateWithLifecycle()
+    val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
+    val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
+    val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
+    val schoolScheduleEntries by viewModel.schoolScheduleEntries.collectAsStateWithLifecycle()
+    val myFosterStudentIds = remember(myFosterStudents) { myFosterStudents.map { it.id }.toSet() }
+    val myFosterParentMessages = remember(parentMessages, myFosterStudentIds) {
+        parentMessages.filter { it.studentId in myFosterStudentIds }
+    }
+    val myFosterParentExpectations = remember(parentExpectations, myFosterStudentIds, isAdminUser) {
+        if (isAdminUser && myFosterStudentIds.isEmpty()) parentExpectations
+        else parentExpectations.filter { it.studentId in myFosterStudentIds }
+    }
+
+    CategoryHubOverlay(
+        category = modalState.activeCategoryHub,
+        schoolProfile = schoolProfile,
+        activePlans = activePlans,
+        inpatientCount = inpatientCount,
+        fastingSessions = fastingSessions,
+        fastingRecords = fastingRecords,
+        activeHaidRecords = activeHaidRecords,
+        suciRecords = suciRecords,
+        shiftMessages = shiftMessages,
+        mengajiRecords = mengajiRecords,
+        students = students,
+        visitSessions = visitSessions,
+        visitRecords = visitRecords,
+        visitSessionSwaps = visitSessionSwaps,
+        parentAccessLinks = parentAccessLinks,
+        parentMessages = myFosterParentMessages,
+        parentExpectations = myFosterParentExpectations,
+        myFosterStudentsCount = myFosterStudentsCount,
+        isAdmin = isAdminUser,
+        onDismiss = { modalState.activeCategoryHub = null },
+        onNavigateToPlan = {
+            modalState.activeCategoryHub = null
+            onNavigateToPlan()
+        },
+        onNavigateToRecords = {
+            modalState.activeCategoryHub = null
+            onNavigateToRecords()
+        },
+        onOpenCreatePlan = { modalState.showCreateDialog = true },
+        onOpenDirectTreatment = { modalState.showDirectTreatmentDialog = true },
+        onOpenFaskesInfo = { modalState.showPuskesmasInfoSheet = true },
+        onOpenInputPuasa = { modalState.showInputPuasaDialog = true },
+        onOpenDaftarPuasa = { modalState.showDaftarPuasaSheet = true },
+        onOpenChecklistPuasa = { modalState.showChecklistPuasaSheet = true },
+        onOpenRankingPuasa = { modalState.showRankingPuasaSheet = true },
+        onOpenCreatePuasaSession = { modalState.showCreatePuasaSessionDialog = true },
+        onOpenInputHaid = { modalState.showInputHaidDialog = true },
+        onOpenDaftarHaid = { modalState.showDaftarHaidSheet = true },
+        onOpenDaftarSuci = { modalState.showDaftarSuciSheet = true },
+        onOpenFiqihHaid = { modalState.showFiqihHaidDialog = true },
+        onOpenShiftMessages = { modalState.showShiftMessagesSheet = true },
+        onOpenCreateShiftMessage = { modalState.showCreateShiftMessageDialog = true },
+        onOpenShiftHistory = { modalState.showShiftHistorySheet = true },
+        onOpenInputMengaji = {
+            modalState.mengajiTargetStudent = null
+            modalState.mengajiRecordToEdit = null
+            modalState.showInputMengajiDialog = true
+        },
+        onOpenRiwayatMengaji = {
+            modalState.riwayatMengajiInitialTab = 0
+            modalState.showRiwayatMengajiSheet = true
+        },
+        onOpenKartuMengaji = {
+            modalState.mengajiTargetStudent = null
+            modalState.showKartuMengajiSheet = true
+        },
+        onOpenRekapMengaji = {
+            modalState.riwayatMengajiInitialTab = 1
+            modalState.showRiwayatMengajiSheet = true
+        },
+        onOpenQuranFromMengaji = {
+            modalState.showQuranSheet = true
+        },
+        onOpenJadwalKunjungan = { modalState.showJadwalKunjunganSheet = true },
+        onOpenDaftarHadirKunjungan = { tabIdx ->
+            modalState.daftarHadirKunjunganInitialTab = tabIdx
+            modalState.showDaftarHadirKunjunganSheet = true
+        },
+        onOpenLaporanKunjungan = { modalState.showLaporanKunjunganSheet = true },
+        onOpenSiswaPerKecamatan = { modalState.showSiswaPerKecamatanSheet = true },
+        onOpenEdaranOrangTua = { modalState.showEdaranOrangTuaSheet = true },
+        onOpenCreateVisitSession = {
+            modalState.visitSessionToEdit = null
+            modalState.showCreateVisitSessionDialog = true
+        },
+        onOpenPilihAnakAsuh = { modalState.showPilihAnakAsuhSheet = true },
+        incomingTandemRequestCount = incomingTandemBundles.size,
+        onOpenKartuAksesOrtu = { modalState.showKartuAksesOrtuSheet = true },
+        onOpenPilihanAksesOrtu = { modalState.showPilihanAksesOrtuSheet = true },
+        onOpenPesanOrtu = {
+            modalState.selectedParentChatStudent = null
+            modalState.showPesanOrtuSheet = true
+        },
+        onOpenHarapanOrtu = { modalState.showHarapanOrtuSheet = true },
+        waliGalleryPostsCount = myWaliGalleryPostsCount,
+        onOpenWaliGallery = { modalState.showWaliGallerySheet = true },
+        tabunganTransactions = tabunganTransactions,
+        tabunganLogs = tabunganLogs,
+        claimedFosterStudents = myFosterStudents,
+        isAnakSuperAdmin = isAnakSuperAdmin,
+        onOpenInputTabungan = { defaultType, targetStudent ->
+            modalState.tabunganTxToEdit = null
+            modalState.inputTabunganDefaultType = defaultType
+            modalState.inputTabunganTargetStudent = targetStudent
+            modalState.showInputTabunganDialog = true
+        },
+        onOpenTabunganStudentList = { modalState.showTabunganStudentListSheet = true },
+        onOpenTabunganStudentDetail = { student -> modalState.tabunganStudentForDetail = student },
+        onOpenTabunganHistory = {
+            modalState.tabunganHistoryInitialTab = 0
+            modalState.showTabunganHistoryLogsSheet = true
+        },
+        onOpenTabunganPdfSummary = {
+            val summaryStudents = TabunganHelper.buildSummaryStudents(
+                myFosterStudents = myFosterStudents,
+                allStudents = students,
+                transactions = tabunganTransactions
+            )
+            val pdf = PdfReportGenerator.generateTabunganSummaryPdf(
+                context = context,
+                students = summaryStudents,
+                transactions = tabunganTransactions,
+                waliName = waliName,
+                schoolProfile = schoolProfile
+            )
+            if (pdf != null) {
+                onSetReadyTabunganSummaryPdf(pdf)
+            } else {
+                Toast.makeText(
+                    context,
+                    if (isEn) "Failed to generate savings recap PDF." else "Gagal membuat PDF rekap tabungan.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        },
+        konselingRecords = konselingRecords,
+        konselingLogs = konselingLogs,
+        onOpenInputKonseling = { defaultEntryType, targetStudent ->
+            modalState.konselingRecordToEdit = null
+            modalState.inputKonselingDefaultEntryType = defaultEntryType
+            modalState.inputKonselingTargetStudent = targetStudent
+            modalState.showInputKonselingDialog = true
+        },
+        onOpenKonselingFollowUp = { modalState.showKonselingFollowUpSheet = true },
+        onOpenKonselingStudentDetail = { student -> modalState.konselingStudentForDetail = student },
+        onOpenKonselingHistory = { initialTab ->
+            modalState.konselingHistoryInitialTab = initialTab
+            modalState.showKonselingHistoryLogsSheet = true
+        },
+        onOpenKonselingGuide = { modalState.showKonselingGuideDialog = true },
+        onOpenKonselingPdfSummary = {
+            if (!isGeneratingKonselingPdf) {
+                onSetGeneratingKonselingPdf(true)
+                Toast.makeText(
+                    context,
+                    if (isEn) "Preparing counseling PDF with photos..." else "Menyiapkan PDF konseling beserta foto...",
+                    Toast.LENGTH_SHORT
+                ).show()
+                coroutineScope.launch {
+                    val pdf = PdfReportGenerator.generateKonselingSummaryPdfWithPhotos(
+                        context = context,
+                        students = myFosterStudents,
+                        records = konselingRecords,
+                        waliName = waliName,
+                        schoolProfile = schoolProfile
+                    )
+                    onSetGeneratingKonselingPdf(false)
+                    if (pdf != null) {
+                        onSetReadyKonselingSummaryPdf(pdf)
+                    } else {
+                        Toast.makeText(
+                            context,
+                            if (isEn) "Failed to generate confidential counseling PDF." else "Gagal membuat PDF rekap konseling rahasia.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        },
+        jadwalMonthKey = modalState.jadwalSelectedMonthKey,
+        jadwalSelectedDay = modalState.jadwalSelectedDay,
+        shiftCodes = schoolShiftCodes,
+        scheduleEntries = schoolScheduleEntries,
+        canManageSchedule = canManageSchedule,
+        isAnakAdminSekolah = isAnakAdminSekolah,
+        canPinScheduleTasks = canPinScheduleTasks,
+        isAnakAdminPenyematan = isAnakAdminPenyematan,
+        scheduleWaliAccounts = waliAccounts,
+        currentUsername = currentUsername,
+        currentWaliName = waliName,
+        onChangeJadwalMonth = { newMonth ->
+            modalState.jadwalSelectedMonthKey = newMonth
+            val maxD = WaliScheduleHelper.daysInMonth(newMonth)
+            if (modalState.jadwalSelectedDay > maxD) {
+                modalState.jadwalSelectedDay = maxD
+            }
+        },
+        onChangeJadwalDay = { newDay ->
+            modalState.jadwalSelectedDay = newDay
+        },
+        onOpenJadwalMatriks = { modalState.showJadwalMatriksSheet = true },
+        onOpenJadwalPersonal = { entry ->
+            modalState.jadwalPersonalTargetEntry = entry
+            modalState.showJadwalPersonalSheet = true
+        },
+        onOpenPetugasJamIni = { modalState.showPetugasJamIniDialog = true },
+        onOpenRekapIzinJadwal = { modalState.showRekapIzinJadwalSheet = true },
+        onOpenKodeSopJadwal = { modalState.showDaftarKodeSopSheet = true },
+        onOpenPinTugasJadwal = { modalState.showPenyematanTugasSheet = true },
+        onOpenManageShiftCodes = {
+            if (canManageSchedule) {
+                modalState.showManageShiftCodesDialog = true
+            } else {
+                Toast.makeText(
+                    context,
+                    if (isEn) "Only school admin can edit shift codes." else "Hanya admin sekolah yang dapat mengatur daftar kode shift.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        },
+        onOpenImportJadwalMatriks = {
+            if (canManageSchedule) {
+                modalState.importJadwalInitialTab = 0
+                modalState.showImportJadwalMatriksDialog = true
+            } else {
+                Toast.makeText(
+                    context,
+                    if (isEn) "Only school admin can manage the roster." else "Hanya admin sekolah yang dapat mengatur jadwal.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        },
+        onOpenUploadJadwalCsv = {
+            if (canManageSchedule) {
+                modalState.importJadwalInitialTab = 2
+                modalState.showImportJadwalMatriksDialog = true
+            } else {
+                Toast.makeText(
+                    context,
+                    if (isEn) "Only school admin can manage the roster." else "Hanya admin sekolah yang dapat mengatur jadwal.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        },
+        onEditScheduleCell = { entry, day ->
+            if (canManageSchedule || canPinScheduleTasks) {
+                modalState.editingScheduleCellTarget = entry to day
+            } else {
+                Toast.makeText(
+                    context,
+                    if (isEn) "Schedule is managed by the school admin." else "Jadwal hanya dapat diubah oleh Admin Sekolah.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        },
+        onShareJadwalWhatsapp = {
+            val waText = WaliScheduleHelper.buildDailyWhatsappSummary(
+                monthKey = modalState.jadwalSelectedMonthKey,
+                day = modalState.jadwalSelectedDay,
+                schoolName = schoolProfile.schoolName.ifBlank { schoolProfile.shortName },
+                entries = schoolScheduleEntries.filter { it.monthKey == modalState.jadwalSelectedMonthKey },
+                shiftMap = WaliScheduleHelper.buildShiftMap(schoolShiftCodes, schoolProfile.tenantCode),
+                isEn = isEn
+            )
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, waText)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching {
+                context.startActivity(
+                    Intent.createChooser(
+                        sendIntent,
+                        if (isEn) "Share Daily Roster" else "Bagikan Jadwal Harian"
+                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                )
+            }
+        },
+        onExportJadwalMatriksPdf = {
+            val monthEntries = schoolScheduleEntries.filter { it.monthKey == modalState.jadwalSelectedMonthKey }
+            val pdf = PdfReportGenerator.generateJadwalMatriksPdf(
+                context = context,
+                monthKey = modalState.jadwalSelectedMonthKey,
+                entries = monthEntries,
+                shiftCodes = schoolShiftCodes,
+                waliName = waliName,
+                schoolProfile = schoolProfile
+            )
+            if (pdf != null) {
+                onSetReadyJadwalPdf(pdf)
+            } else {
+                Toast.makeText(
+                    context,
+                    if (isEn) "Failed to generate duty roster PDF." else "Gagal membuat PDF matriks jadwal.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        },
+        shiftHandoverDraftCount = shiftHandoverDraftCount,
+        onOpenSerahTerimaShift = { modalState.showSerahTerimaShiftSheet = true },
+        sholatRecords = sholatRecords,
+        onOpenAbsenSholatSheet = { tabIdx, autoScan, scopeFilter, targetStudent ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.absenSholatInitialTab = tabIdx
+            modalState.absenSholatAutoOpenScanner = autoScan
+            modalState.absenSholatInitialScope = scopeFilter
+            modalState.absenSholatInitialStudent = targetStudent
+            modalState.showAbsenSholatSheet = true
+        },
+        christianWorshipRecords = christianWorshipRecords,
+        canManageChristianClaim = isAdminUser,
+        onOpenClaimChristianStudents = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showClaimChristianSheet = true
+        },
+        onOpenInputChristianWorship = { initialTab, defaultType, targetStudent ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.christianInputInitialTab = initialTab
+            modalState.christianInputDefaultType = defaultType
+            modalState.christianInputTargetStudent = targetStudent
+            modalState.showInputChristianWorshipDialog = true
+        },
+        onOpenChristianReport = { initialTab ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.christianReportInitialTab = initialTab
+            modalState.showChristianReportSheet = true
+        },
+        onOpenBibleFromKristen = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showBibleSheet = true
+        },
+        onOpenSundayChurch = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showSundayChurchSheet = true
+        },
+        hinduWorshipRecords = hinduWorshipRecords,
+        canManageHinduClaim = isAdminUser,
+        onOpenClaimHinduStudents = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showClaimHinduSheet = true
+        },
+        onOpenInputHinduWorship = { initialTab, defaultType, targetStudent ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.hinduInputInitialTab = initialTab
+            modalState.hinduInputDefaultType = defaultType
+            modalState.hinduInputTargetStudent = targetStudent
+            modalState.showInputHinduWorshipDialog = true
+        },
+        onOpenHinduReport = { initialTab ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.hinduReportInitialTab = initialTab
+            modalState.showHinduReportSheet = true
+        },
+        onOpenHinduScripture = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showHinduScriptureSheet = true
+        },
+        pelanggaranRecords = pelanggaranRecords,
+        pelanggaranRuleSpecs = activePelanggaranRuleSpecs,
+        currentUserRole = currentUserRole,
+        onOpenInputPelanggaran = { targetStudent, preselectedCode ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.pelanggaranRecordToEdit = null
+            modalState.pelanggaranInputTargetStudent = targetStudent
+            modalState.pelanggaranPreselectedRuleCode = preselectedCode
+            modalState.showPelanggaranInputDialog = true
+        },
+        onOpenPelanggaranRekamAnak = { filter ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.pelanggaranRekamFilter = filter
+            modalState.showPelanggaranRekamAnakSheet = true
+        },
+        onOpenPelanggaranTindakLanjut = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showPelanggaranTindakLanjutSheet = true
+        },
+        onOpenPelanggaranPedoman = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showPelanggaranPedomanSheet = true
+        },
+        onOpenPelanggaranRekap = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showPelanggaranRekapSheet = true
+        },
+        onOpenPelanggaranStudentDetail = { student ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.pelanggaranStudentForDetail = student
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DashboardMedicalAndShiftModalsHost(
+    viewModel: HealthViewModel,
+    modalState: DashboardModalState,
+    schoolProfile: com.example.data.model.SchoolProfile,
+    students: List<ChildStudent>,
+    allRecords: List<MedicalRecord>,
+    waliName: String,
+    currentUsername: String?,
+    selectedTodayShiftMessage: ShiftMessage?,
+    onClearSelectedTodayShiftMessage: () -> Unit,
+    recordPlanToEdit: MedicalRecord?,
+    onSetRecordPlanToEdit: (MedicalRecord?) -> Unit,
+    recordToRefer: MedicalRecord?,
+    onSetRecordToRefer: (MedicalRecord?) -> Unit,
+    recordToDiagnose: MedicalRecord?,
+    onSetRecordToDiagnose: (MedicalRecord?) -> Unit,
+    recordTreatmentToEdit: MedicalRecord?,
+    onSetRecordTreatmentToEdit: (MedicalRecord?) -> Unit,
+    inpatientPickerForFaskes: Pair<String, List<MedicalRecord>>?,
+    onSetInpatientPickerForFaskes: (Pair<String, List<MedicalRecord>>?) -> Unit,
+    selectedInpatientRecordForDetail: MedicalRecord?,
+    onSetSelectedInpatientRecordForDetail: (MedicalRecord?) -> Unit,
+    recordToShare: MedicalRecord?,
+    onSetRecordToShare: (MedicalRecord?) -> Unit,
+    studentForPdfPrint: ChildStudent?,
+    onSetStudentForPdfPrint: (ChildStudent?) -> Unit
+) {
+    val context = LocalContext.current
+    val isEn = LocalAppStrings.current.isEnglish
+    val shiftMessages by viewModel.shiftMessages.collectAsStateWithLifecycle()
+    val waliAccounts by viewModel.waliAccounts.collectAsStateWithLifecycle()
 
     if (modalState.showCreateDialog) {
         CreatePlanDialog(
@@ -1768,7 +2175,7 @@ fun DashboardScreen(
             existingRecord = editingRecord,
             currentUsername = currentUsername,
             currentWaliName = waliName,
-            onDismiss = { recordPlanToEdit = null },
+            onDismiss = { onSetRecordPlanToEdit(null) },
             onConfirm = { student, faskes, complaint, planDate, time, escort, notes ->
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.editTreatmentPlan(
@@ -1781,7 +2188,7 @@ fun DashboardScreen(
                     escortName = escort,
                     notes = notes
                 )
-                recordPlanToEdit = null
+                onSetRecordPlanToEdit(null)
             }
         )
     }
@@ -1791,17 +2198,17 @@ fun DashboardScreen(
             record = record,
             allFaskesList = schoolProfile.getAllFaskes(),
             defaultEscortName = record.escortName.ifBlank { waliName },
-            onDismiss = { recordToRefer = null },
+            onDismiss = { onSetRecordToRefer(null) },
             onConfirmDeparture = { targetFaskes, escortName ->
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.markDepartedToFaskes(record.id, targetFaskes, escortName)
-                recordToRefer = null
+                onSetRecordToRefer(null)
             },
             onDirectDiagnose = { targetFaskes, escortName ->
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.markDepartedToFaskes(record.id, targetFaskes, escortName)
-                recordToDiagnose = record.copy(faskes = targetFaskes, escortName = escortName, status = "DEPARTED")
-                recordToRefer = null
+                onSetRecordToDiagnose(record.copy(faskes = targetFaskes, escortName = escortName, status = "DEPARTED"))
+                onSetRecordToRefer(null)
             }
         )
     }
@@ -1809,7 +2216,7 @@ fun DashboardScreen(
     recordToDiagnose?.let { record ->
         InputTreatmentResultDialog(
             record = record,
-            onDismiss = { recordToDiagnose = null },
+            onDismiss = { onSetRecordToDiagnose(null) },
             onConfirm = { diagnosis, actionsTaken, prescription, needsControl, controlDate, notes, isInpatient, inpatientRoom ->
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.submitTreatmentResult(
@@ -1823,7 +2230,7 @@ fun DashboardScreen(
                     isInpatient = isInpatient,
                     inpatientRoom = inpatientRoom
                 )
-                recordToDiagnose = null
+                onSetRecordToDiagnose(null)
             }
         )
     }
@@ -1867,7 +2274,7 @@ fun DashboardScreen(
             existingRecord = editingRecord,
             currentUsername = currentUsername,
             currentWaliName = waliName,
-            onDismiss = { recordTreatmentToEdit = null },
+            onDismiss = { onSetRecordTreatmentToEdit(null) },
             onConfirm = { student, faskes, complaint, diagnosis, actions, prescription, needsCtrl, ctrlDate, escort, notes, isInpatient, inpatientRoom ->
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.editCompletedTreatment(
@@ -1885,7 +2292,7 @@ fun DashboardScreen(
                     isInpatient = isInpatient,
                     inpatientRoom = inpatientRoom
                 )
-                recordTreatmentToEdit = null
+                onSetRecordTreatmentToEdit(null)
             }
         )
     }
@@ -1893,7 +2300,7 @@ fun DashboardScreen(
     // Picker bila ada >1 anak rawat inap di faskes yang sama
     inpatientPickerForFaskes?.let { (faskesTitle, records) ->
         ModalBottomSheet(
-            onDismissRequest = { inpatientPickerForFaskes = null },
+            onDismissRequest = { onSetInpatientPickerForFaskes(null) },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -1937,8 +2344,8 @@ fun DashboardScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                inpatientPickerForFaskes = null
-                                selectedInpatientRecordForDetail = rec
+                                onSetInpatientPickerForFaskes(null)
+                                onSetSelectedInpatientRecordForDetail(rec)
                             }
                     ) {
                         Row(
@@ -2002,25 +2409,25 @@ fun DashboardScreen(
             student = student,
             allStudentRecords = allStudentRecords,
             thisMonthCount = thisMonthCount,
-            onDismiss = { selectedInpatientRecordForDetail = null },
+            onDismiss = { onSetSelectedInpatientRecordForDetail(null) },
             onPrintPdf = {
                 TopOnAdManager.onUserActionClick(context)
-                student?.let { studentForPdfPrint = it }
+                student?.let { onSetStudentForPdfPrint(it) }
             },
             onShare = {
                 TopOnAdManager.onUserActionClick(context)
-                selectedInpatientRecordForDetail = null
-                recordToShare = record
+                onSetSelectedInpatientRecordForDetail(null)
+                onSetRecordToShare(record)
             },
             onEdit = {
                 TopOnAdManager.onUserActionClick(context)
-                selectedInpatientRecordForDetail = null
-                recordTreatmentToEdit = record
+                onSetSelectedInpatientRecordForDetail(null)
+                onSetRecordTreatmentToEdit(record)
             },
             onDelete = {
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.deleteRecord(record)
-                selectedInpatientRecordForDetail = null
+                onSetSelectedInpatientRecordForDetail(null)
             },
             onDischargeInpatient = { updDiagnosis, updPrescription, needsCtrl, ctrlDate, dischargeNotes ->
                 TopOnAdManager.onUserActionClick(context)
@@ -2037,7 +2444,7 @@ fun DashboardScreen(
                     if (isEn) "${record.studentName} marked as discharged" else "${record.studentName} ditandai sudah pulang rawat inap",
                     Toast.LENGTH_SHORT
                 ).show()
-                selectedInpatientRecordForDetail = null
+                onSetSelectedInpatientRecordForDetail(null)
             }
         )
     }
@@ -2046,7 +2453,7 @@ fun DashboardScreen(
         ShareWhatsAppDialog(
             record = record,
             schoolProfile = schoolProfile,
-            onDismiss = { recordToShare = null }
+            onDismiss = { onSetRecordToShare(null) }
         )
     }
 
@@ -2056,7 +2463,7 @@ fun DashboardScreen(
             allRecords = allRecords,
             waliName = waliName,
             schoolProfile = schoolProfile,
-            onDismiss = { studentForPdfPrint = null }
+            onDismiss = { onSetStudentForPdfPrint(null) }
         )
     }
 
@@ -2113,9 +2520,27 @@ fun DashboardScreen(
             onOpenAllMessages = {
                 modalState.showShiftMessagesSheet = true
             },
-            onDismiss = { selectedTodayShiftMessageId = null }
+            onDismiss = onClearSelectedTodayShiftMessage
         )
     }
+}
+
+@Composable
+private fun DashboardHaidPuasaMengajiModalsHost(
+    viewModel: HealthViewModel,
+    modalState: DashboardModalState,
+    schoolProfile: com.example.data.model.SchoolProfile,
+    students: List<ChildStudent>,
+    waliName: String,
+    currentUsername: String?
+) {
+    val context = LocalContext.current
+    val isEn = LocalAppStrings.current.isEnglish
+    val activeHaidRecords by viewModel.activeHaidRecords.collectAsStateWithLifecycle()
+    val suciRecords by viewModel.suciRecords.collectAsStateWithLifecycle()
+    val fastingSessions by viewModel.fastingSessions.collectAsStateWithLifecycle()
+    val fastingRecords by viewModel.fastingRecords.collectAsStateWithLifecycle()
+    val mengajiRecords by viewModel.mengajiRecords.collectAsStateWithLifecycle()
 
     var preselectedHaidStudent by remember { mutableStateOf<com.example.data.model.ChildStudent?>(null) }
     var preselectedTissueVerified by remember { mutableStateOf(false) }
@@ -2439,155 +2864,24 @@ fun DashboardScreen(
             onDismiss = { modalState.showRiwayatMengajiSheet = false }
         )
     }
+}
 
-    DashboardVisitAndParentModalsHost(
-        viewModel = viewModel,
-        modalState = modalState,
-        waliName = waliName,
-        currentUsername = currentUsername,
-        isAdminUser = isAdminUser,
-        currentUserRole = currentUserRole,
-        isAnakSuperAdmin = isAnakSuperAdmin,
-        isAnakAdminSekolah = isAnakAdminSekolah,
-        schoolProfile = schoolProfile,
-        students = students,
-        myFosterStudents = myFosterStudents,
-        allRecords = allRecords,
-        mengajiRecords = mengajiRecords,
-        christianWorshipRecords = christianWorshipRecords,
-        hinduWorshipRecords = hinduWorshipRecords,
-        fastingRecords = fastingRecords,
-        sholatRecords = sholatRecords,
-        activeHaidRecords = activeHaidRecords,
-        suciRecords = suciRecords,
-        pelanggaranRecords = pelanggaranRecords,
-        pelanggaranLogs = pelanggaranLogs,
-        showLayoutEditorSheet = showLayoutEditorSheet,
-        onDismissLayoutEditor = { showLayoutEditorSheet = false },
-        showBannerEditorSheet = showBannerEditorSheet,
-        onDismissBannerEditor = { showBannerEditorSheet = false }
-    )
-
-    DashboardTabunganModalsHost(
-        viewModel = viewModel,
-        modalState = modalState,
-        waliName = waliName,
-        isAnakSuperAdmin = isAnakSuperAdmin,
-        schoolProfile = schoolProfile,
-        students = students,
-        myFosterStudents = myFosterStudents,
-        readyTabunganSummaryPdf = readyTabunganSummaryPdf,
-        onClearReadyTabunganSummaryPdf = { readyTabunganSummaryPdf = null }
-    )
-
-    DashboardKonselingAndSholatModalsHost(
-        viewModel = viewModel,
-        modalState = modalState,
-        waliName = waliName,
-        currentUsername = currentUsername,
-        schoolProfile = schoolProfile,
-        students = students,
-        myFosterStudents = myFosterStudents,
-        konselingRecords = konselingRecords,
-        konselingLogs = konselingLogs,
-        sholatRecords = sholatRecords,
-        activeHaidRecords = activeHaidRecords,
-        suciRecords = suciRecords,
-        readyKonselingSummaryPdf = readyKonselingSummaryPdf,
-        onClearReadyKonselingSummaryPdf = { readyKonselingSummaryPdf = null }
-    )
-
-    DashboardPelanggaranModalsHost(
-        viewModel = viewModel,
-        modalState = modalState,
-        waliName = waliName,
-        currentUsername = currentUsername,
-        currentUserRole = currentUserRole,
-        isAdminUser = isAdminUser,
-        isAnakAdminSekolah = isAnakAdminSekolah,
-        schoolProfile = schoolProfile,
-        students = students,
-        allRecords = allRecords,
-        mengajiRecords = mengajiRecords,
-        christianWorshipRecords = christianWorshipRecords,
-        hinduWorshipRecords = hinduWorshipRecords,
-        fastingRecords = fastingRecords,
-        sholatRecords = sholatRecords,
-        haidRecords = activeHaidRecords + suciRecords,
-        pelanggaranRecords = pelanggaranRecords,
-        pelanggaranLogs = pelanggaranLogs
-    )
-
-    DashboardJadwalAndInfoModalsHost(
-        viewModel = viewModel,
-        modalState = modalState,
-        waliName = waliName,
-        currentUsername = currentUsername,
-        schoolProfile = schoolProfile,
-        waliAccounts = waliAccounts,
-        schoolShiftCodes = schoolShiftCodes,
-        schoolScheduleEntries = schoolScheduleEntries,
-        shiftHandovers = shiftHandovers,
-        students = students,
-        allRecords = allRecords,
-        fastingRecords = fastingRecords,
-        shiftMessages = shiftMessages,
-        canManageSchedule = canManageSchedule,
-        canPinScheduleTasks = canPinScheduleTasks,
-        isAnakSuperAdmin = isAnakSuperAdmin,
-        infoPentingPosts = infoPentingPosts,
-        infoPentingReactions = infoPentingReactions,
-        infoPentingComments = infoPentingComments,
-        isPublishingInfoPenting = isPublishingInfoPenting,
-        readyJadwalPdf = readyJadwalPdf,
-        onClearReadyJadwalPdf = { readyJadwalPdf = null }
-    )
-
-    DashboardChristianModalsHost(
-        viewModel = viewModel,
-        modalState = modalState,
-        currentUsername = currentUsername,
-        waliName = waliName,
-        isAdminUser = isAdminUser,
-        schoolProfile = schoolProfile,
-        students = students,
-        christianWorshipRecords = christianWorshipRecords,
-        isSavingChristianWorship = isSavingChristianWorship
-    )
-
-    DashboardHinduModalsHost(
-        viewModel = viewModel,
-        modalState = modalState,
-        currentUsername = currentUsername,
-        waliName = waliName,
-        isAdminUser = isAdminUser,
-        schoolProfile = schoolProfile,
-        students = students,
-        hinduWorshipRecords = hinduWorshipRecords,
-        isSavingHinduWorship = isSavingHinduWorship
-    )
-
-    if (renderInlineBibleSheet) {
-        DashboardBibleModalsHost(
-            viewModel = viewModel,
-            modalState = modalState,
-            isEn = isEn,
-            useDialogWindow = true
-        )
-        DashboardHinduScriptureModalsHost(
-            viewModel = viewModel,
-            modalState = modalState,
-            isEn = isEn,
-            useDialogWindow = true
-        )
-    }
-
-    if (renderInlineQuranSheet) {
-        DashboardQuranModalsHost(
-            modalState = modalState,
-            isEn = isEn
-        )
-    }
+@Composable
+private fun DashboardJournalAndCalendarModalsHost(
+    viewModel: HealthViewModel,
+    modalState: DashboardModalState,
+    schoolProfile: com.example.data.model.SchoolProfile,
+    waliName: String,
+    currentUsername: String?,
+    isAdminUser: Boolean,
+    isAnakSuperAdmin: Boolean,
+    isAnakAdminSekolah: Boolean
+) {
+    val context = LocalContext.current
+    val sharedJournalNotes by viewModel.sharedJournalNotes.collectAsStateWithLifecycle()
+    val kesepakatanCategories by viewModel.kesepakatanCategories.collectAsStateWithLifecycle()
+    val canManageKesepakatanBersama by viewModel.canManageKesepakatanBersama.collectAsStateWithLifecycle()
+    val schoolCalendarNotes by viewModel.schoolCalendarNotes.collectAsStateWithLifecycle()
 
     if (modalState.showSharedJournalSheet) {
         com.example.ui.dialogs.SharedJournalSheet(

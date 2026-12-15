@@ -197,7 +197,7 @@ fun dashboardIconUiMeta(key: DashboardIconKey, isEn: Boolean): DashboardIconUiMe
         DashboardIconKey.KESEPAKATAN_BERSAMA -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Agreements" else "Kesepakatan",
-            imageRes = R.drawable.kesepakatan_icon_1797325669097,
+            imageRes = R.drawable.kesepakatan_icon_1797329993473,
             tileBg = Color(0xFFF5F0FF),
             tileBorder = Color(0xFFDDD6FE)
         )

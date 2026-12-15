@@ -768,7 +768,7 @@ private fun KesepakatanCategoryListView(
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.kesepakatan_icon_1797325669097),
+                                painter = painterResource(id = R.drawable.kesepakatan_icon_1797329993473),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
