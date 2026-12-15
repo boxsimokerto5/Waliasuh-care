@@ -301,6 +301,8 @@ fun DashboardScreen(
     val bibleBookmarks by viewModel.bibleBookmarks.collectAsStateWithLifecycle()
     val bibleNotes by viewModel.bibleNotes.collectAsStateWithLifecycle()
     val sharedJournalNotes by viewModel.sharedJournalNotes.collectAsStateWithLifecycle()
+    val kesepakatanCategories by viewModel.kesepakatanCategories.collectAsStateWithLifecycle()
+    val canManageKesepakatanBersama by viewModel.canManageKesepakatanBersama.collectAsStateWithLifecycle()
     val schoolCalendarNotes by viewModel.schoolCalendarNotes.collectAsStateWithLifecycle()
     val isUploadingStudentPhoto by viewModel.isUploadingStudentPhoto.collectAsStateWithLifecycle()
     val waliGalleryPosts by viewModel.waliGalleryPosts.collectAsStateWithLifecycle()
@@ -340,6 +342,11 @@ fun DashboardScreen(
     LaunchedEffect(modalState.showSharedJournalSheet) {
         if (modalState.showSharedJournalSheet) {
             viewModel.syncSharedJournalNotesOnlineQuietly()
+        }
+    }
+    LaunchedEffect(modalState.showKesepakatanBersamaSheet) {
+        if (modalState.showKesepakatanBersamaSheet) {
+            viewModel.syncKesepakatanBersamaOnlineQuietly()
         }
     }
     LaunchedEffect(modalState.showSchoolCalendarSheet) {
@@ -1029,6 +1036,10 @@ fun DashboardScreen(
                                 TopOnAdManager.onUserActionClick(context)
                                 modalState.showSharedJournalSheet = true
                             },
+                            onOpenKesepakatanBersama = {
+                                TopOnAdManager.onUserActionClick(context)
+                                modalState.showKesepakatanBersamaSheet = true
+                            },
                             todayPlansCount = totalToday,
                             inpatientCount = inpatientRecords.size,
                             studentsCount = students.size,
@@ -1065,6 +1076,7 @@ fun DashboardScreen(
                             unreadInfoPentingCount = unreadInfoPentingCount,
                             bibleSavedCount = bibleBookmarks.size + bibleNotes.size,
                             sharedJournalCount = sharedJournalNotes.size,
+                            kesepakatanCount = kesepakatanCategories.size,
                             christianStudentsCount = students.count { StudentReligionHelper.isChristian(it) },
                             christianWorshipTodayCount = run {
                                 val todayKey = ChristianWorshipHelper.todayDateKey()
@@ -2612,6 +2624,42 @@ fun DashboardScreen(
             },
             onShowMessage = { msg ->
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    if (modalState.showKesepakatanBersamaSheet) {
+        com.example.ui.dialogs.KesepakatanBersamaSheet(
+            categories = kesepakatanCategories,
+            canManage = canManageKesepakatanBersama,
+            schoolName = schoolProfile.schoolName.ifBlank { schoolProfile.shortName },
+            onRefresh = { viewModel.syncKesepakatanBersamaOnlineQuietly() },
+            onSaveCategory = { existing, name, desc, onResult ->
+                viewModel.saveKesepakatanCategory(
+                    existingCategory = existing,
+                    name = name,
+                    description = desc,
+                    onResult = onResult
+                )
+            },
+            onDeleteCategory = { category, onResult ->
+                viewModel.deleteKesepakatanCategory(category, onResult)
+            },
+            onSaveClause = { category, existing, numberLabel, title, content, onResult ->
+                viewModel.saveKesepakatanClause(
+                    category = category,
+                    existingClause = existing,
+                    numberLabel = numberLabel,
+                    title = title,
+                    content = content,
+                    onResult = onResult
+                )
+            },
+            onDeleteClause = { category, clauseId, onResult ->
+                viewModel.deleteKesepakatanClause(category, clauseId, onResult)
+            },
+            onDismiss = {
+                modalState.showKesepakatanBersamaSheet = false
             }
         )
     }

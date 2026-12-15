@@ -31,6 +31,9 @@ import com.example.data.model.InfoPentingComment
 import com.example.data.model.InfoPentingHelper
 import com.example.data.model.InfoPentingPost
 import com.example.data.model.InfoPentingReaction
+import com.example.data.model.KesepakatanBersamaHelper
+import com.example.data.model.KesepakatanCategory
+import com.example.data.model.KesepakatanClause
 import com.example.data.model.KonselingHelper
 import com.example.data.model.KonselingLog
 import com.example.data.model.KonselingRecord
@@ -11396,6 +11399,318 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     repository = repository
                 )
             }
+        }
+    }
+
+    // --- Kesepakatan Bersama (Kategori -> Pasal 1, 2, dst. + Riwayat Perubahan Permanen per Sekolah) ---
+
+    val kesepakatanCategories: StateFlow<List<KesepakatanCategory>> = combine(
+        repository.allSharedJournalNotes,
+        _schoolProfile
+    ) { notes, profile ->
+        val activeSchool = profile.tenantCode.trim().ifBlank { "SRT1-KDR" }
+        notes.asSequence()
+            .filter { item ->
+                !item.isDeleted &&
+                    item.schoolId.equals(activeSchool, ignoreCase = true) &&
+                    item.category.trim().equals(SharedJournalHelper.CATEGORY_KESEPAKATAN_MIRROR, ignoreCase = true)
+            }
+            .mapNotNull { KesepakatanBersamaHelper.fromMirrorNote(it) }
+            .sortedWith(
+                compareBy<KesepakatanCategory> { it.sortOrder }
+                    .thenBy { it.createdAt }
+                    .thenBy { it.name.lowercase() }
+            )
+            .toList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val canManageKesepakatanBersama: StateFlow<Boolean> = combine(
+        _currentUserRole,
+        isAnakSuperAdmin,
+        isAnakAdminSekolah
+    ) { role, anakSuper, anakAdminUtama ->
+        KesepakatanBersamaHelper.canManageKesepakatan(
+            isSchoolAdminOrSuper = role == UserRole.ADMIN || role == UserRole.SUPERADMIN,
+            isAnakSuperAdmin = anakSuper,
+            isAnakAdminSekolah = anakAdminUtama
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    private fun isCurrentUserAllowedToManageKesepakatan(): Boolean {
+        val role = _currentUserRole.value
+        return KesepakatanBersamaHelper.canManageKesepakatan(
+            isSchoolAdminOrSuper = role == UserRole.ADMIN || role == UserRole.SUPERADMIN,
+            isAnakSuperAdmin = isAnakSuperAdmin.value,
+            isAnakAdminSekolah = isAnakAdminSekolah.value
+        )
+    }
+
+    private fun currentKesepakatanEditorDisplayName(): String {
+        val role = _currentUserRole.value
+        val display = _waliName.value.trim()
+        return when {
+            role == UserRole.ADMIN -> _schoolProfile.value.adminName.trim().ifBlank {
+                display.ifBlank { "Admin Sekolah" }
+            }
+            role == UserRole.SUPERADMIN -> display.ifBlank { "Super Admin" }
+            display.isNotBlank() -> display
+            else -> "Admin Utama"
+        }
+    }
+
+    fun syncKesepakatanBersamaOnlineQuietly() {
+        syncSharedJournalNotesOnlineQuietly()
+    }
+
+    fun saveKesepakatanCategory(
+        existingCategory: KesepakatanCategory? = null,
+        name: String,
+        description: String = "",
+        onResult: (Boolean, String, Long?) -> Unit = { _, _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        if (!isCurrentUserAllowedToManageKesepakatan()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin or Main Sub-Admin Wali can edit agreements."
+                else "Hanya Admin Sekolah atau Wali Asuh Admin Utama yang dapat mengelola kesepakatan.",
+                null
+            )
+            return
+        }
+        val cleanName = name.trim()
+        val cleanDesc = description.trim()
+        if (cleanName.isBlank()) {
+            onResult(
+                false,
+                if (isEn) "Category name is required." else "Nama kategori kesepakatan wajib diisi.",
+                null
+            )
+            return
+        }
+
+        val schoolId = _schoolProfile.value.tenantCode.trim().ifBlank { "SRT1-KDR" }
+        val authorUser = _currentUsername.value?.trim().orEmpty()
+        val editorName = currentKesepakatanEditorDisplayName()
+        val nextOrder = (kesepakatanCategories.value.maxOfOrNull { it.sortOrder } ?: 0) + 1
+
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val updatedCategory = if (existingCategory != null) {
+                existingCategory.copy(
+                    name = cleanName,
+                    description = cleanDesc,
+                    updatedAt = maxOf(now, existingCategory.updatedAt + 1L),
+                    updatedByName = editorName
+                )
+            } else {
+                val deterministicId = PocketBaseIdCodec.stablePositiveHash(
+                    "kesepakatan_cat:$schoolId:$authorUser:$now:${cleanName.lowercase()}"
+                )
+                KesepakatanCategory(
+                    id = deterministicId,
+                    schoolId = schoolId,
+                    name = cleanName,
+                    description = cleanDesc,
+                    sortOrder = nextOrder,
+                    clauses = emptyList(),
+                    createdAt = now,
+                    createdByName = editorName,
+                    updatedAt = now,
+                    updatedByName = editorName
+                )
+            }
+            val mirrorNote = KesepakatanBersamaHelper.toMirrorNote(
+                category = updatedCategory,
+                authorUsername = authorUser,
+                isDeleted = false
+            )
+            if (existingCategory != null) {
+                repository.updateSharedJournalNote(mirrorNote)
+            } else {
+                repository.insertSharedJournalNote(mirrorNote)
+            }
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirrorNote)
+            }
+            onResult(
+                true,
+                if (existingCategory != null) {
+                    if (isEn) "Agreement category updated!" else "Kategori kesepakatan berhasil diperbarui!"
+                } else {
+                    if (isEn) "Agreement category created!" else "Kategori kesepakatan berhasil ditambahkan!"
+                },
+                updatedCategory.id
+            )
+        }
+    }
+
+    fun deleteKesepakatanCategory(
+        category: KesepakatanCategory,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        if (!isCurrentUserAllowedToManageKesepakatan()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin or Main Sub-Admin Wali can delete agreements."
+                else "Hanya Admin Sekolah atau Wali Asuh Admin Utama yang dapat menghapus kategori."
+            )
+            return
+        }
+        val authorUser = _currentUsername.value?.trim().orEmpty()
+        val editorName = currentKesepakatanEditorDisplayName()
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val deletedCategory = category.copy(
+                updatedAt = maxOf(now, category.updatedAt + 1L),
+                updatedByName = editorName
+            )
+            val mirrorNote = KesepakatanBersamaHelper.toMirrorNote(
+                category = deletedCategory,
+                authorUsername = authorUser,
+                isDeleted = true
+            )
+            repository.updateSharedJournalNote(mirrorNote)
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirrorNote)
+            }
+            onResult(
+                true,
+                if (isEn) "Category deleted." else "Kategori kesepakatan dihapus."
+            )
+        }
+    }
+
+    fun saveKesepakatanClause(
+        category: KesepakatanCategory,
+        existingClause: KesepakatanClause? = null,
+        numberLabel: String,
+        title: String = "",
+        content: String,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        if (!isCurrentUserAllowedToManageKesepakatan()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin or Main Sub-Admin Wali can edit articles."
+                else "Hanya Admin Sekolah atau Wali Asuh Admin Utama yang dapat mengubah pasal."
+            )
+            return
+        }
+        val cleanContent = content.trim()
+        if (cleanContent.isBlank()) {
+            onResult(
+                false,
+                if (isEn) "Article content is required." else "Isi pasal wajib ditulis."
+            )
+            return
+        }
+        val cleanTitle = title.trim()
+        val cleanNumber = numberLabel.trim().ifBlank {
+            existingClause?.numberLabel ?: KesepakatanBersamaHelper.nextSuggestedClauseLabel(category.clauses, isEn)
+        }
+        val authorUser = _currentUsername.value?.trim().orEmpty()
+        val editorName = currentKesepakatanEditorDisplayName()
+
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val latestCategory = kesepakatanCategories.value.firstOrNull { it.id == category.id } ?: category
+            val updatedClauses = if (existingClause != null) {
+                latestCategory.clauses.map { item ->
+                    if (item.id == existingClause.id) {
+                        KesepakatanBersamaHelper.applyClauseEdit(
+                            existing = item,
+                            newNumberLabel = cleanNumber,
+                            newTitle = cleanTitle,
+                            newContent = cleanContent,
+                            editorName = editorName,
+                            now = now
+                        )
+                    } else {
+                        item
+                    }
+                }
+            } else {
+                val newClause = KesepakatanClause(
+                    id = "cls_${now}_${java.util.UUID.randomUUID().toString().take(6)}",
+                    numberLabel = cleanNumber,
+                    title = cleanTitle,
+                    content = cleanContent,
+                    createdAt = now,
+                    createdByName = editorName,
+                    updatedAt = now,
+                    updatedByName = editorName,
+                    revisions = emptyList()
+                )
+                latestCategory.clauses + newClause
+            }
+
+            val updatedCategory = latestCategory.copy(
+                clauses = updatedClauses,
+                updatedAt = maxOf(now, latestCategory.updatedAt + 1L),
+                updatedByName = editorName
+            )
+            val mirrorNote = KesepakatanBersamaHelper.toMirrorNote(
+                category = updatedCategory,
+                authorUsername = authorUser,
+                isDeleted = false
+            )
+            repository.updateSharedJournalNote(mirrorNote)
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirrorNote)
+            }
+            onResult(
+                true,
+                if (existingClause != null) {
+                    if (isEn) "Article updated & previous version saved to history!"
+                    else "Pasal diperbarui & versi sebelumnya tersimpan di riwayat!"
+                } else {
+                    if (isEn) "Article added!" else "Pasal baru berhasil ditambahkan!"
+                }
+            )
+        }
+    }
+
+    fun deleteKesepakatanClause(
+        category: KesepakatanCategory,
+        clauseId: String,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        if (!isCurrentUserAllowedToManageKesepakatan()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin or Main Sub-Admin Wali can delete articles."
+                else "Hanya Admin Sekolah atau Wali Asuh Admin Utama yang dapat menghapus pasal."
+            )
+            return
+        }
+        val authorUser = _currentUsername.value?.trim().orEmpty()
+        val editorName = currentKesepakatanEditorDisplayName()
+
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val latestCategory = kesepakatanCategories.value.firstOrNull { it.id == category.id } ?: category
+            val updatedCategory = latestCategory.copy(
+                clauses = latestCategory.clauses.filterNot { it.id == clauseId },
+                updatedAt = maxOf(now, latestCategory.updatedAt + 1L),
+                updatedByName = editorName
+            )
+            val mirrorNote = KesepakatanBersamaHelper.toMirrorNote(
+                category = updatedCategory,
+                authorUsername = authorUser,
+                isDeleted = false
+            )
+            repository.updateSharedJournalNote(mirrorNote)
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirrorNote)
+            }
+            onResult(
+                true,
+                if (isEn) "Article deleted." else "Pasal dihapus."
+            )
         }
     }
 

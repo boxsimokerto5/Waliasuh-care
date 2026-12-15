@@ -21,6 +21,7 @@ enum class DashboardIconKey(val key: String) {
     KLAIM_ANAK_ASUH("KLAIM_ANAK_ASUH"),
     INFO_PENTING("INFO_PENTING"),
     JURNAL_ATURAN("JURNAL_ATURAN"),
+    KESEPAKATAN_BERSAMA("KESEPAKATAN_BERSAMA"),
     BIBLE("BIBLE");
 
     companion object {

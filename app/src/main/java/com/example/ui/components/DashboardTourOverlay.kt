@@ -100,6 +100,7 @@ enum class TourTargetId {
     ICON_JADWAL_WALI,
     ICON_INFO_PENTING,
     ICON_JURNAL_ATURAN,
+    ICON_KESEPAKATAN_BERSAMA,
     ICON_BIBLE,
     ICON_KRISTEN,
     ICON_HINDU,
@@ -123,6 +124,7 @@ fun DashboardIconKey.toTourTargetId(): TourTargetId = when (this) {
     DashboardIconKey.KLAIM_ANAK_ASUH -> TourTargetId.ICON_KLAIM_ANAK_ASUH
     DashboardIconKey.INFO_PENTING -> TourTargetId.ICON_INFO_PENTING
     DashboardIconKey.JURNAL_ATURAN -> TourTargetId.ICON_JURNAL_ATURAN
+    DashboardIconKey.KESEPAKATAN_BERSAMA -> TourTargetId.ICON_KESEPAKATAN_BERSAMA
     DashboardIconKey.BIBLE -> TourTargetId.ICON_BIBLE
     DashboardIconKey.KRISTEN -> TourTargetId.ICON_KRISTEN
     DashboardIconKey.HINDU -> TourTargetId.ICON_HINDU
@@ -391,6 +393,19 @@ fun buildDashboardTourSteps(isEn: Boolean): List<DashboardTourStep> {
             accentColor = Color(0xFFD97706),
             iconRes = R.drawable.img_menu_jurnal_aturan,
             dashboardIconKey = DashboardIconKey.JURNAL_ATURAN
+        ),
+        DashboardTourStep(
+            targetId = TourTargetId.ICON_KESEPAKATAN_BERSAMA,
+            chapter = if (isEn) "Agreements" else "Kesepakatan",
+            title = if (isEn) "Joint School Agreements" else "Kesepakatan Bersama Sekolah",
+            description = if (isEn) {
+                "Read joint agreements organized by category & article. Tap any edited article to view its permanent revision history."
+            } else {
+                "Baca kesepakatan bersama per kategori & pasal sekolah Anda. Ketuk pasal yang pernah diubah untuk melihat seluruh riwayat perubahannya."
+            },
+            accentColor = Color(0xFF7C3AED),
+            iconRes = R.drawable.kesepakatan_icon_1797325669097,
+            dashboardIconKey = DashboardIconKey.KESEPAKATAN_BERSAMA
         ),
         DashboardTourStep(
             targetId = TourTargetId.ICON_PELANGGARAN,

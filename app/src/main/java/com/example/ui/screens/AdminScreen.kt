@@ -279,6 +279,8 @@ fun AdminScreen(
     val infoPentingComments by viewModel.infoPentingComments.collectAsStateWithLifecycle()
     val unreadInfoPentingCount by viewModel.unreadInfoPentingCount.collectAsStateWithLifecycle()
     val isAnakSuperAdmin by viewModel.isAnakSuperAdmin.collectAsStateWithLifecycle()
+    val kesepakatanCategories by viewModel.kesepakatanCategories.collectAsStateWithLifecycle()
+    val canManageKesepakatanBersama by viewModel.canManageKesepakatanBersama.collectAsStateWithLifecycle()
     val isUploadingStudentPhoto by viewModel.isUploadingStudentPhoto.collectAsStateWithLifecycle()
 
     var showInfoPentingSheet by remember { mutableStateOf(false) }
@@ -316,6 +318,12 @@ fun AdminScreen(
     var showAdminClaimChristianSheet by remember { mutableStateOf(false) }
     var showAdminClaimHinduSheet by remember { mutableStateOf(false) }
     var showKelolaPasalPelanggaranSheet by remember { mutableStateOf(false) }
+    var showKesepakatanBersamaSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(showKesepakatanBersamaSheet) {
+        if (showKesepakatanBersamaSheet) {
+            viewModel.syncKesepakatanBersamaOnlineQuietly()
+        }
+    }
     var showSecurityMaintenanceSheet by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showImportStudentsDialog by remember { mutableStateOf(false) }
@@ -1113,11 +1121,13 @@ fun AdminScreen(
                             christianCount = christianSchoolStudents.size,
                             hinduCount = hinduSchoolStudents.size,
                             pelanggaranRulesCount = activePelanggaranRuleSpecs.size,
+                            kesepakatanCount = kesepakatanCategories.size,
                             isEn = isEn,
                             onSelectTab = { tabIdx -> activeAdminPage = tabIdx },
                             onOpenClaimChristian = { showAdminClaimChristianSheet = true },
                             onOpenClaimHindu = { showAdminClaimHinduSheet = true },
                             onOpenKelolaPasalPelanggaran = { showKelolaPasalPelanggaranSheet = true },
+                            onOpenKesepakatanBersama = { showKesepakatanBersamaSheet = true },
                             onOpenSchoolProfile = { showEditSchoolDialog = true },
                             onOpenCsvBackupSheet = { showCsvBackupSheet = true },
                             onOpenSecuritySheet = { showSecurityMaintenanceSheet = true }
@@ -5473,6 +5483,42 @@ fun AdminScreen(
                 viewModel.resetSchoolPelanggaranRulesToDefault { _, msg ->
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
+            }
+        )
+    }
+
+    if (showKesepakatanBersamaSheet) {
+        com.example.ui.dialogs.KesepakatanBersamaSheet(
+            categories = kesepakatanCategories,
+            canManage = canManageKesepakatanBersama,
+            schoolName = schoolProfile.schoolName.ifBlank { schoolProfile.shortName },
+            onRefresh = { viewModel.syncKesepakatanBersamaOnlineQuietly() },
+            onSaveCategory = { existing, name, desc, onResult ->
+                viewModel.saveKesepakatanCategory(
+                    existingCategory = existing,
+                    name = name,
+                    description = desc,
+                    onResult = onResult
+                )
+            },
+            onDeleteCategory = { category, onResult ->
+                viewModel.deleteKesepakatanCategory(category, onResult)
+            },
+            onSaveClause = { category, existing, numberLabel, title, content, onResult ->
+                viewModel.saveKesepakatanClause(
+                    category = category,
+                    existingClause = existing,
+                    numberLabel = numberLabel,
+                    title = title,
+                    content = content,
+                    onResult = onResult
+                )
+            },
+            onDeleteClause = { category, clauseId, onResult ->
+                viewModel.deleteKesepakatanClause(category, clauseId, onResult)
+            },
+            onDismiss = {
+                showKesepakatanBersamaSheet = false
             }
         )
     }

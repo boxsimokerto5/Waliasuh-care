@@ -137,6 +137,9 @@ class DashboardModalState {
     // Modul Catatan Jurnal & Aturan Bersama
     var showSharedJournalSheet by mutableStateOf(false)
 
+    // Modul Kesepakatan Bersama (Kategori & Pasal dengan Riwayat Perubahan Permanen)
+    var showKesepakatanBersamaSheet by mutableStateOf(false)
+
     // Modul Al-Qur'an Digital Berbingkai Kaligrafi (di Hub Mengaji)
     var showQuranSheet by mutableStateOf(false)
 

@@ -194,6 +194,13 @@ fun dashboardIconUiMeta(key: DashboardIconKey, isEn: Boolean): DashboardIconUiMe
             tileBg = Color(0xFFFFF7ED),
             tileBorder = Color(0xFFFED7AA)
         )
+        DashboardIconKey.KESEPAKATAN_BERSAMA -> DashboardIconUiMeta(
+            key = key,
+            title = if (isEn) "Agreements" else "Kesepakatan",
+            imageRes = R.drawable.kesepakatan_icon_1797325669097,
+            tileBg = Color(0xFFF5F0FF),
+            tileBorder = Color(0xFFDDD6FE)
+        )
     }
 }
 
@@ -258,6 +265,7 @@ fun QuickMenuTiles(
     onOpenAbsenSholat: () -> Unit = {},
     onOpenBible: () -> Unit = {},
     onOpenSharedJournal: () -> Unit = {},
+    onOpenKesepakatanBersama: () -> Unit = {},
     todayPlansCount: Int = 0,
     inpatientCount: Int = 0,
     studentsCount: Int = 0,
@@ -287,6 +295,7 @@ fun QuickMenuTiles(
     unreadInfoPentingCount: Int = 0,
     bibleSavedCount: Int = 0,
     sharedJournalCount: Int = 0,
+    kesepakatanCount: Int = 0,
     christianStudentsCount: Int = 0,
     christianWorshipTodayCount: Int = 0,
     hinduStudentsCount: Int = 0,
@@ -578,6 +587,20 @@ fun QuickMenuTiles(
                     badgeBg = Color(0xFFD97706),
                     testTag = "category_hindu",
                     onClick = { onOpenCategoryHub(DashboardCategoryHub.HINDU) }
+                )
+            }
+            DashboardIconKey.KESEPAKATAN_BERSAMA -> {
+                val kesepakatanBadge = if (kesepakatanCount > 0) {
+                    "$kesepakatanCount ${if (isEn) "Topics" else "Topik"}"
+                } else {
+                    if (isEn) "Rules" else "Pasal"
+                }
+                GridTileSpec(
+                    meta = meta,
+                    badgeText = kesepakatanBadge,
+                    badgeBg = Color(0xFF7C3AED),
+                    testTag = "tile_kesepakatan_bersama",
+                    onClick = onOpenKesepakatanBersama
                 )
             }
         }

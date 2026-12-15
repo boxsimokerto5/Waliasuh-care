@@ -366,11 +366,13 @@ fun AdminQuickMenuGridCard(
     christianCount: Int = 0,
     hinduCount: Int = 0,
     pelanggaranRulesCount: Int = 52,
+    kesepakatanCount: Int = 0,
     isEn: Boolean,
     onSelectTab: (Int) -> Unit,
     onOpenClaimChristian: () -> Unit = {},
     onOpenClaimHindu: () -> Unit = {},
     onOpenKelolaPasalPelanggaran: () -> Unit = {},
+    onOpenKesepakatanBersama: () -> Unit = {},
     onOpenSchoolProfile: () -> Unit,
     onOpenCsvBackupSheet: () -> Unit,
     onOpenSecuritySheet: () -> Unit,
@@ -516,6 +518,18 @@ fun AdminQuickMenuGridCard(
                 isActive = false,
                 testTag = "tile_admin_hub_pelanggaran_rules",
                 onClick = onOpenKelolaPasalPelanggaran
+            ),
+            AdminMenuTileSpec(
+                title = if (isEn) "Agreements" else "Kesepakatan",
+                imageRes = R.drawable.kesepakatan_icon_1797325669097,
+                tileBg = Color(0xFFF5F0FF),
+                tileBorder = Color(0xFFDDD6FE),
+                activeAccent = Color(0xFF7C3AED),
+                badgeText = if (kesepakatanCount > 0) "$kesepakatanCount Topik" else (if (isEn) "Rules" else "Pasal"),
+                badgeBg = Color(0xFF7C3AED),
+                isActive = false,
+                testTag = "tile_admin_hub_kesepakatan",
+                onClick = onOpenKesepakatanBersama
             )
         )
     )
