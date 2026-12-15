@@ -738,8 +738,10 @@ object WaliNotificationCenter {
         val activeViolations = snapshot.pelanggaranRecords.filter { !it.isDeleted }
         activeViolations
             .filter { rec ->
+                val cat = PedomanRiskCategory.fromCode(rec.riskCategory)
                 rec.followUpStatus != PelanggaranHelper.STATUS_SELESAI &&
-                    PedomanRiskCategory.fromCode(rec.riskCategory) != PedomanRiskCategory.RINGAN
+                    cat != PedomanRiskCategory.RINGAN &&
+                    !cat.isReward
             }
             .sortedWith(
                 compareByDescending<PelanggaranRecord> { PelanggaranHelper.isSlaOverdue(it, now) }
@@ -798,22 +800,18 @@ object WaliNotificationCenter {
             }
 
         snapshot.students.forEach { st ->
-            val summary = PedomanPelanggaranCatalog.evaluateCumulativeStage(
-                totalPoints = PelanggaranHelper.recordsForStudent(activeViolations, st).sumOf { it.points.coerceAtLeast(0) },
-                hasBeratOrEscalated = PelanggaranHelper.recordsForStudent(activeViolations, st).any {
-                    PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.BERAT || it.escalatedToSatgasPusat
-                }
-            )
-            val stRecs = PelanggaranHelper.recordsForStudent(activeViolations, st)
-            val totalPts = stRecs.sumOf { it.points.coerceAtLeast(0) }
+            val stSummary = PelanggaranHelper.computeStudentSummary(activeViolations, st, now)
+            val summary = stSummary.thresholdBand
+            val stRecs = PelanggaranHelper.recordsForStudent(activeViolations, st).filter { !PelanggaranHelper.isRewardRecord(it) }
+            val totalPts = stSummary.totalPoints
             val hasConfidentialOnly = stRecs.any { PelanggaranHelper.isRecordConfidential(it) }
-            if (totalPts >= 20 && stRecs.any { it.followUpStatus != PelanggaranHelper.STATUS_SELESAI }) {
+            if ((totalPts >= 20 || stSummary.hasBeratOrEscalated) && stSummary.openCasesCount > 0) {
                 val latestTs = stRecs.maxOfOrNull { maxOf(it.updatedAt, it.incidentDate) } ?: now
                 items.add(
                     WaliNotificationItem(
                         key = "PELANGGARAN_STAGE:${st.id}:${summary.code}:$totalPts",
                         category = WaliNotifCategory.PELANGGARAN_SLA,
-                        priority = if (totalPts >= 50) WaliNotifPriority.HIGH else WaliNotifPriority.MEDIUM,
+                        priority = if (totalPts >= 50 || stSummary.hasBeratOrEscalated) WaliNotifPriority.HIGH else WaliNotifPriority.MEDIUM,
                         titleId = if (hasConfidentialOnly) {
                             "Ambang Pembinaan Siswa (${summary.pointRangeLabel})"
                         } else {

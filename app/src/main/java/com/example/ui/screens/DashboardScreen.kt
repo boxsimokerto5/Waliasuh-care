@@ -2926,6 +2926,14 @@ private fun DashboardVisitAndParentModalsHost(
             onInputPelanggaran = { target ->
                 modalState.visitStudentForDetail = null
                 modalState.pelanggaranRecordToEdit = null
+                modalState.pelanggaranPreselectedRuleCode = null
+                modalState.pelanggaranInputTargetStudent = target
+                modalState.showPelanggaranInputDialog = true
+            },
+            onInputReward = { target ->
+                modalState.visitStudentForDetail = null
+                modalState.pelanggaranRecordToEdit = null
+                modalState.pelanggaranPreselectedRuleCode = "K-01"
                 modalState.pelanggaranInputTargetStudent = target
                 modalState.showPelanggaranInputDialog = true
             },

@@ -50,7 +50,21 @@ enum class PedomanRiskCategory(
         slaLabelEn = "Initial Action ≤ 24 Hours • Central Task Force",
         accentHex = 0xFFDC2626,
         bgHex = 0xFFFEF2F2
+    ),
+    REWARD(
+        code = "REWARD",
+        labelId = "Kebaikan / Reward",
+        labelEn = "Good Deeds / Reward",
+        riskLevelId = "Pengurangan Poin & Apresiasi",
+        slaHours = 0,
+        slaLabelId = "Pengurangan Poin Pelanggaran & Apresiasi",
+        slaLabelEn = "Point Reduction & Appreciation",
+        accentHex = 0xFF0D9488,
+        bgHex = 0xFFCCFBF1
     );
+
+    val isReward: Boolean
+        get() = this == REWARD
 
     companion object {
         fun fromCode(raw: String?): PedomanRiskCategory {
@@ -224,7 +238,11 @@ data class StudentDisciplineSummary(
     val overdueSlaCount: Int,
     val hasBeratOrEscalated: Boolean,
     val thresholdBand: CumulativeThresholdBand,
-    val latestRecord: PelanggaranRecord?
+    val latestRecord: PelanggaranRecord?,
+    val grossViolationPoints: Int = totalPoints,
+    val totalRewardPoints: Int = 0,
+    val appreciationPoints: Int = 0,
+    val rewardCount: Int = 0
 )
 
 data class SchoolPelanggaranStats(
@@ -235,12 +253,14 @@ data class SchoolPelanggaranStats(
     val beratCount: Int,
     val overdueSlaCount: Int,
     val escalatedCount: Int,
-    val studentsWithPointsCount: Int
+    val studentsWithPointsCount: Int,
+    val rewardRecordsCount: Int = 0,
+    val totalRewardPointsAwarded: Int = 0
 )
 
 object PedomanPelanggaranCatalog {
 
-    val RULES: List<PelanggaranRuleSpec> = listOf(
+    val VIOLATION_RULES: List<PelanggaranRuleSpec> = listOf(
         // RINGAN (R-01 .. R-24) — 24 Pasal
         PelanggaranRuleSpec(1, "R-01", PedomanRiskCategory.RINGAN, "Terlambat masuk ruang kelas tanpa alasan sah.", 5, "Teguran lisan tertutup, klarifikasi alasan keterlambatan, dan refleksi disiplin waktu."),
         PelanggaranRuleSpec(2, "R-02", PedomanRiskCategory.RINGAN, "Terlambat mengikuti apel pagi, upacara bendera, atau kegiatan pembinaan rutin.", 5, "Teguran lisan tertutup serta pembinaan kesadaran tata tertib kegiatan bersama."),
@@ -300,11 +320,25 @@ object PedomanPelanggaranCatalog {
         PelanggaranRuleSpec(52, "B-12", PedomanRiskCategory.BERAT, "Merusak, membongkar, atau menghilangkan sarana-prasarana secara berat maupun memicu bahaya kebakaran/keselamatan.", 75, "Penanganan awal ≤ 1×24 jam: mitigasi bahaya/api/listrik, pengamanan area, laporan Kepala Sekolah & wajib eskalasi Satgas Pusat.")
     )
 
+    val DEFAULT_REWARD_RULES: List<PelanggaranRuleSpec> = listOf(
+        // KEBAIKAN / REWARD (K-01 .. K-08) — 8 Pasal Pengurangan Poin & Apresiasi
+        PelanggaranRuleSpec(53, "K-01", PedomanRiskCategory.REWARD, "Melaksanakan puasa sunnah (Senin-Kamis / Ayyamul Bidh / Daud) secara tertib dan penuh.", 2, "Verifikasi Wali Asuh pada catatan puasa sunnah. Mengurangi poin pelanggaran atau menjadi poin apresiasi."),
+        PelanggaranRuleSpec(54, "K-02", PedomanRiskCategory.REWARD, "Menyelesaikan hukuman edukatif, sanksi pembinaan, atau tugas restoratif dengan tuntas dan bertanggung jawab.", 5, "Verifikasi Wali Asuh/Satgas SR. Mengurangi skor poin tanpa menghapus catatan pelanggaran berat atau penanganan darurat."),
+        PelanggaranRuleSpec(55, "K-03", PedomanRiskCategory.REWARD, "Menjaga ketertiban ibadah berjamaah, doa rutin, atau kegiatan keagamaan penuh tanpa absen.", 2, "Apresiasi kedisiplinan spiritual harian yang konsisten di sekolah dan asrama."),
+        PelanggaranRuleSpec(56, "K-04", PedomanRiskCategory.REWARD, "Membantu menjaga kebersihan, kerapian, dan ketertiban kamar, kelas, atau area asrama secara sukarela.", 3, "Apresiasi inisiatif kepedulian kebersihan dan tanggung jawab lingkungan bersama."),
+        PelanggaranRuleSpec(57, "K-05", PedomanRiskCategory.REWARD, "Menunjukkan sikap tolong-menolong, jujur, atau kepedulian sosial positif kepada teman dan warga asrama.", 3, "Apresiasi karakter mulia, empati, dan keteladanan pergaulan positif."),
+        PelanggaranRuleSpec(58, "K-06", PedomanRiskCategory.REWARD, "Meraih prestasi akademik, hafalan, lomba, atau karya positif yang membanggakan sekolah/asrama.", 5, "Dokumentasikan capaian prestasi siswa dan berikan pengakuan apresiasi di hadapan teman sebaya."),
+        PelanggaranRuleSpec(59, "K-07", PedomanRiskCategory.REWARD, "Menunjukkan keteladanan disiplin, kerapian, dan adab sopan santun penuh selama sepekan tanpa pelanggaran.", 4, "Evaluasi mingguan Wali Asuh sebagai penguatan perilaku positif (positive reinforcement)."),
+        PelanggaranRuleSpec(60, "K-08", PedomanRiskCategory.REWARD, "Menjalankan tugas pengabdian sosial, piket ekstra, atau bakti asrama secara amanah.", 5, "Verifikasi pembina kegiatan atas komitmen pengabdian restoratif siswa.")
+    )
+
+    val RULES: List<PelanggaranRuleSpec> = VIOLATION_RULES + DEFAULT_REWARD_RULES
+
     private val byCodeMap: Map<String, PelanggaranRuleSpec> =
         RULES.associateBy { it.code.uppercase(Locale.ROOT) }
 
     val SENSITIVE_RULE_CODES: Set<String> =
-        RULES.filter { it.isMandatorySensitive && it.category == PedomanRiskCategory.BERAT }
+        VIOLATION_RULES.filter { it.isMandatorySensitive && it.category == PedomanRiskCategory.BERAT }
             .map { it.code }
             .toSet()
 
@@ -352,6 +386,32 @@ object PedomanPelanggaranCatalog {
         }
     }
 
+    fun defaultRewardRules(
+        schoolId: String,
+        updatedBy: String = "Sistem",
+        nowMillis: Long = 0L
+    ): List<PelanggaranRule> {
+        val cleanSchool = schoolId.trim().ifBlank { "SRT1-KDR" }
+        return DEFAULT_REWARD_RULES.map { spec ->
+            PelanggaranRule(
+                id = 0L,
+                schoolId = cleanSchool,
+                sortOrder = spec.number,
+                code = spec.code,
+                riskCategory = spec.category.code,
+                description = spec.description,
+                defaultPoints = spec.defaultPoints,
+                initialHandling = spec.initialHandling,
+                isMandatorySensitive = false,
+                isActive = true,
+                isDeleted = false,
+                updatedBy = updatedBy,
+                createdAt = nowMillis,
+                updatedAt = nowMillis
+            )
+        }
+    }
+
     fun resolveRulesForSchool(
         schoolRules: List<PelanggaranRule>,
         schoolId: String = "",
@@ -382,6 +442,7 @@ object PedomanPelanggaranCatalog {
             PedomanRiskCategory.RINGAN -> "R"
             PedomanRiskCategory.SEDANG -> "S"
             PedomanRiskCategory.BERAT -> "B"
+            PedomanRiskCategory.REWARD -> "K"
         }
         val existingNums = existingRules
             .filter { !it.isDeleted }
@@ -423,6 +484,12 @@ object PelanggaranHelper {
     const val LOG_PARENT_NOTIFIED = "KABAR_ORTU"
     const val LOG_RESOLVED = "SELESAI_PEMBINAAN"
     const val LOG_DELETE = "HAPUS_KASUS"
+    const val LOG_REWARD = "REWARD_KEBAIKAN"
+    const val LOG_PUNISHMENT_REDUCTION = "PENEBUSAN_HUKUMAN"
+
+    fun isRewardRecord(record: PelanggaranRecord): Boolean {
+        return PedomanRiskCategory.fromCode(record.riskCategory).isReward
+    }
 
     val LOCATIONS: List<String> = listOf(
         "Kelas",
@@ -491,6 +558,7 @@ object PelanggaranHelper {
 
     fun isSlaOverdue(record: PelanggaranRecord, nowMillis: Long = System.currentTimeMillis()): Boolean {
         if (record.isDeleted) return false
+        if (isRewardRecord(record)) return false
         if (record.followUpStatus == STATUS_SELESAI) return false
         if (record.slaDeadlineAt <= 0L) return false
         return nowMillis > record.slaDeadlineAt
@@ -502,6 +570,9 @@ object PelanggaranHelper {
         isEn: Boolean = false
     ): String {
         val cat = PedomanRiskCategory.fromCode(record.riskCategory)
+        if (cat.isReward) {
+            return if (isEn) "Point Reduction & Appreciation" else "Pengurangan Poin & Apresiasi"
+        }
         if (record.followUpStatus == STATUS_SELESAI) {
             return if (isEn) "SLA Met / Closed" else "Penanganan Selesai"
         }
@@ -597,16 +668,23 @@ object PelanggaranHelper {
         nowMillis: Long = System.currentTimeMillis()
     ): StudentDisciplineSummary {
         val stRecs = recordsForStudent(records, student)
-        val totalPts = stRecs.sumOf { it.points.coerceAtLeast(0) }
-        val ringan = stRecs.count { PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.RINGAN }
-        val sedang = stRecs.count { PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.SEDANG }
-        val berat = stRecs.count { PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.BERAT }
-        val openCases = stRecs.count { it.followUpStatus != STATUS_SELESAI }
-        val overdue = stRecs.count { isSlaOverdue(it, nowMillis) }
-        val hasBerat = berat > 0 || stRecs.any { it.escalatedToSatgasPusat }
+        val violationRecs = stRecs.filter { !isRewardRecord(it) }
+        val rewardRecs = stRecs.filter { isRewardRecord(it) }
+        val grossViolationPts = violationRecs.sumOf { it.points.coerceAtLeast(0) }
+        val totalRewardPts = rewardRecs.sumOf { it.points.coerceAtLeast(0) }
+        // Poin pelanggaran tidak pernah minus; kelebihan poin kebaikan otomatis berubah menjadi Poin Apresiasi.
+        val netViolationPts = (grossViolationPts - totalRewardPts).coerceAtLeast(0)
+        val appreciationPts = (totalRewardPts - grossViolationPts).coerceAtLeast(0)
+        val ringan = violationRecs.count { PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.RINGAN }
+        val sedang = violationRecs.count { PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.SEDANG }
+        val berat = violationRecs.count { PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.BERAT }
+        val openCases = violationRecs.count { it.followUpStatus != STATUS_SELESAI }
+        val overdue = violationRecs.count { isSlaOverdue(it, nowMillis) }
+        // Untuk pelanggaran Berat, catatan pelanggaran & status penanganan darurat tetap utuh meski poin berkurang.
+        val hasBerat = berat > 0 || violationRecs.any { it.escalatedToSatgasPusat }
         return StudentDisciplineSummary(
             student = student,
-            totalPoints = totalPts,
+            totalPoints = netViolationPts,
             ringanCount = ringan,
             sedangCount = sedang,
             beratCount = berat,
@@ -614,8 +692,12 @@ object PelanggaranHelper {
             openCasesCount = openCases,
             overdueSlaCount = overdue,
             hasBeratOrEscalated = hasBerat,
-            thresholdBand = PedomanPelanggaranCatalog.evaluateCumulativeStage(totalPts, hasBerat),
-            latestRecord = stRecs.firstOrNull()
+            thresholdBand = PedomanPelanggaranCatalog.evaluateCumulativeStage(netViolationPts, hasBerat),
+            latestRecord = stRecs.firstOrNull(),
+            grossViolationPoints = grossViolationPts,
+            totalRewardPoints = totalRewardPts,
+            appreciationPoints = appreciationPts,
+            rewardCount = rewardRecs.size
         )
     }
 
@@ -623,16 +705,20 @@ object PelanggaranHelper {
         records: List<PelanggaranRecord>,
         nowMillis: Long = System.currentTimeMillis()
     ): SchoolPelanggaranStats {
-        val active = records.filter { !it.isDeleted }
+        val activeAll = records.filter { !it.isDeleted }
+        val activeViolations = activeAll.filter { !isRewardRecord(it) }
+        val activeRewards = activeAll.filter { isRewardRecord(it) }
         return SchoolPelanggaranStats(
-            totalCases = active.size,
-            activeCases = active.count { it.followUpStatus != STATUS_SELESAI },
-            ringanCount = active.count { PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.RINGAN },
-            sedangCount = active.count { PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.SEDANG },
-            beratCount = active.count { PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.BERAT },
-            overdueSlaCount = active.count { isSlaOverdue(it, nowMillis) },
-            escalatedCount = active.count { it.escalatedToSatgasPusat || it.followUpStatus == STATUS_ESKALASI_PUSAT },
-            studentsWithPointsCount = active.map { it.studentId.takeIf { id -> id > 0L } ?: it.studentName.lowercase(Locale.ROOT) }.distinct().size
+            totalCases = activeViolations.size,
+            activeCases = activeViolations.count { it.followUpStatus != STATUS_SELESAI },
+            ringanCount = activeViolations.count { PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.RINGAN },
+            sedangCount = activeViolations.count { PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.SEDANG },
+            beratCount = activeViolations.count { PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.BERAT },
+            overdueSlaCount = activeViolations.count { isSlaOverdue(it, nowMillis) },
+            escalatedCount = activeViolations.count { it.escalatedToSatgasPusat || it.followUpStatus == STATUS_ESKALASI_PUSAT },
+            studentsWithPointsCount = activeViolations.map { it.studentId.takeIf { id -> id > 0L } ?: it.studentName.lowercase(Locale.ROOT) }.distinct().size,
+            rewardRecordsCount = activeRewards.size,
+            totalRewardPointsAwarded = activeRewards.sumOf { it.points.coerceAtLeast(0) }
         )
     }
 

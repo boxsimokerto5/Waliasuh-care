@@ -86,6 +86,9 @@ fun PelanggaranPedomanSheet(
     val beratCount = remember(effectiveRules) {
         effectiveRules.count { it.category == PedomanRiskCategory.BERAT }
     }
+    val rewardCount = remember(effectiveRules) {
+        effectiveRules.count { it.category == PedomanRiskCategory.REWARD }
+    }
 
     val filteredRules = remember(effectiveRules, selectedCategory, searchQuery) {
         val q = searchQuery.trim()
@@ -118,7 +121,7 @@ fun PelanggaranPedomanSheet(
             ) {
                 PopupGradientHeader(
                     title = if (isEn) "${effectiveRules.size}-Rule Conduct Guidelines" else "Pedoman Acuan ${effectiveRules.size} Pasal Pelanggaran",
-                    subtitle = if (isEn) "$ringanCount Minor • $sedangCount Moderate • $beratCount Severe • Cumulative Bands" else "$ringanCount Ringan • $sedangCount Sedang • $beratCount Berat • Ambang Akumulasi",
+                    subtitle = if (isEn) "$ringanCount Minor • $sedangCount Mod • $beratCount Severe • $rewardCount Reward" else "$ringanCount Ringan • $sedangCount Sedang • $beratCount Berat • $rewardCount Kebaikan",
                     icon = Icons.Default.MenuBook,
                     palette = PopupHeaderPalettes.AmberBronze,
                     onDismiss = onDismiss,
@@ -184,6 +187,43 @@ fun PelanggaranPedomanSheet(
                                         }
                                     }
                                 }
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFCCFBF1)),
+                                    border = BorderStroke(1.dp, Color(0xFF0D9488).copy(alpha = 0.4f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.width(245.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF0D9488)) {
+                                            Text(
+                                                text = if (isEn) "★ Reward & Appreciation" else "★ Kebaikan & Apresiasi",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = if (isEn) "Never Negative → Appreciation" else "Tidak Minus → Jadi Apresiasi",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF0F172A)
+                                        )
+                                        Text(
+                                            text = if (isEn) {
+                                                "Good deeds & completed punishments reduce points across all levels; surplus becomes Appreciation. Severe records & emergency Satgas handling stay intact."
+                                            } else {
+                                                "Kebaikan & penebusan hukuman mengurangi poin Ringan/Sedang/Berat (kelebihan jadi Poin Apresiasi). Catatan Berat & penanganan darurat tetap terjaga."
+                                            },
+                                            fontSize = 10.5.sp,
+                                            lineHeight = 14.sp,
+                                            color = Color(0xFF115E59)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -227,10 +267,16 @@ fun PelanggaranPedomanSheet(
 
                     items(filteredRules, key = { it.code }) { rule ->
                         val catColor = Color(rule.category.accentHex)
+                        val isRewardRule = rule.category.isReward
                         Card(
                             shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isRewardRule) Color(0xFFF0FDFA) else MaterialTheme.colorScheme.surface
+                            ),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isRewardRule) Color(0xFF99F6E4) else MaterialTheme.colorScheme.outlineVariant
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("pedoman_rule_card_${rule.code}")
@@ -258,8 +304,9 @@ fun PelanggaranPedomanSheet(
                                             )
                                         }
                                         Surface(shape = RoundedCornerShape(6.dp), color = Color(rule.category.bgHex)) {
+                                            val ptsPrefix = if (isRewardRule) "-" else "+"
                                             Text(
-                                                text = "${if (isEn) rule.category.labelEn else rule.category.labelId} • +${rule.defaultPoints} Poin",
+                                                text = "${if (isEn) rule.category.labelEn else rule.category.labelId} • $ptsPrefix${rule.defaultPoints} Poin",
                                                 fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = catColor,
@@ -305,7 +352,7 @@ fun PelanggaranPedomanSheet(
                                         .padding(horizontal = 9.dp, vertical = 6.dp)
                                 ) {
                                     Text(
-                                        text = "${if (isEn) "Initial Handling" else "Penanganan Awal"}: ${rule.initialHandling}",
+                                        text = "${if (isRewardRule) (if (isEn) "Criteria" else "Keterangan") else (if (isEn) "Initial Handling" else "Penanganan Awal")}: ${rule.initialHandling}",
                                         fontSize = 11.sp,
                                         lineHeight = 15.sp,
                                         color = Color(0xFF1E293B)
@@ -336,7 +383,11 @@ fun PelanggaranPedomanSheet(
                                     ) {
                                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(if (isEn) "Use Rule" else "Catat Pasal", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = if (isRewardRule) (if (isEn) "Log Reward" else "Catat Kebaikan") else (if (isEn) "Use Rule" else "Catat Pasal"),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
                             }

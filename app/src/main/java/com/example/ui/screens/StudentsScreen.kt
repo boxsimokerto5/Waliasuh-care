@@ -121,6 +121,7 @@ fun StudentsScreen(
     var studentForKartuMengaji by remember { mutableStateOf<ChildStudent?>(null) }
     var studentForPelanggaranInput by remember { mutableStateOf<ChildStudent?>(null) }
     var pelanggaranRecordToEdit by remember { mutableStateOf<PelanggaranRecord?>(null) }
+    var pelanggaranPreselectedRuleCode by remember { mutableStateOf<String?>(null) }
 
     val rawFilteredStudents = students.filter { student ->
         if (searchQuery.isBlank()) true
@@ -533,11 +534,19 @@ fun StudentsScreen(
             onInputPelanggaran = if (medicalOnlyMode) null else { target ->
                 selectedStudentForDetail = null
                 pelanggaranRecordToEdit = null
+                pelanggaranPreselectedRuleCode = null
+                studentForPelanggaranInput = target
+            },
+            onInputReward = if (medicalOnlyMode) null else { target ->
+                selectedStudentForDetail = null
+                pelanggaranRecordToEdit = null
+                pelanggaranPreselectedRuleCode = "K-01"
                 studentForPelanggaranInput = target
             },
             onEditPelanggaranRecord = if (medicalOnlyMode) null else { rec ->
                 selectedStudentForDetail = null
                 pelanggaranRecordToEdit = rec
+                pelanggaranPreselectedRuleCode = null
                 studentForPelanggaranInput = student
             },
             onDeletePelanggaranRecord = if (medicalOnlyMode) null else { rec ->
@@ -567,6 +576,7 @@ fun StudentsScreen(
             existingRecords = pelanggaranRecords,
             initialStudent = target,
             recordToEdit = pelanggaranRecordToEdit,
+            preselectedRuleCode = pelanggaranPreselectedRuleCode,
             currentUsername = currentUsername,
             currentWaliName = waliName,
             availableRules = activePelanggaranRuleSpecs,
@@ -574,8 +584,9 @@ fun StudentsScreen(
             onDismiss = {
                 studentForPelanggaranInput = null
                 pelanggaranRecordToEdit = null
+                pelanggaranPreselectedRuleCode = null
             },
-            onSave = { st, ruleCode, title, chronology, location, witnesses, evidenceUri, initialHandling, followUp, incidentDate, isConf, escalateNow, parentNotified, existing ->
+            onSaveWithCustomPoints = { st, ruleCode, title, chronology, location, witnesses, evidenceUri, initialHandling, followUp, incidentDate, isConf, escalateNow, parentNotified, existing, customPts ->
                 viewModel.savePelanggaranRecord(
                     student = st,
                     ruleCode = ruleCode,
@@ -590,12 +601,14 @@ fun StudentsScreen(
                     isConfidential = isConf,
                     escalateNow = escalateNow,
                     parentNotified = parentNotified,
-                    existingRecord = existing
+                    existingRecord = existing,
+                    customPointsOverride = customPts
                 ) { ok, msg, _ ->
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     if (ok) {
                         studentForPelanggaranInput = null
                         pelanggaranRecordToEdit = null
+                        pelanggaranPreselectedRuleCode = null
                     }
                 }
             }

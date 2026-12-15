@@ -113,7 +113,7 @@ fun KelolaPasalPelanggaranSheet(
     }
 
     var searchQuery by remember { mutableStateOf("") }
-    var filterKey by remember { mutableStateOf("ALL") } // ALL, RINGAN, SEDANG, BERAT, INACTIVE
+    var filterKey by remember { mutableStateOf("ALL") } // ALL, RINGAN, SEDANG, BERAT, REWARD, INACTIVE
     var showEditorFor by remember { mutableStateOf<Pair<Boolean, PelanggaranRule?>>(false to null) }
     var pendingDeleteRule by remember { mutableStateOf<PelanggaranRule?>(null) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
@@ -129,6 +129,9 @@ fun KelolaPasalPelanggaranSheet(
     val beratCount = remember(effectiveRules) {
         effectiveRules.count { it.isActive && PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.BERAT }
     }
+    val rewardCount = remember(effectiveRules) {
+        effectiveRules.count { it.isActive && PedomanRiskCategory.fromCode(it.riskCategory) == PedomanRiskCategory.REWARD }
+    }
 
     val filteredRules = remember(effectiveRules, searchQuery, filterKey) {
         val q = searchQuery.trim()
@@ -137,6 +140,7 @@ fun KelolaPasalPelanggaranSheet(
                 "RINGAN" -> PedomanRiskCategory.fromCode(rule.riskCategory) == PedomanRiskCategory.RINGAN
                 "SEDANG" -> PedomanRiskCategory.fromCode(rule.riskCategory) == PedomanRiskCategory.SEDANG
                 "BERAT" -> PedomanRiskCategory.fromCode(rule.riskCategory) == PedomanRiskCategory.BERAT
+                "REWARD" -> PedomanRiskCategory.fromCode(rule.riskCategory) == PedomanRiskCategory.REWARD
                 "INACTIVE" -> !rule.isActive
                 else -> true
             }
@@ -167,11 +171,11 @@ fun KelolaPasalPelanggaranSheet(
                     .testTag("kelola_pasal_pelanggaran_sheet")
             ) {
                 PopupGradientHeader(
-                    title = if (isEn) "Manage Violation Rules & Points" else "Kelola Pasal & Poin Pelanggaran",
+                    title = if (isEn) "Manage Violation & Reward Rules" else "Kelola Pasal Pelanggaran & Kebaikan",
                     subtitle = if (isEn) {
-                        "$activeCount Active Rules ($ringanCount Minor • $sedangCount Mod • $beratCount Severe)"
+                        "$activeCount Active ($ringanCount Minor • $sedangCount Mod • $beratCount Severe • $rewardCount Reward)"
                     } else {
-                        "$activeCount Pasal Aktif ($ringanCount Ringan • $sedangCount Sedang • $beratCount Berat)"
+                        "$activeCount Pasal Aktif ($ringanCount Ringan • $sedangCount Sedang • $beratCount Berat • $rewardCount Kebaikan)"
                     },
                     icon = Icons.Default.Gavel,
                     palette = PopupHeaderPalettes.CrimsonRed,
@@ -252,7 +256,7 @@ fun KelolaPasalPelanggaranSheet(
                                 Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (isEn) "Reset 52" else "Reset 52 Pasal",
+                                    text = if (isEn) "Reset ${PedomanPelanggaranCatalog.RULES.size}" else "Reset ${PedomanPelanggaranCatalog.RULES.size} Pasal",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -324,6 +328,17 @@ fun KelolaPasalPelanggaranSheet(
                                         )
                                     }
                                 )
+                                FilterChip(
+                                    selected = filterKey == "REWARD",
+                                    onClick = { filterKey = "REWARD" },
+                                    label = {
+                                        Text(
+                                            if (isEn) "Reward ($rewardCount)" else "Kebaikan ($rewardCount)",
+                                            fontSize = 11.5.sp
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("chip_manage_filter_reward")
+                                )
                                 if (inactiveCount > 0) {
                                     FilterChip(
                                         selected = filterKey == "INACTIVE",
@@ -372,20 +387,25 @@ fun KelolaPasalPelanggaranSheet(
                     } else {
                         items(filteredRules, key = { "${it.code}_${it.id}" }) { rule ->
                             val category = PedomanRiskCategory.fromCode(rule.riskCategory)
+                            val isRewardRule = category.isReward
                             val catColor = Color(category.accentHex)
                             val usageCount = usageCountsByCode[rule.code.trim().uppercase(Locale.ROOT)] ?: 0
                             Card(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (rule.isActive) {
-                                        MaterialTheme.colorScheme.surface
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    containerColor = when {
+                                        !rule.isActive -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                        isRewardRule -> Color(0xFFF0FDFA)
+                                        else -> MaterialTheme.colorScheme.surface
                                     }
                                 ),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (rule.isActive) MaterialTheme.colorScheme.outlineVariant else Color(0xFF94A3B8)
+                                    when {
+                                        !rule.isActive -> Color(0xFF94A3B8)
+                                        isRewardRule -> Color(0xFF99F6E4)
+                                        else -> MaterialTheme.colorScheme.outlineVariant
+                                    }
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -421,8 +441,9 @@ fun KelolaPasalPelanggaranSheet(
                                                 shape = RoundedCornerShape(6.dp),
                                                 color = Color(category.bgHex)
                                             ) {
+                                                val ptsPrefix = if (isRewardRule) "-" else "+"
                                                 Text(
-                                                    text = "${if (isEn) category.labelEn else category.labelId} • +${rule.defaultPoints} Poin",
+                                                    text = "${if (isEn) category.labelEn else category.labelId} • $ptsPrefix${rule.defaultPoints} Poin",
                                                     fontSize = 10.5.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = catColor,
@@ -481,7 +502,7 @@ fun KelolaPasalPelanggaranSheet(
                                                 .padding(horizontal = 9.dp, vertical = 6.dp)
                                         ) {
                                             Text(
-                                                text = "${if (isEn) "Handling" else "Penanganan"}: ${rule.initialHandling}",
+                                                text = "${if (isRewardRule) (if (isEn) "Criteria" else "Keterangan") else (if (isEn) "Handling" else "Penanganan")}: ${rule.initialHandling}",
                                                 fontSize = 10.8.sp,
                                                 lineHeight = 14.5.sp,
                                                 color = Color(0xFF334155),
@@ -664,20 +685,21 @@ fun KelolaPasalPelanggaranSheet(
     }
 
     if (showResetConfirmDialog) {
+        val defaultCount = PedomanPelanggaranCatalog.RULES.size
         AlertDialog(
             onDismissRequest = { showResetConfirmDialog = false },
             title = {
                 Text(
-                    text = if (isEn) "Restore 52 Official Rules?" else "Pulihkan 52 Pasal Bawaan?",
+                    text = if (isEn) "Restore $defaultCount Official Rules?" else "Pulihkan $defaultCount Pasal Bawaan?",
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
                     text = if (isEn) {
-                        "This restores all 52 standard rules and default points for this school and removes any extra custom rules. Existing student violation history remains untouched."
+                        "This restores all $defaultCount standard rules (${PedomanPelanggaranCatalog.VIOLATION_RULES.size} violations & ${PedomanPelanggaranCatalog.DEFAULT_REWARD_RULES.size} good deeds/rewards) for this school and removes extra custom rules. Existing student history remains untouched."
                     } else {
-                        "Semua 52 pasal dan poin standar awal akan dipulihkan untuk sekolah ini, serta pasal tambahan kustom akan dihapus. Riwayat poin siswa yang sudah tercatat tidak akan berubah."
+                        "Semua $defaultCount pasal standar (${PedomanPelanggaranCatalog.VIOLATION_RULES.size} pelanggaran & ${PedomanPelanggaranCatalog.DEFAULT_REWARD_RULES.size} kebaikan/reward) akan dipulihkan untuk sekolah ini, serta pasal tambahan kustom akan dihapus. Riwayat poin siswa yang sudah tercatat tidak akan berubah."
                     },
                     fontSize = 13.sp,
                     lineHeight = 18.sp
@@ -799,7 +821,7 @@ private fun PasalPelanggaranEditorDialog(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                 Text(
-                    text = if (isEn) "Risk Category" else "Kategori Pelanggaran",
+                    text = if (isEn) "Category (Violation or Reward)" else "Kategori (Pelanggaran atau Kebaikan)",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -812,6 +834,9 @@ private fun PasalPelanggaranEditorDialog(
                             selected = category == cat,
                             onClick = {
                                 category = cat
+                                if (cat.isReward) {
+                                    isSensitive = false
+                                }
                                 if (!userEditedCode && existingRule == null) {
                                     codeText = PedomanPelanggaranCatalog.suggestNextCode(existingRules, cat)
                                 }
@@ -823,6 +848,7 @@ private fun PasalPelanggaranEditorDialog(
                                         PedomanRiskCategory.RINGAN -> 10
                                         PedomanRiskCategory.SEDANG -> 25
                                         PedomanRiskCategory.BERAT -> 75
+                                        PedomanRiskCategory.REWARD -> 2
                                     }
                                     pointsText = defaultPts.toString()
                                 }
@@ -832,7 +858,8 @@ private fun PasalPelanggaranEditorDialog(
                                     text = if (isEn) cat.labelEn else cat.labelId,
                                     fontSize = 11.5.sp
                                 )
-                            }
+                            },
+                            modifier = Modifier.testTag("chip_editor_cat_${cat.code.lowercase()}")
                         )
                     }
                 }
@@ -843,6 +870,7 @@ private fun PasalPelanggaranEditorDialog(
                     fontWeight = FontWeight.Medium
                 )
 
+                val isRewardCat = category.isReward
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -853,8 +881,8 @@ private fun PasalPelanggaranEditorDialog(
                             userEditedCode = true
                             codeText = it.uppercase(Locale.ROOT).take(12)
                         },
-                        label = { Text(if (isEn) "Code" else "Kode Pasal") },
-                        placeholder = { Text("R-25") },
+                        label = { Text(if (isRewardCat) (if (isEn) "Reward Code" else "Kode Kebaikan") else (if (isEn) "Code" else "Kode Pasal")) },
+                        placeholder = { Text(if (isRewardCat) "K-09" else "R-25") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                         modifier = Modifier
@@ -866,8 +894,8 @@ private fun PasalPelanggaranEditorDialog(
                         onValueChange = { raw ->
                             pointsText = raw.filter { it.isDigit() }.take(3)
                         },
-                        label = { Text(if (isEn) "Points" else "Bobot Poin") },
-                        placeholder = { Text("10") },
+                        label = { Text(if (isRewardCat) (if (isEn) "Points Reduced" else "Pengurangan Poin") else (if (isEn) "Points" else "Bobot Poin")) },
+                        placeholder = { Text(if (isRewardCat) "2" else "10") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
@@ -882,11 +910,12 @@ private fun PasalPelanggaranEditorDialog(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf(5, 10, 15, 20, 25, 30, 50, 75, 100).forEach { preset ->
+                    val presets = if (isRewardCat) listOf(1, 2, 3, 5, 10, 15, 20) else listOf(5, 10, 15, 20, 25, 30, 50, 75, 100)
+                    presets.forEach { preset ->
                         FilterChip(
                             selected = parsedPoints == preset,
                             onClick = { pointsText = preset.toString() },
-                            label = { Text("+$preset", fontSize = 10.5.sp) }
+                            label = { Text(if (isRewardCat) "-$preset" else "+$preset", fontSize = 10.5.sp) }
                         )
                     }
                 }
@@ -894,11 +923,17 @@ private fun PasalPelanggaranEditorDialog(
                 OutlinedTextField(
                     value = descriptionText,
                     onValueChange = { descriptionText = it },
-                    label = { Text(if (isEn) "Violation Description" else "Uraian Pelanggaran") },
+                    label = { Text(if (isRewardCat) (if (isEn) "Good Deed / Reward Description" else "Uraian Kebaikan / Reward") else (if (isEn) "Violation Description" else "Uraian Pelanggaran")) },
                     placeholder = {
                         Text(
-                            if (isEn) "Describe the conduct rule clearly..."
-                            else "Tuliskan bunyi pasal pelanggaran secara jelas..."
+                            if (isRewardCat) {
+                                if (isEn) "e.g. Completing Sunnah fasting or restorative task..."
+                                else "Misal: Melaksanakan puasa sunnah atau menyelesaikan pembinaan..."
+                            } else if (isEn) {
+                                "Describe the conduct rule clearly..."
+                            } else {
+                                "Tuliskan bunyi pasal pelanggaran secara jelas..."
+                            }
                         )
                     },
                     minLines = 2,
@@ -914,7 +949,7 @@ private fun PasalPelanggaranEditorDialog(
                         userEditedHandling = true
                         handlingText = it
                     },
-                    label = { Text(if (isEn) "Initial Handling Guidance" else "Panduan Penanganan Awal") },
+                    label = { Text(if (isRewardCat) (if (isEn) "Verification / Appreciation Criteria" else "Kriteria Verifikasi / Keterangan") else (if (isEn) "Initial Handling Guidance" else "Panduan Penanganan Awal")) },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier
@@ -922,24 +957,26 @@ private fun PasalPelanggaranEditorDialog(
                         .testTag("input_editor_rule_handling")
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isEn) "Mandatory Sensitive / Confidential" else "Mode Kasus Rahasia / Sensitif",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = if (isEn) "Restrict details to reporter & School Admin" else "Detail kasus otomatis dibatasi hanya pelapor & Admin",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                if (!isRewardCat) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isEn) "Mandatory Sensitive / Confidential" else "Mode Kasus Rahasia / Sensitif",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (isEn) "Restrict details to reporter & School Admin" else "Detail kasus otomatis dibatasi hanya pelapor & Admin",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = isSensitive, onCheckedChange = { isSensitive = it })
                     }
-                    Switch(checked = isSensitive, onCheckedChange = { isSensitive = it })
                 }
 
                 Row(
@@ -977,7 +1014,7 @@ private fun PasalPelanggaranEditorDialog(
                                     descriptionText.trim(),
                                     parsedPoints.coerceIn(0, 500),
                                     handlingText.trim(),
-                                    isSensitive,
+                                    if (category.isReward) false else isSensitive,
                                     isActive
                                 )
                             },

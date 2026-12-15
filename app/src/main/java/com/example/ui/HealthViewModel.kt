@@ -12158,6 +12158,26 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 repository.insertAllPelanggaranRules(seeded)
             } else {
+                // Pastikan pasal bawaan Kebaikan / Reward (K-01..K-08) ikut ter-seed pada sekolah lama
+                // hanya bila sekolah belum memiliki satu pun pasal kategori REWARD (termasuk yang dihapus).
+                val hasAnyRewardRule = existingAll.any { PedomanRiskCategory.fromCode(it.riskCategory).isReward }
+                if (!hasAnyRewardRule) {
+                    val now = System.currentTimeMillis()
+                    val existingCodes = existingAll.map { it.code.trim().uppercase() }.toSet()
+                    val rewardSeeded = PedomanPelanggaranCatalog.defaultRewardRules(
+                        schoolId = tenant,
+                        updatedBy = "Sistem",
+                        nowMillis = now
+                    ).filter { it.code.trim().uppercase() !in existingCodes }
+                        .map { rule ->
+                            rule.copy(
+                                id = com.example.data.remote.pocketbase.PbPelanggaranRuleDto.deterministicId(tenant, rule.code)
+                            )
+                        }
+                    if (rewardSeeded.isNotEmpty()) {
+                        repository.insertAllPelanggaranRules(rewardSeeded)
+                    }
+                }
                 // Bersihkan duplikat kode pasal jika pernah ter-seed ganda lintas perangkat
                 val grouped = existingAll.filter { !it.isDeleted }.groupBy { it.code.trim().uppercase() }
                 grouped.values.forEach { dupList ->
@@ -12175,7 +12195,31 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun materializeDefaultRulesIfNeeded(tenant: String): List<PelanggaranRule> {
         val existingAll = repository.getAllPelanggaranRulesIncludingDeletedList()
             .filter { it.schoolId.equals(tenant, ignoreCase = true) }
-        if (existingAll.isNotEmpty()) return existingAll
+        if (existingAll.isNotEmpty()) {
+            val hasAnyRewardRule = existingAll.any { PedomanRiskCategory.fromCode(it.riskCategory).isReward }
+            if (!hasAnyRewardRule) {
+                val now = System.currentTimeMillis()
+                val existingCodes = existingAll.map { it.code.trim().uppercase() }.toSet()
+                val rewardSeeded = PedomanPelanggaranCatalog.defaultRewardRules(
+                    schoolId = tenant,
+                    updatedBy = _waliName.value.trim().ifBlank { "Admin Sekolah" },
+                    nowMillis = now
+                ).filter { it.code.trim().uppercase() !in existingCodes }
+                    .map { rule ->
+                        rule.copy(
+                            id = com.example.data.remote.pocketbase.PbPelanggaranRuleDto.deterministicId(tenant, rule.code)
+                        )
+                    }
+                if (rewardSeeded.isNotEmpty()) {
+                    repository.insertAllPelanggaranRules(rewardSeeded)
+                    if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                        PocketBaseSyncManager.uploadPelanggaranRules(getApplication(), rewardSeeded)
+                    }
+                    return existingAll + rewardSeeded
+                }
+            }
+            return existingAll
+        }
         val now = System.currentTimeMillis()
         val seeded = PedomanPelanggaranCatalog.defaultSchoolRules(
             schoolId = tenant,
@@ -12260,7 +12304,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 description = cleanDesc,
                 defaultPoints = defaultPoints.coerceIn(0, 500),
                 initialHandling = cleanHandling,
-                isMandatorySensitive = isMandatorySensitive,
+                isMandatorySensitive = if (category.isReward) false else isMandatorySensitive,
                 isActive = isActive,
                 isDeleted = false,
                 updatedBy = actorName,
@@ -12268,14 +12312,15 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 updatedAt = maxOf(now, (existing?.updatedAt ?: 0L) + 1L)
             )
             repository.insertPelanggaranRule(savedRule)
+            val ptsPrefix = if (category.isReward) "-" else "+"
             onResult(
                 true,
                 if (existing != null) {
-                    if (isEn) "Rule $cleanCode updated (+${savedRule.defaultPoints} pts)."
-                    else "Pasal $cleanCode diperbarui (+${savedRule.defaultPoints} poin)."
+                    if (isEn) "Rule $cleanCode updated (${ptsPrefix}${savedRule.defaultPoints} pts)."
+                    else "Pasal $cleanCode diperbarui (${ptsPrefix}${savedRule.defaultPoints} poin)."
                 } else {
-                    if (isEn) "Rule $cleanCode added (+${savedRule.defaultPoints} pts)."
-                    else "Pasal baru $cleanCode ditambahkan (+${savedRule.defaultPoints} poin)."
+                    if (isEn) "Rule $cleanCode added (${ptsPrefix}${savedRule.defaultPoints} pts)."
+                    else "Pasal baru $cleanCode ditambahkan (${ptsPrefix}${savedRule.defaultPoints} poin)."
                 }
             )
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
@@ -12410,10 +12455,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             }
             val batch = softDeletedCustoms + restoredDefaults
             repository.insertAllPelanggaranRules(batch)
+            val totalDefaultCount = PedomanPelanggaranCatalog.RULES.size
             onResult(
                 true,
-                if (isEn) "52 default rules & points restored."
-                else "Pedoman 52 pasal & bobot poin resmi berhasil dipulihkan."
+                if (isEn) "$totalDefaultCount default violation & reward rules restored."
+                else "Pedoman $totalDefaultCount pasal pelanggaran & kebaikan resmi berhasil dipulihkan."
             )
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 PocketBaseSyncManager.uploadPelanggaranRules(getApplication(), batch)
@@ -12446,12 +12492,13 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         escalateNow: Boolean = false,
         parentNotified: Boolean = false,
         existingRecord: PelanggaranRecord? = null,
+        customPointsOverride: Int? = null,
         onResult: (Boolean, String, PelanggaranRecord?) -> Unit = { _, _, _ -> }
     ) {
         val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
         val role = _currentUserRole.value
         if (role == UserRole.PARENT || role == UserRole.NOT_LOGGED_IN) {
-            onResult(false, if (isEn) "Unauthorized role." else "Hanya Wali Asuh atau Admin yang dapat mencatat pelanggaran.", null)
+            onResult(false, if (isEn) "Unauthorized role." else "Hanya Wali Asuh atau Admin yang dapat mencatat pelanggaran atau kebaikan.", null)
             return
         }
         val isAdminUser = role == UserRole.ADMIN || role == UserRole.SUPERADMIN || isAnakSuperAdmin.value
@@ -12466,8 +12513,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         ) {
             onResult(
                 false,
-                if (isEn) "Only the reporter or School Admin can edit this violation record."
-                else "Hanya pelapor atau Admin Sekolah yang dapat mengubah catatan pelanggaran ini.",
+                if (isEn) "Only the reporter or School Admin can edit this record."
+                else "Hanya pelapor atau Admin Sekolah yang dapat mengubah catatan ini.",
                 null
             )
             return
@@ -12481,7 +12528,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         if (cleanChronology.isBlank() && title.trim().isBlank()) {
             onResult(
                 false,
-                if (isEn) "Please fill in the chronology or summary." else "Isi kronologi kejadian terlebih dahulu.",
+                if (isEn) "Please fill in the chronology or summary." else "Isi kronologi atau uraian catatan terlebih dahulu.",
                 null
             )
             return
@@ -12495,38 +12542,18 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             }
             val now = System.currentTimeMillis()
             val category = ruleSpec.category
-            val pts = ruleSpec.defaultPoints
+            val isReward = category.isReward
+            val pts = (customPointsOverride ?: ruleSpec.defaultPoints).coerceIn(0, 500)
 
             val existingForStudent = repository.getAllPelanggaranRecordsIncludingDeletedList()
                 .filter { !it.isDeleted && it.schoolId.equals(activeSchool, ignoreCase = true) && PelanggaranHelper.matchesStudent(it, student) }
 
-            val otherPoints = existingForStudent
-                .filter { existingRecord == null || it.id != existingRecord.id }
-                .sumOf { it.points.coerceAtLeast(0) }
-            val projectedTotal = otherPoints + pts
-            val isBerat = category == PedomanRiskCategory.BERAT
-            val shouldEscalate = escalateNow || isBerat || projectedTotal >= 80
-            val confidentialFinal = isConfidential || ruleSpec.isMandatorySensitive
-            val warningOrder = when {
-                existingRecord != null && existingRecord.riskCategory == PedomanRiskCategory.RINGAN.code -> existingRecord.verbalWarningOrder
-                category == PedomanRiskCategory.RINGAN -> PelanggaranHelper.nextVerbalWarningOrder(existingForStudent)
-                else -> 0
-            }
-            val resolvedStatus = when {
-                existingRecord?.followUpStatus == PelanggaranHelper.STATUS_SELESAI -> PelanggaranHelper.STATUS_SELESAI
-                shouldEscalate -> PelanggaranHelper.STATUS_ESKALASI_PUSAT
-                projectedTotal >= 50 -> PelanggaranHelper.STATUS_CASE_CONFERENCE
-                followUpActions.isNotBlank() || category == PedomanRiskCategory.RINGAN -> PelanggaranHelper.STATUS_PEMBINAAN
-                else -> existingRecord?.followUpStatus ?: PelanggaranHelper.STATUS_BARU
-            }
-            val slaDeadline = if (existingRecord != null && existingRecord.ruleCode == ruleSpec.code && existingRecord.incidentDate == incidentDate) {
-                existingRecord.slaDeadlineAt
-            } else {
-                PelanggaranHelper.computeSlaDeadline(incidentDate, category)
-            }
-            val resolvedInitialNote = initialHandlingNote.trim().ifBlank { ruleSpec.initialHandling }
+            val otherRecords = existingForStudent.filter { existingRecord == null || it.id != existingRecord.id }
             val recId = existingRecord?.id ?: PocketBaseSyncManager.generateCloudSafeId()
-            val record = PelanggaranRecord(
+            val resolvedInitialNote = initialHandlingNote.trim().ifBlank { ruleSpec.initialHandling }
+
+            val isBerat = category == PedomanRiskCategory.BERAT
+            val preliminaryRecord = PelanggaranRecord(
                 id = recId,
                 schoolId = activeSchool,
                 studentId = student.id,
@@ -12546,9 +12573,41 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 evidenceLocalUri = evidenceLocalUri.trim(),
                 evidenceUrl = existingRecord?.evidenceUrl.orEmpty(),
                 incidentDate = incidentDate,
-                slaDeadlineAt = slaDeadline,
+                slaDeadlineAt = 0L,
                 initialHandlingNote = resolvedInitialNote,
                 followUpActions = followUpActions.trim(),
+                followUpStatus = PelanggaranHelper.STATUS_SELESAI,
+                isDeleted = false,
+                createdAt = existingRecord?.createdAt ?: now,
+                updatedAt = maxOf(now, (existingRecord?.updatedAt ?: 0L) + 1L)
+            )
+            val projectedSummary = PelanggaranHelper.computeStudentSummary(otherRecords + preliminaryRecord, student, now)
+            val projectedTotal = projectedSummary.totalPoints
+            val projectedAppreciation = projectedSummary.appreciationPoints
+
+            val shouldEscalate = !isReward && (escalateNow || isBerat || projectedTotal >= 80)
+            val confidentialFinal = !isReward && (isConfidential || ruleSpec.isMandatorySensitive)
+            val warningOrder = when {
+                isReward -> 0
+                existingRecord != null && existingRecord.riskCategory == PedomanRiskCategory.RINGAN.code -> existingRecord.verbalWarningOrder
+                category == PedomanRiskCategory.RINGAN -> PelanggaranHelper.nextVerbalWarningOrder(existingForStudent)
+                else -> 0
+            }
+            val resolvedStatus = when {
+                isReward -> PelanggaranHelper.STATUS_SELESAI
+                existingRecord?.followUpStatus == PelanggaranHelper.STATUS_SELESAI -> PelanggaranHelper.STATUS_SELESAI
+                shouldEscalate -> PelanggaranHelper.STATUS_ESKALASI_PUSAT
+                projectedTotal >= 50 -> PelanggaranHelper.STATUS_CASE_CONFERENCE
+                followUpActions.isNotBlank() || category == PedomanRiskCategory.RINGAN -> PelanggaranHelper.STATUS_PEMBINAAN
+                else -> existingRecord?.followUpStatus ?: PelanggaranHelper.STATUS_BARU
+            }
+            val slaDeadline = when {
+                isReward -> 0L
+                existingRecord != null && existingRecord.ruleCode == ruleSpec.code && existingRecord.incidentDate == incidentDate -> existingRecord.slaDeadlineAt
+                else -> PelanggaranHelper.computeSlaDeadline(incidentDate, category)
+            }
+            val record = preliminaryRecord.copy(
+                slaDeadlineAt = slaDeadline,
                 followUpStatus = resolvedStatus,
                 verbalWarningOrder = warningOrder,
                 parentNotified = parentNotified || (existingRecord?.parentNotified == true),
@@ -12556,22 +12615,20 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     parentNotified && existingRecord?.parentNotifiedAt ?: 0L == 0L -> now
                     else -> existingRecord?.parentNotifiedAt ?: 0L
                 },
-                linkedKonselingId = existingRecord?.linkedKonselingId ?: 0L,
+                linkedKonselingId = if (isReward) 0L else (existingRecord?.linkedKonselingId ?: 0L),
                 isConfidential = confidentialFinal,
-                escalatedToSatgasPusat = shouldEscalate || (existingRecord?.escalatedToSatgasPusat == true),
+                escalatedToSatgasPusat = if (isReward) false else (shouldEscalate || (existingRecord?.escalatedToSatgasPusat == true)),
                 escalatedAt = when {
+                    isReward -> 0L
                     shouldEscalate && (existingRecord?.escalatedAt ?: 0L) == 0L -> now
                     else -> existingRecord?.escalatedAt ?: 0L
                 },
-                resolvedAt = existingRecord?.resolvedAt ?: 0L,
-                resolvedBy = existingRecord?.resolvedBy.orEmpty(),
+                resolvedAt = if (isReward) (existingRecord?.resolvedAt?.takeIf { it > 0L } ?: now) else (existingRecord?.resolvedAt ?: 0L),
+                resolvedBy = if (isReward) (existingRecord?.resolvedBy?.ifBlank { currentName } ?: currentName) else existingRecord?.resolvedBy.orEmpty(),
                 reportedByName = existingRecord?.reportedByName?.ifBlank { currentName } ?: currentName,
                 reportedByUsername = existingRecord?.reportedByUsername?.ifBlank { currentUser } ?: currentUser,
                 assignedWaliUsername = existingRecord?.assignedWaliUsername?.ifBlank { student.assignedWaliUsername }
-                    ?: student.assignedWaliUsername,
-                isDeleted = false,
-                createdAt = existingRecord?.createdAt ?: now,
-                updatedAt = maxOf(now, (existingRecord?.updatedAt ?: 0L) + 1L)
+                    ?: student.assignedWaliUsername
             )
             if (existingRecord == null) {
                 repository.insertPelanggaranRecord(record)
@@ -12579,6 +12636,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 repository.updatePelanggaranRecord(record)
             }
 
+            val signedNew = if (isReward) -pts else pts
+            val signedOld = if (existingRecord == null) 0 else if (PelanggaranHelper.isRewardRecord(existingRecord)) -existingRecord.points else existingRecord.points
             val logEntry = PelanggaranLog(
                 id = PocketBaseSyncManager.generateCloudSafeId(),
                 schoolId = activeSchool,
@@ -12588,17 +12647,23 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 studentClass = student.classGrade,
                 actionType = when {
                     existingRecord != null -> PelanggaranHelper.LOG_EDIT
+                    isReward -> PelanggaranHelper.LOG_REWARD
                     shouldEscalate -> PelanggaranHelper.LOG_ESCALATE
                     else -> PelanggaranHelper.LOG_INPUT
                 },
                 ruleCode = ruleSpec.code,
-                pointsDelta = if (existingRecord == null) pts else (pts - existingRecord.points),
+                pointsDelta = signedNew - signedOld,
                 summary = buildString {
-                    append("${ruleSpec.code} (${category.labelId}, +$pts poin)")
-                    if (warningOrder in 1..3 && category == PedomanRiskCategory.RINGAN) {
-                        append(" • Teguran Lisan $warningOrder/3")
+                    if (isReward) {
+                        append("${ruleSpec.code} (Kebaikan/Reward, -$pts poin) • Poin aktif: $projectedTotal")
+                        if (projectedAppreciation > 0) append(" • Apresiasi: +$projectedAppreciation")
+                    } else {
+                        append("${ruleSpec.code} (${category.labelId}, +$pts poin)")
+                        if (warningOrder in 1..3 && category == PedomanRiskCategory.RINGAN) {
+                            append(" • Teguran Lisan $warningOrder/3")
+                        }
+                        if (shouldEscalate) append(" • Eskalasi Satgas Pusat")
                     }
-                    if (shouldEscalate) append(" • Eskalasi Satgas Pusat")
                 },
                 actorName = currentName,
                 actorUsername = currentUser,
@@ -12607,13 +12672,31 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             repository.insertPelanggaranLog(logEntry)
 
             val successMsg = if (existingRecord == null) {
-                if (isEn) {
-                    "Violation ${ruleSpec.code} logged (+${pts} pts). Cumulative: $projectedTotal pts."
+                if (isReward) {
+                    if (isEn) {
+                        buildString {
+                            append("Reward ${ruleSpec.code} saved (-$pts pts). Active score: $projectedTotal pts")
+                            if (projectedAppreciation > 0) append(" • Appreciation: +$projectedAppreciation")
+                        }
+                    } else {
+                        buildString {
+                            append("Kebaikan ${ruleSpec.code} tersimpan (-$pts poin). Poin pelanggaran: $projectedTotal")
+                            if (projectedAppreciation > 0) append(" • Apresiasi: +$projectedAppreciation")
+                        }
+                    }
                 } else {
-                    "Catatan ${ruleSpec.code} tersimpan (+$pts poin). Total kumulatif: $projectedTotal poin."
+                    if (isEn) {
+                        "Violation ${ruleSpec.code} logged (+${pts} pts). Active score: $projectedTotal pts."
+                    } else {
+                        "Catatan ${ruleSpec.code} tersimpan (+$pts poin). Poin aktif: $projectedTotal poin."
+                    }
                 }
             } else {
-                if (isEn) "Violation record updated." else "Catatan pelanggaran diperbarui."
+                if (isReward) {
+                    if (isEn) "Reward record updated." else "Catatan kebaikan/reward diperbarui."
+                } else {
+                    if (isEn) "Violation record updated." else "Catatan pelanggaran diperbarui."
+                }
             }
             onResult(true, successMsg, record)
 
@@ -12630,6 +12713,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         followUpActions: String,
         parentNotified: Boolean = record.parentNotified,
         escalateToSatgasPusat: Boolean = record.escalatedToSatgasPusat,
+        grantPunishmentReduction: Boolean = false,
+        reductionPoints: Int = 0,
+        reductionNote: String = "",
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
         val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
@@ -12685,13 +12771,102 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             )
             repository.insertPelanggaranLog(logEntry)
 
+            var rewardRecToSync: PelanggaranRecord? = null
+            var rewardLogToSync: PelanggaranLog? = null
+            val cleanReductionPts = reductionPoints.coerceIn(0, 500)
+            val shouldGrantReduction = isResolved &&
+                grantPunishmentReduction &&
+                cleanReductionPts > 0 &&
+                !PelanggaranHelper.isRewardRecord(record)
+
+            if (shouldGrantReduction) {
+                val isOriginBerat = PedomanRiskCategory.fromCode(record.riskCategory) == PedomanRiskCategory.BERAT
+                val rewardId = PocketBaseSyncManager.generateCloudSafeId()
+                val rewardRecord = PelanggaranRecord(
+                    id = rewardId,
+                    schoolId = updated.schoolId,
+                    studentId = updated.studentId,
+                    studentName = updated.studentName,
+                    studentNis = updated.studentNis,
+                    studentNik = updated.studentNik,
+                    studentClass = updated.studentClass,
+                    studentDorm = updated.studentDorm,
+                    studentJenjang = updated.studentJenjang,
+                    ruleCode = "K-02",
+                    riskCategory = PedomanRiskCategory.REWARD.code,
+                    points = cleanReductionPts,
+                    title = if (isEn) {
+                        "Completed Sanction / Coaching (${record.ruleCode})"
+                    } else {
+                        "Pelaksanaan Hukuman / Pembinaan (${record.ruleCode})"
+                    },
+                    chronology = reductionNote.trim().ifBlank {
+                        buildString {
+                            append("Siswa telah menyelesaikan hukuman/pembinaan atas kasus ${record.ruleCode} (${record.title}).")
+                            if (followUpActions.isNotBlank()) append(" Catatan: ${followUpActions.trim()}")
+                        }
+                    },
+                    location = updated.location.ifBlank { "Asrama / Kamar" },
+                    incidentDate = now,
+                    slaDeadlineAt = 0L,
+                    initialHandlingNote = if (isOriginBerat) {
+                        "Pengurangan poin atas pelaksanaan pembinaan. Catatan pelanggaran Berat & penanganan darurat Satgas tetap tercatat permanen."
+                    } else {
+                        "Pengurangan poin atas pelaksanaan hukuman/pembinaan edukatif yang telah tuntas."
+                    },
+                    followUpActions = "",
+                    followUpStatus = PelanggaranHelper.STATUS_SELESAI,
+                    verbalWarningOrder = 0,
+                    parentNotified = parentNotified,
+                    parentNotifiedAt = if (parentNotified) now else 0L,
+                    linkedKonselingId = 0L,
+                    isConfidential = false,
+                    escalatedToSatgasPusat = false,
+                    escalatedAt = 0L,
+                    resolvedAt = now,
+                    resolvedBy = currentName,
+                    reportedByName = currentName,
+                    reportedByUsername = currentUser,
+                    assignedWaliUsername = updated.assignedWaliUsername,
+                    isDeleted = false,
+                    createdAt = now + 1L,
+                    updatedAt = now + 1L
+                )
+                repository.insertPelanggaranRecord(rewardRecord)
+                val rewardLog = PelanggaranLog(
+                    id = PocketBaseSyncManager.generateCloudSafeId(),
+                    schoolId = updated.schoolId,
+                    recordId = rewardId,
+                    studentId = updated.studentId,
+                    studentName = updated.studentName,
+                    studentClass = updated.studentClass,
+                    actionType = PelanggaranHelper.LOG_PUNISHMENT_REDUCTION,
+                    ruleCode = "K-02",
+                    pointsDelta = -cleanReductionPts,
+                    summary = "Penebusan hukuman ${record.ruleCode} (-$cleanReductionPts poin)${if (isOriginBerat) " • Rekam Berat & darurat tetap terjaga" else ""}",
+                    actorName = currentName,
+                    actorUsername = currentUser,
+                    createdAt = now + 1L
+                )
+                repository.insertPelanggaranLog(rewardLog)
+                rewardRecToSync = rewardRecord
+                rewardLogToSync = rewardLog
+            }
+
             onResult(
                 true,
-                if (isEn) "Follow-up status updated." else "Tindak lanjut pelanggaran disimpan."
+                if (shouldGrantReduction) {
+                    if (isEn) "Follow-up saved & -$cleanReductionPts pts reduction recorded."
+                    else "Pembinaan selesai & pengurangan -$cleanReductionPts poin tercatat di histori siswa."
+                } else {
+                    if (isEn) "Follow-up status updated." else "Tindak lanjut pelanggaran disimpan."
+                }
             )
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 PocketBaseSyncManager.uploadSinglePelanggaranRecord(getApplication(), updated)
                 PocketBaseSyncManager.uploadSinglePelanggaranLog(getApplication(), logEntry)
+                rewardRecToSync?.let { PocketBaseSyncManager.uploadSinglePelanggaranRecord(getApplication(), it) }
+                rewardLogToSync?.let { PocketBaseSyncManager.uploadSinglePelanggaranLog(getApplication(), it) }
             }
         }
     }
@@ -12716,13 +12891,14 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         ) {
             onResult(
                 false,
-                if (isEn) "Only the reporter or School Admin can delete this case."
+                if (isEn) "Only the reporter or School Admin can delete this record."
                 else "Hanya pelapor atau Admin Sekolah yang dapat menghapus catatan ini."
             )
             return
         }
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            val isReward = PelanggaranHelper.isRewardRecord(record)
             val deleted = record.copy(
                 isDeleted = true,
                 updatedAt = maxOf(now, record.updatedAt + 1L)
@@ -12737,7 +12913,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 studentClass = record.studentClass,
                 actionType = PelanggaranHelper.LOG_DELETE,
                 ruleCode = record.ruleCode,
-                pointsDelta = -record.points,
+                pointsDelta = if (isReward) record.points else -record.points,
                 summary = "Hapus catatan ${record.ruleCode} (${record.title})",
                 actorName = currentName,
                 actorUsername = currentUser,
@@ -12746,7 +12922,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             repository.insertPelanggaranLog(logEntry)
             onResult(
                 true,
-                if (isEn) "Violation record deleted." else "Catatan pelanggaran dihapus."
+                if (isReward) {
+                    if (isEn) "Reward record deleted." else "Catatan kebaikan/reward dihapus."
+                } else {
+                    if (isEn) "Violation record deleted." else "Catatan pelanggaran dihapus."
+                }
             )
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
                 PocketBaseSyncManager.uploadSinglePelanggaranRecord(getApplication(), deleted)
@@ -12800,7 +12980,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 urgencyLevel = when (cat) {
                     PedomanRiskCategory.BERAT -> KonselingHelper.URGENCY_PRIORITAS
                     PedomanRiskCategory.SEDANG -> KonselingHelper.URGENCY_PANTAU
-                    PedomanRiskCategory.RINGAN -> KonselingHelper.URGENCY_RINGAN
+                    PedomanRiskCategory.RINGAN, PedomanRiskCategory.REWARD -> KonselingHelper.URGENCY_RINGAN
                 },
                 moodLevel = KonselingHelper.MOOD_TERTEKAN,
                 title = "Pendampingan Kasus ${record.ruleCode}: ${record.title.take(60)}",

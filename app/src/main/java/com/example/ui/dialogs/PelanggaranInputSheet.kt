@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -75,6 +77,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -120,7 +123,24 @@ fun PelanggaranInputSheet(
         escalateNow: Boolean,
         parentNotified: Boolean,
         existingRecord: PelanggaranRecord?
-    ) -> Unit
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    onSaveWithCustomPoints: ((
+        student: ChildStudent,
+        ruleCode: String,
+        title: String,
+        chronology: String,
+        location: String,
+        witnesses: String,
+        evidenceLocalUri: String,
+        initialHandlingNote: String,
+        followUpActions: String,
+        incidentDate: Long,
+        isConfidential: Boolean,
+        escalateNow: Boolean,
+        parentNotified: Boolean,
+        existingRecord: PelanggaranRecord?,
+        customPointsOverride: Int?
+    ) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val isEn = LocalAppStrings.current.isEnglish
@@ -169,6 +189,9 @@ fun PelanggaranInputSheet(
     var selectedRule by remember(initialRule) { mutableStateOf(initialRule) }
     var ruleCategoryFilter by remember(initialRule) { mutableStateOf<PedomanRiskCategory?>(initialRule.category) }
     var ruleSearch by remember { mutableStateOf("") }
+    var customRewardPointsText by remember(recordToEdit, initialRule) {
+        mutableStateOf((recordToEdit?.points?.takeIf { it > 0 } ?: initialRule.defaultPoints).toString())
+    }
 
     var title by remember(recordToEdit, initialRule) {
         mutableStateOf(recordToEdit?.title ?: initialRule.description)
@@ -186,10 +209,10 @@ fun PelanggaranInputSheet(
         mutableLongStateOf(recordToEdit?.incidentDate?.takeIf { it > 0L } ?: System.currentTimeMillis())
     }
     var isConfidential by remember(recordToEdit, initialRule) {
-        mutableStateOf((recordToEdit?.isConfidential == true) || (initialRule.isMandatorySensitive && initialRule.category == PedomanRiskCategory.BERAT))
+        mutableStateOf(!initialRule.category.isReward && ((recordToEdit?.isConfidential == true) || (initialRule.isMandatorySensitive && initialRule.category == PedomanRiskCategory.BERAT)))
     }
     var escalateNow by remember(recordToEdit, initialRule) {
-        mutableStateOf((recordToEdit?.escalatedToSatgasPusat == true) || initialRule.category == PedomanRiskCategory.BERAT)
+        mutableStateOf(!initialRule.category.isReward && ((recordToEdit?.escalatedToSatgasPusat == true) || initialRule.category == PedomanRiskCategory.BERAT))
     }
     var parentNotified by remember(recordToEdit) { mutableStateOf(recordToEdit?.parentNotified == true) }
     var evidenceUri by remember(recordToEdit) { mutableStateOf(recordToEdit?.evidenceLocalUri.orEmpty()) }
@@ -229,19 +252,53 @@ fun PelanggaranInputSheet(
         }
     }
 
+    val isRewardSelected = selectedRule.category.isReward
+    val effectivePoints = if (isRewardSelected) {
+        customRewardPointsText.trim().toIntOrNull()?.coerceIn(1, 100) ?: selectedRule.defaultPoints
+    } else {
+        selectedRule.defaultPoints
+    }
+
     val studentStatsBefore = remember(selectedStudent, existingRecords, recordToEdit) {
         val st = selectedStudent ?: return@remember null
         val filtered = existingRecords.filter { recordToEdit == null || it.id != recordToEdit.id }
         PelanggaranHelper.computeStudentSummary(filtered, st)
     }
+    val beforeGross = studentStatsBefore?.grossViolationPoints ?: 0
+    val beforeReward = studentStatsBefore?.totalRewardPoints ?: 0
     val beforePoints = studentStatsBefore?.totalPoints ?: 0
-    val projectedPoints = beforePoints + selectedRule.defaultPoints
+    val beforeAppr = studentStatsBefore?.appreciationPoints ?: 0
+    val projectedGross = if (isRewardSelected) beforeGross else beforeGross + effectivePoints
+    val projectedReward = if (isRewardSelected) beforeReward + effectivePoints else beforeReward
+    val projectedPoints = (projectedGross - projectedReward).coerceAtLeast(0)
+    val projectedAppr = (projectedReward - projectedGross).coerceAtLeast(0)
     val projectedHasBerat = (studentStatsBefore?.hasBeratOrEscalated == true) ||
-        selectedRule.category == PedomanRiskCategory.BERAT ||
-        escalateNow
+        (!isRewardSelected && (selectedRule.category == PedomanRiskCategory.BERAT || escalateNow))
     val projectedBand = PedomanPelanggaranCatalog.evaluateCumulativeStage(projectedPoints, projectedHasBerat)
-    val mandatoryConfidential = selectedRule.isMandatorySensitive && selectedRule.category == PedomanRiskCategory.BERAT
-    val effectiveConfidential = isConfidential || mandatoryConfidential
+    val mandatoryConfidential = !isRewardSelected && selectedRule.isMandatorySensitive && selectedRule.category == PedomanRiskCategory.BERAT
+    val effectiveConfidential = !isRewardSelected && (isConfidential || mandatoryConfidential)
+
+    fun selectRuleAndSyncFields(rule: PelanggaranRuleSpec) {
+        val prevDesc = selectedRule.description
+        val prevInit = selectedRule.initialHandling
+        selectedRule = rule
+        customRewardPointsText = rule.defaultPoints.toString()
+        if (title.isBlank() || title == prevDesc) title = rule.description
+        if (initialHandlingNote.isBlank() || initialHandlingNote == prevInit) {
+            initialHandlingNote = rule.initialHandling
+        }
+        if (rule.category.isReward) {
+            isConfidential = false
+            escalateNow = false
+        } else {
+            if (rule.isMandatorySensitive && rule.category == PedomanRiskCategory.BERAT) {
+                isConfidential = true
+            }
+            if (rule.category == PedomanRiskCategory.BERAT) {
+                escalateNow = true
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -263,18 +320,21 @@ fun PelanggaranInputSheet(
                     .testTag("pelanggaran_input_sheet")
             ) {
                 PopupGradientHeader(
-                    title = if (recordToEdit != null) {
-                        if (isEn) "Edit Violation Case" else "Edit Catatan Pelanggaran"
-                    } else {
-                        if (isEn) "Log Student Violation" else "Catat Pelanggaran & Pembinaan"
+                    title = when {
+                        recordToEdit != null && isRewardSelected -> if (isEn) "Edit Good Deed / Reward" else "Edit Catatan Kebaikan / Reward"
+                        recordToEdit != null -> if (isEn) "Edit Violation Case" else "Edit Catatan Pelanggaran"
+                        isRewardSelected -> if (isEn) "Log Good Deed / Reward" else "Catat Kebaikan & Pengurangan Poin"
+                        else -> if (isEn) "Log Student Violation" else "Catat Pelanggaran & Pembinaan"
                     },
-                    subtitle = if (isEn) {
+                    subtitle = if (isRewardSelected) {
+                        if (isEn) "Reduces points (never negative) • Surplus becomes Appreciation" else "Kurangi poin (tidak minus) • Kelebihan jadi Poin Apresiasi"
+                    } else if (isEn) {
                         "${effectiveAvailableRules.size}-Rule Pedoman Matrix • Auto SLA & Cumulative Points"
                     } else {
                         "Mengacu Pedoman ${effectiveAvailableRules.size} Pasal • Hitung Poin & SLA Otomatis"
                     },
-                    icon = Icons.Default.Warning,
-                    palette = PopupHeaderPalettes.CrimsonRed,
+                    icon = if (isRewardSelected) Icons.Default.Star else Icons.Default.Warning,
+                    palette = if (isRewardSelected) PopupHeaderPalettes.TealOcean else PopupHeaderPalettes.CrimsonRed,
                     onDismiss = onDismiss,
                     closeContentDescription = if (isEn) "Close" else "Tutup",
                     closeTestTag = "btn_close_pelanggaran_input"
@@ -289,6 +349,99 @@ fun PelanggaranInputSheet(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (recordToEdit == null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (!isRewardSelected) Color(0xFFFEE2E2) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                border = BorderStroke(
+                                    if (!isRewardSelected) 1.5.dp else 1.dp,
+                                    if (!isRewardSelected) Color(0xFFDC2626) else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clickable {
+                                        if (isRewardSelected) {
+                                            val firstViolation = effectiveAvailableRules.firstOrNull { !it.category.isReward }
+                                            if (firstViolation != null) {
+                                                ruleCategoryFilter = firstViolation.category
+                                                selectRuleAndSyncFields(firstViolation)
+                                            }
+                                        }
+                                    }
+                                    .testTag("btn_mode_pelanggaran")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = if (!isRewardSelected) Color(0xFFB91C1C) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isEn) "Violation (+Pts)" else "Pelanggaran (+Poin)",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (!isRewardSelected) Color(0xFFB91C1C) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isRewardSelected) Color(0xFFCCFBF1) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                border = BorderStroke(
+                                    if (isRewardSelected) 1.5.dp else 1.dp,
+                                    if (isRewardSelected) Color(0xFF0D9488) else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clickable {
+                                        if (!isRewardSelected) {
+                                            val firstReward = effectiveAvailableRules.firstOrNull { it.category.isReward }
+                                                ?: PedomanPelanggaranCatalog.DEFAULT_REWARD_RULES.first()
+                                            ruleCategoryFilter = PedomanRiskCategory.REWARD
+                                            selectRuleAndSyncFields(firstReward)
+                                        }
+                                    }
+                                    .testTag("btn_mode_reward")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Star,
+                                        contentDescription = null,
+                                        tint = if (isRewardSelected) Color(0xFF0F766E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isEn) "Reward (-Pts)" else "Kebaikan (-Poin)",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isRewardSelected) Color(0xFF0F766E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // 1. Pilih Anak Asuh
                     Text(
                         text = if (isEn) "1. Student Subject" else "1. Anak Asuh Terkait",
@@ -434,9 +587,18 @@ fun PelanggaranInputSheet(
                     }
 
                     // 2. Proyeksi Akumulasi Poin Before -> After
-                    val bandAccent = Color(projectedBand.accentHex)
+                    val bandAccent = if (isRewardSelected && projectedPoints == 0 && !projectedHasBerat) {
+                        Color(0xFF0D9488)
+                    } else {
+                        Color(projectedBand.accentHex)
+                    }
+                    val cardBg = if (isRewardSelected && projectedPoints == 0 && !projectedHasBerat) {
+                        Color(0xFFCCFBF1)
+                    } else {
+                        Color(projectedBand.bgHex)
+                    }
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(projectedBand.bgHex)),
+                        colors = CardDefaults.cardColors(containerColor = cardBg),
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, bandAccent.copy(alpha = 0.4f))
                     ) {
@@ -450,13 +612,23 @@ fun PelanggaranInputSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (isEn) "Projected Cumulative Score" else "Proyeksi Skor Akumulasi Anak",
+                                    text = if (isRewardSelected) {
+                                        if (isEn) "Projected Score & Appreciation" else "Proyeksi Poin & Apresiasi"
+                                    } else if (isEn) {
+                                        "Projected Cumulative Score"
+                                    } else {
+                                        "Proyeksi Skor Akumulasi Anak"
+                                    },
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = bandAccent
                                 )
                                 Text(
-                                    text = "$beforePoints → $projectedPoints Poin (+${selectedRule.defaultPoints})",
+                                    text = if (isRewardSelected) {
+                                        "$beforePoints → $projectedPoints Poin (-$effectivePoints)"
+                                    } else {
+                                        "$beforePoints → $projectedPoints Poin (+$effectivePoints)"
+                                    },
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = bandAccent
@@ -477,12 +649,55 @@ fun PelanggaranInputSheet(
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color(0xFF1E293B)
                             )
+                            if (beforeAppr > 0 || projectedAppr > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFF0D9488).copy(alpha = 0.14f),
+                                    modifier = Modifier.testTag("projected_appreciation_badge")
+                                ) {
+                                    Text(
+                                        text = if (isEn) {
+                                            "★ Appreciation Points: $beforeAppr → $projectedAppr pts (surplus never goes negative)"
+                                        } else {
+                                            "★ Poin Apresiasi: $beforeAppr → $projectedAppr Poin (kelebihan tidak minus)"
+                                        },
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F766E),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            if (isRewardSelected && (studentStatsBefore?.hasBeratOrEscalated == true)) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFFFEE2E2)
+                                ) {
+                                    Text(
+                                        text = if (isEn) {
+                                            "Severe violation record & Satgas emergency escalation remain preserved."
+                                        } else {
+                                            "Catatan pelanggaran Berat & penanganan darurat Satgas tetap terjaga (tidak terhapus)."
+                                        },
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFB91C1C),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
                     // 3. Pilih Pasal Pedoman
                     Text(
-                        text = if (isEn) "2. Rule Code (${effectiveAvailableRules.size}-Rule Pedoman)" else "2. Pilih Pasal Pelanggaran (${effectiveAvailableRules.size} Pasal)",
+                        text = if (isRewardSelected) {
+                            if (isEn) "2. Choose Good Deed / Reward Rule" else "2. Pilih Pasal Kebaikan / Reward"
+                        } else if (isEn) {
+                            "2. Rule Code (${effectiveAvailableRules.size}-Rule Pedoman)"
+                        } else {
+                            "2. Pilih Pasal Pelanggaran (${effectiveAvailableRules.size} Pasal)"
+                        },
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -512,7 +727,7 @@ fun PelanggaranInputSheet(
                     OutlinedTextField(
                         value = ruleSearch,
                         onValueChange = { ruleSearch = it },
-                        placeholder = { Text(if (isEn) "Search code (R-01, S-09, B-08) or keyword..." else "Cari kode (R-01, S-09, B-08) atau kata kunci...") },
+                        placeholder = { Text(if (isEn) "Search code (R-01, S-09, B-08, K-01) or keyword..." else "Cari kode (R-01, S-09, B-08, K-01) atau kata kunci...") },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
@@ -537,21 +752,7 @@ fun PelanggaranInputSheet(
                                 border = BorderStroke(if (isSel) 1.5.dp else 1.dp, if (isSel) catColor else MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
-                                        val prevDesc = selectedRule.description
-                                        val prevInit = selectedRule.initialHandling
-                                        selectedRule = rule
-                                        if (title.isBlank() || title == prevDesc) title = rule.description
-                                        if (initialHandlingNote.isBlank() || initialHandlingNote == prevInit) {
-                                            initialHandlingNote = rule.initialHandling
-                                        }
-                                        if (rule.isMandatorySensitive && rule.category == PedomanRiskCategory.BERAT) {
-                                            isConfidential = true
-                                        }
-                                        if (rule.category == PedomanRiskCategory.BERAT) {
-                                            escalateNow = true
-                                        }
-                                    }
+                                    .clickable { selectRuleAndSyncFields(rule) }
                                     .testTag("rule_option_${rule.code}")
                             ) {
                                 Row(
@@ -574,7 +775,11 @@ fun PelanggaranInputSheet(
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(rule.description, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 15.sp)
                                         Text(
-                                            text = "+${rule.defaultPoints} Poin • ${if (isEn) rule.category.slaLabelEn else rule.category.slaLabelId}",
+                                            text = if (rule.category.isReward) {
+                                                "-${rule.defaultPoints} Poin • ${if (isEn) "Point Reduction & Appreciation" else "Pengurangan Poin & Apresiasi"}"
+                                            } else {
+                                                "+${rule.defaultPoints} Poin • ${if (isEn) rule.category.slaLabelEn else rule.category.slaLabelId}"
+                                            },
                                             fontSize = 10.sp,
                                             color = catColor,
                                             fontWeight = FontWeight.Bold
@@ -588,9 +793,61 @@ fun PelanggaranInputSheet(
                         }
                     }
 
+                    if (isRewardSelected) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDFA)),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color(0xFF99F6E4))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (isEn) "Point Reduction Value (Default -${selectedRule.defaultPoints})" else "Besaran Pengurangan Poin (Default -${selectedRule.defaultPoints})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F766E)
+                                )
+                                OutlinedTextField(
+                                    value = customRewardPointsText,
+                                    onValueChange = { input ->
+                                        val digits = input.filter { it.isDigit() }.take(3)
+                                        customRewardPointsText = digits
+                                    },
+                                    label = { Text(if (isEn) "Points Reduced (1–100)" else "Poin Dikurangi (1–100)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("input_reward_points_override")
+                                )
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(1, 2, 3, 5, 10).forEach { preset ->
+                                        FilterChip(
+                                            selected = effectivePoints == preset,
+                                            onClick = { customRewardPointsText = preset.toString() },
+                                            label = { Text("-$preset Poin", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // 4. Detail Kejadian & Kronologi
                     Text(
-                        text = if (isEn) "3. Incident Details & Chronology" else "3. Detail Kejadian & Kronologi",
+                        text = if (isRewardSelected) {
+                            if (isEn) "3. Good Deed / Completion Details" else "3. Detail Kebaikan / Penebusan"
+                        } else if (isEn) {
+                            "3. Incident Details & Chronology"
+                        } else {
+                            "3. Detail Kejadian & Kronologi"
+                        },
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -598,7 +855,7 @@ fun PelanggaranInputSheet(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text(if (isEn) "Case Summary / Title" else "Ringkasan Kasus") },
+                        label = { Text(if (isRewardSelected) (if (isEn) "Good Deed Summary" else "Ringkasan Kebaikan / Reward") else (if (isEn) "Case Summary / Title" else "Ringkasan Kasus")) },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
@@ -675,8 +932,28 @@ fun PelanggaranInputSheet(
                     OutlinedTextField(
                         value = chronology,
                         onValueChange = { chronology = it },
-                        label = { Text(if (isEn) "Detailed Chronology" else "Kronologi Lengkap Kejadian") },
-                        placeholder = { Text(if (isEn) "Describe who, what, when, and context factually..." else "Tuliskan fakta kejadian, pemicu, dan konteks secara objektif...") },
+                        label = {
+                            Text(
+                                if (isRewardSelected) {
+                                    if (isEn) "Good Deed / Completion Description" else "Uraian Kebaikan / Pelaksanaan Hukuman"
+                                } else if (isEn) {
+                                    "Detailed Chronology"
+                                } else {
+                                    "Kronologi Lengkap Kejadian"
+                                }
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                if (isRewardSelected) {
+                                    if (isEn) "Describe the positive behavior or completed task..." else "Tuliskan detail kebaikan, puasa sunnah, atau pelaksanaan pembinaan..."
+                                } else if (isEn) {
+                                    "Describe who, what, when, and context factually..."
+                                } else {
+                                    "Tuliskan fakta kejadian, pemicu, dan konteks secara objektif..."
+                                }
+                            )
+                        },
                         minLines = 3,
                         maxLines = 5,
                         shape = RoundedCornerShape(10.dp),
@@ -688,7 +965,7 @@ fun PelanggaranInputSheet(
                     OutlinedTextField(
                         value = witnesses,
                         onValueChange = { witnesses = it },
-                        label = { Text(if (isEn) "Witnesses (Optional)" else "Saksi / Pihak Terlibat (Opsional)") },
+                        label = { Text(if (isRewardSelected) (if (isEn) "Verifier / Witness (Optional)" else "Saksi / Verifikator (Opsional)") else (if (isEn) "Witnesses (Optional)" else "Saksi / Pihak Terlibat (Opsional)")) },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -697,22 +974,24 @@ fun PelanggaranInputSheet(
                     OutlinedTextField(
                         value = initialHandlingNote,
                         onValueChange = { initialHandlingNote = it },
-                        label = { Text(if (isEn) "Initial Handling / Positive Discipline" else "Penanganan Awal / Pembinaan Positif") },
+                        label = { Text(if (isRewardSelected) (if (isEn) "Appreciation / Verification Note" else "Catatan Apresiasi / Verifikasi") else (if (isEn) "Initial Handling / Positive Discipline" else "Penanganan Awal / Pembinaan Positif")) },
                         minLines = 2,
                         maxLines = 4,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    OutlinedTextField(
-                        value = followUpActions,
-                        onValueChange = { followUpActions = it },
-                        label = { Text(if (isEn) "Sanction / Follow-Up Plan (Optional)" else "Tindak Lanjut / Sanksi Edukatif (Opsional)") },
-                        minLines = 2,
-                        maxLines = 3,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (!isRewardSelected) {
+                        OutlinedTextField(
+                            value = followUpActions,
+                            onValueChange = { followUpActions = it },
+                            label = { Text(if (isEn) "Sanction / Follow-Up Plan (Optional)" else "Tindak Lanjut / Sanksi Edukatif (Opsional)") },
+                            minLines = 2,
+                            maxLines = 3,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     // Evidence Photo (Zero-Permission Photo Picker)
                     Row(
@@ -774,63 +1053,65 @@ fun PelanggaranInputSheet(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFF7C3AED), modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Column {
-                                        Text(
-                                            text = if (isEn) "Confidential Case Mode" else "Mode Kasus Rahasia / Sensitif",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = if (mandatoryConfidential) {
-                                                if (isEn) "Mandatory lock for B-07..B-10 protection" else "Terkunci otomatis untuk perlindungan anak (B-07..B-10)"
-                                            } else {
-                                                if (isEn) "Restrict details to reporter, caregiver & admin" else "Batasi detail hanya ke pelapor, wali pendamping & admin"
-                                            },
-                                            fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                            if (!isRewardSelected) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFF7C3AED), modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column {
+                                            Text(
+                                                text = if (isEn) "Confidential Case Mode" else "Mode Kasus Rahasia / Sensitif",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = if (mandatoryConfidential) {
+                                                    if (isEn) "Mandatory lock for B-07..B-10 protection" else "Terkunci otomatis untuk perlindungan anak (B-07..B-10)"
+                                                } else {
+                                                    if (isEn) "Restrict details to reporter, caregiver & admin" else "Batasi detail hanya ke pelapor, wali pendamping & admin"
+                                                },
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
+                                    Switch(
+                                        checked = effectiveConfidential,
+                                        onCheckedChange = { if (!mandatoryConfidential) isConfidential = it },
+                                        enabled = !mandatoryConfidential
+                                    )
                                 }
-                                Switch(
-                                    checked = effectiveConfidential,
-                                    onCheckedChange = { if (!mandatoryConfidential) isConfidential = it },
-                                    enabled = !mandatoryConfidential
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Column {
-                                        Text(
-                                            text = if (isEn) "Escalate to Satgas Pusat" else "Eskalasi Wajib ke Satgas Pusat",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = if (isEn) "Auto-flagged for Berat or ≥ 80 pts" else "Aktif otomatis untuk kategori Berat atau ≥ 80 poin",
-                                            fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column {
+                                            Text(
+                                                text = if (isEn) "Escalate to Satgas Pusat" else "Eskalasi Wajib ke Satgas Pusat",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = if (isEn) "Auto-flagged for Berat or ≥ 80 pts" else "Aktif otomatis untuk kategori Berat atau ≥ 80 poin",
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
+                                    Switch(
+                                        checked = escalateNow || selectedRule.category == PedomanRiskCategory.BERAT || projectedPoints >= 80,
+                                        onCheckedChange = { escalateNow = it },
+                                        enabled = selectedRule.category != PedomanRiskCategory.BERAT && projectedPoints < 80
+                                    )
                                 }
-                                Switch(
-                                    checked = escalateNow || selectedRule.category == PedomanRiskCategory.BERAT || projectedPoints >= 80,
-                                    onCheckedChange = { escalateNow = it },
-                                    enabled = selectedRule.category != PedomanRiskCategory.BERAT && projectedPoints < 80
-                                )
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -889,22 +1170,44 @@ fun PelanggaranInputSheet(
                                     ).show()
                                     return@Button
                                 }
-                                onSave(
-                                    st,
-                                    selectedRule.code,
-                                    title,
-                                    chronology.ifBlank { title },
-                                    location,
-                                    witnesses,
-                                    evidenceUri,
-                                    initialHandlingNote,
-                                    followUpActions,
-                                    incidentDate,
-                                    effectiveConfidential,
-                                    escalateNow || selectedRule.category == PedomanRiskCategory.BERAT || projectedPoints >= 80,
-                                    parentNotified,
-                                    recordToEdit
-                                )
+                                val effectiveEscalate = !isRewardSelected && (escalateNow || selectedRule.category == PedomanRiskCategory.BERAT || projectedPoints >= 80)
+                                val customPts = if (isRewardSelected) effectivePoints else null
+                                if (onSaveWithCustomPoints != null) {
+                                    onSaveWithCustomPoints(
+                                        st,
+                                        selectedRule.code,
+                                        title,
+                                        chronology.ifBlank { title },
+                                        location,
+                                        witnesses,
+                                        evidenceUri,
+                                        initialHandlingNote,
+                                        if (isRewardSelected) "" else followUpActions,
+                                        incidentDate,
+                                        effectiveConfidential,
+                                        effectiveEscalate,
+                                        parentNotified,
+                                        recordToEdit,
+                                        customPts
+                                    )
+                                } else {
+                                    onSave(
+                                        st,
+                                        selectedRule.code,
+                                        title,
+                                        chronology.ifBlank { title },
+                                        location,
+                                        witnesses,
+                                        evidenceUri,
+                                        initialHandlingNote,
+                                        if (isRewardSelected) "" else followUpActions,
+                                        incidentDate,
+                                        effectiveConfidential,
+                                        effectiveEscalate,
+                                        parentNotified,
+                                        recordToEdit
+                                    )
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(selectedRule.category.accentHex)),
                             shape = RoundedCornerShape(12.dp),
@@ -914,10 +1217,11 @@ fun PelanggaranInputSheet(
                                 .testTag("btn_save_pelanggaran")
                         ) {
                             Text(
-                                text = if (recordToEdit != null) {
-                                    if (isEn) "Update Case" else "Perbarui Kasus"
-                                } else {
-                                    if (isEn) "Save (+${selectedRule.defaultPoints} pts)" else "Simpan (+${selectedRule.defaultPoints} Poin)"
+                                text = when {
+                                    recordToEdit != null && isRewardSelected -> if (isEn) "Update Reward" else "Perbarui Kebaikan"
+                                    recordToEdit != null -> if (isEn) "Update Case" else "Perbarui Kasus"
+                                    isRewardSelected -> if (isEn) "Save Reward (-$effectivePoints pts)" else "Simpan Kebaikan (-$effectivePoints Poin)"
+                                    else -> if (isEn) "Save (+$effectivePoints pts)" else "Simpan (+$effectivePoints Poin)"
                                 },
                                 fontWeight = FontWeight.ExtraBold
                             )

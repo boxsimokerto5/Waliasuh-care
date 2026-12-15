@@ -103,7 +103,7 @@ fun DashboardPelanggaranModalsHost(
                 modalState.pelanggaranRecordToEdit = null
                 modalState.pelanggaranPreselectedRuleCode = null
             },
-            onSave = { student, ruleCode, title, chronology, location, witnesses, evidenceUri, initialHandling, followUp, incidentDate, isConf, escalateNow, parentNotified, existing ->
+            onSaveWithCustomPoints = { student, ruleCode, title, chronology, location, witnesses, evidenceUri, initialHandling, followUp, incidentDate, isConf, escalateNow, parentNotified, existing, customPts ->
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.savePelanggaranRecord(
                     student = student,
@@ -119,7 +119,8 @@ fun DashboardPelanggaranModalsHost(
                     isConfidential = isConf,
                     escalateNow = escalateNow,
                     parentNotified = parentNotified,
-                    existingRecord = existing
+                    existingRecord = existing,
+                    customPointsOverride = customPts
                 ) { ok, msg, _ ->
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     if (ok) {
@@ -161,14 +162,16 @@ fun DashboardPelanggaranModalsHost(
             userRole = currentUserRole,
             isAnakAdminSekolah = isAnakAdminSekolah,
             onDismiss = { modalState.showPelanggaranTindakLanjutSheet = false },
-            onUpdateFollowUp = { rec, newStatus, actions, parentNotified, escalate ->
+            onUpdateFollowUpWithReduction = { rec, newStatus, actions, parentNotified, escalate, grantReduction, reductionPts ->
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.updatePelanggaranFollowUp(
                     record = rec,
                     newStatus = newStatus,
                     followUpActions = actions,
                     parentNotified = parentNotified,
-                    escalateToSatgasPusat = escalate
+                    escalateToSatgasPusat = escalate,
+                    grantPunishmentReduction = grantReduction,
+                    reductionPoints = reductionPts
                 ) { _, msg ->
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
@@ -315,6 +318,14 @@ fun DashboardPelanggaranModalsHost(
             onInputPelanggaran = { st ->
                 modalState.pelanggaranStudentForDetail = null
                 modalState.pelanggaranRecordToEdit = null
+                modalState.pelanggaranPreselectedRuleCode = null
+                modalState.pelanggaranInputTargetStudent = st
+                modalState.showPelanggaranInputDialog = true
+            },
+            onInputReward = { st ->
+                modalState.pelanggaranStudentForDetail = null
+                modalState.pelanggaranRecordToEdit = null
+                modalState.pelanggaranPreselectedRuleCode = "K-01"
                 modalState.pelanggaranInputTargetStudent = st
                 modalState.showPelanggaranInputDialog = true
             },

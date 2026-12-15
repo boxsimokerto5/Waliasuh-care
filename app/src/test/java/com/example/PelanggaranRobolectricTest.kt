@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -30,6 +31,7 @@ import com.example.ui.components.DashboardCategoryHub
 import com.example.ui.dialogs.KelolaPasalPelanggaranSheet
 import com.example.ui.dialogs.PelanggaranInputSheet
 import com.example.ui.dialogs.PelanggaranPedomanSheet
+import com.example.ui.dialogs.PelanggaranTindakLanjutSheet
 import com.example.ui.dialogs.StudentDetailDialog
 import com.example.ui.dialogs.StudentDetailTab
 import com.example.util.PelanggaranPdfHelper
@@ -60,16 +62,19 @@ class PelanggaranRobolectricTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun `pedoman catalog contains 52 rules and threshold bands evaluate accurately`() {
+    fun `pedoman catalog contains 52 violation and 8 reward rules and threshold bands evaluate accurately`() {
         val allRules = PedomanPelanggaranCatalog.RULES
-        assertEquals(52, allRules.size)
+        assertEquals(60, allRules.size)
         assertEquals(24, allRules.count { it.category == PedomanRiskCategory.RINGAN })
         assertEquals(16, allRules.count { it.category == PedomanRiskCategory.SEDANG })
         assertEquals(12, allRules.count { it.category == PedomanRiskCategory.BERAT })
+        assertEquals(8, allRules.count { it.category == PedomanRiskCategory.REWARD })
 
         assertNotNull(PedomanPelanggaranCatalog.findRule("R-01"))
         assertNotNull(PedomanPelanggaranCatalog.findRule("S-16"))
         assertNotNull(PedomanPelanggaranCatalog.findRule("B-12"))
+        assertNotNull(PedomanPelanggaranCatalog.findRule("K-01"))
+        assertEquals(2, PedomanPelanggaranCatalog.findRule("K-01")?.defaultPoints)
 
         assertEquals(
             CumulativeThresholdBand.PEMBINAAN_DASAR,
@@ -514,12 +519,13 @@ class PelanggaranRobolectricTest {
 
         val schoolId = "SRT1-KDR"
         val seeded = PedomanPelanggaranCatalog.defaultSchoolRules(schoolId)
-        assertEquals(52, seeded.size)
+        assertEquals(60, seeded.size)
         db.pelanggaranRuleDao().insertAll(seeded)
 
         val stored = db.pelanggaranRuleDao().getRulesBySchoolList(schoolId)
-        assertEquals(52, stored.size)
+        assertEquals(60, stored.size)
         assertEquals("R-25", PedomanPelanggaranCatalog.suggestNextCode(stored, PedomanRiskCategory.RINGAN))
+        assertEquals("K-09", PedomanPelanggaranCatalog.suggestNextCode(stored, PedomanRiskCategory.REWARD))
 
         val r01 = stored.first { it.code == "R-01" }
         db.pelanggaranRuleDao().update(r01.copy(defaultPoints = 12, updatedAt = System.currentTimeMillis()))
@@ -531,23 +537,23 @@ class PelanggaranRobolectricTest {
             defaultPoints = 15,
             initialHandling = "Teguran lisan & rapikan bersama wali kamar.",
             isActive = true,
-            sortOrder = 53,
+            sortOrder = 61,
             schoolId = schoolId
         )
         db.pelanggaranRuleDao().insert(customRule)
 
         val updatedList = db.pelanggaranRuleDao().getRulesBySchoolList(schoolId)
-        assertEquals(53, updatedList.size)
+        assertEquals(61, updatedList.size)
         val activeSpecs = PedomanPelanggaranCatalog.resolveRulesForSchool(updatedList, schoolId, includeInactive = false)
-        assertEquals(53, activeSpecs.size)
+        assertEquals(61, activeSpecs.size)
         assertEquals(12, PedomanPelanggaranCatalog.findRule("R-01", updatedList, schoolId)?.defaultPoints)
         assertEquals(15, PedomanPelanggaranCatalog.findRule("R-25", updatedList, schoolId)?.defaultPoints)
 
         // Nonaktifkan pasal tidak menghapus rule dari lookup riwayat lama
         db.pelanggaranRuleDao().update(customRule.copy(id = updatedList.first { it.code == "R-25" }.id, isActive = false))
         val afterDisable = db.pelanggaranRuleDao().getRulesBySchoolList(schoolId)
-        assertEquals(52, PedomanPelanggaranCatalog.resolveRulesForSchool(afterDisable, schoolId, includeInactive = false).size)
-        assertEquals(53, PedomanPelanggaranCatalog.resolveRulesForSchool(afterDisable, schoolId, includeInactive = true).size)
+        assertEquals(60, PedomanPelanggaranCatalog.resolveRulesForSchool(afterDisable, schoolId, includeInactive = false).size)
+        assertEquals(61, PedomanPelanggaranCatalog.resolveRulesForSchool(afterDisable, schoolId, includeInactive = true).size)
     }
 
     @Test
@@ -631,7 +637,7 @@ class PelanggaranRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText("Pedoman Acuan 53 Pasal Pelanggaran").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Pedoman Acuan 61 Pasal Pelanggaran").assertIsDisplayed()
         composeTestRule.onNodeWithTag("input_search_pedoman").performTextInput("R-25")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("list_pedoman_rules")
@@ -691,5 +697,257 @@ class PelanggaranRobolectricTest {
 
         assertEquals("R-25", savedCode)
         assertEquals("Pasal Kustom Sekolah", savedTitle)
+    }
+
+    @Test
+    fun `reward reduction never goes negative, converts surplus to appreciation, and preserves berat record and escalation`() {
+        val now = 1_800_000_000_000L
+        val studentA = ChildStudent(
+            id = 701L,
+            name = "Alya Putri",
+            nis = "20260701",
+            gender = "P",
+            age = 14,
+            dormitory = "Asrama Putri",
+            classGrade = "VIII-A",
+            schoolId = "SRT1-KDR"
+        )
+        val ringan = PelanggaranRecord(
+            id = 11L,
+            studentId = 701L,
+            studentName = "Alya Putri",
+            ruleCode = "R-01",
+            riskCategory = PedomanRiskCategory.RINGAN.code,
+            points = 5,
+            followUpStatus = PelanggaranHelper.STATUS_SELESAI,
+            schoolId = "SRT1-KDR"
+        )
+        val puasa1 = PelanggaranRecord(
+            id = 12L,
+            studentId = 701L,
+            studentName = "Alya Putri",
+            ruleCode = "K-01",
+            riskCategory = PedomanRiskCategory.REWARD.code,
+            points = 2,
+            followUpStatus = PelanggaranHelper.STATUS_SELESAI,
+            schoolId = "SRT1-KDR"
+        )
+        val hukumanSelesai = PelanggaranRecord(
+            id = 13L,
+            studentId = 701L,
+            studentName = "Alya Putri",
+            ruleCode = "K-02",
+            riskCategory = PedomanRiskCategory.REWARD.code,
+            points = 6,
+            followUpStatus = PelanggaranHelper.STATUS_SELESAI,
+            schoolId = "SRT1-KDR"
+        )
+
+        val summaryA = PelanggaranHelper.computeStudentSummary(listOf(ringan, puasa1, hukumanSelesai), studentA, now)
+        assertEquals(5, summaryA.grossViolationPoints)
+        assertEquals(8, summaryA.totalRewardPoints)
+        assertEquals(0, summaryA.totalPoints)
+        assertEquals(3, summaryA.appreciationPoints)
+        assertEquals(2, summaryA.rewardCount)
+        assertEquals(1, summaryA.ringanCount)
+        assertEquals(CumulativeThresholdBand.PEMBINAAN_DASAR, summaryA.thresholdBand)
+
+        // Kasus Berat: pengurangan poin tetap mengurangi angka poin, tapi catatan Berat & Eskalasi darurat tetap terjaga
+        val studentB = studentA.copy(id = 702L, name = "Raka Mahendra", nis = "20260702")
+        val berat = PelanggaranRecord(
+            id = 21L,
+            studentId = 702L,
+            studentName = "Raka Mahendra",
+            ruleCode = "B-02",
+            riskCategory = PedomanRiskCategory.BERAT.code,
+            points = 75,
+            followUpStatus = PelanggaranHelper.STATUS_ESKALASI_PUSAT,
+            escalatedToSatgasPusat = true,
+            schoolId = "SRT1-KDR"
+        )
+        val rewardForBerat = PelanggaranRecord(
+            id = 22L,
+            studentId = 702L,
+            studentName = "Raka Mahendra",
+            ruleCode = "K-02",
+            riskCategory = PedomanRiskCategory.REWARD.code,
+            points = 25,
+            followUpStatus = PelanggaranHelper.STATUS_SELESAI,
+            schoolId = "SRT1-KDR"
+        )
+        val summaryB = PelanggaranHelper.computeStudentSummary(listOf(berat, rewardForBerat), studentB, now)
+        assertEquals(75, summaryB.grossViolationPoints)
+        assertEquals(25, summaryB.totalRewardPoints)
+        assertEquals(50, summaryB.totalPoints)
+        assertEquals(0, summaryB.appreciationPoints)
+        assertEquals(1, summaryB.beratCount)
+        assertTrue(summaryB.hasBeratOrEscalated)
+        assertEquals(CumulativeThresholdBand.ESKALASI_MAKSIMAL, summaryB.thresholdBand)
+
+        // School stats counts violations and rewards cleanly without inflating violation case count
+        val stats = PelanggaranHelper.computeSchoolStats(listOf(ringan, puasa1, hukumanSelesai, berat, rewardForBerat), now)
+        assertEquals(2, stats.totalCases)
+        assertEquals(3, stats.rewardRecordsCount)
+        assertEquals(33, stats.totalRewardPointsAwarded)
+        assertEquals(1, stats.beratCount)
+    }
+
+    @Test
+    fun `kelola pasal supports adding custom reward rule K-09`() {
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val initialRules = PedomanPelanggaranCatalog.defaultSchoolRules("SRT1-KDR")
+        var savedCode: String? = null
+        var savedCat: PedomanRiskCategory? = null
+        var savedPoints: Int? = null
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                KelolaPasalPelanggaranSheet(
+                    rules = initialRules,
+                    schoolId = "SRT1-KDR",
+                    onDismiss = {},
+                    onSaveRule = { _, code, category, _, pts, _, _, _ ->
+                        savedCode = code
+                        savedCat = category
+                        savedPoints = pts
+                    },
+                    onToggleRuleActive = { _, _ -> },
+                    onDeleteRule = {},
+                    onResetToDefault = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("btn_add_pelanggaran_rule").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("chip_editor_cat_reward").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("input_editor_rule_points").performTextReplacement("4")
+        composeTestRule.onNodeWithTag("input_editor_rule_desc").performTextInput("Membantu merapikan perpustakaan asrama")
+        composeTestRule.onNodeWithTag("btn_save_pelanggaran_rule_editor").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals("K-09", savedCode)
+        assertEquals(PedomanRiskCategory.REWARD, savedCat)
+        assertEquals(4, savedPoints)
+    }
+
+    @Test
+    fun `tindak lanjut sheet grants optional point reduction when marked Selesai Pembinaan`() {
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val rec = PelanggaranRecord(
+            id = 901L,
+            studentId = 505L,
+            studentName = "Nadia Rahma",
+            studentClass = "VIII-A",
+            ruleCode = "S-02",
+            riskCategory = PedomanRiskCategory.SEDANG.code,
+            points = 25,
+            title = "Keluar asrama tanpa izin",
+            followUpStatus = PelanggaranHelper.STATUS_PEMBINAAN,
+            schoolId = "SRT1-KDR"
+        )
+        var capturedGrant = false
+        var capturedReduction = 0
+        var capturedStatus = ""
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                PelanggaranTindakLanjutSheet(
+                    records = listOf(rec),
+                    currentUsername = "admin",
+                    currentWaliName = "Admin Sekolah",
+                    isAdminUser = true,
+                    userRole = UserRole.ADMIN,
+                    onDismiss = {},
+                    onUpdateFollowUpWithReduction = { _, status, _, _, _, grantReduction, reductionPts ->
+                        capturedStatus = status
+                        capturedGrant = grantReduction
+                        capturedReduction = reductionPts
+                    },
+                    onLinkToKonseling = {},
+                    onExportBeritaAcaraPdf = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Kelola Sanksi").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Selesai Pembinaan").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("switch_grant_punishment_reduction").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("input_punishment_reduction_points").performScrollTo().performTextReplacement("10")
+        composeTestRule.onNodeWithTag("btn_save_tindak_lanjut_901").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(PelanggaranHelper.STATUS_SELESAI, capturedStatus)
+        assertTrue(capturedGrant)
+        assertEquals(10, capturedReduction)
+    }
+
+    @Test
+    fun `student detail dialog shows appreciation badge and reward record in history`() {
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val student = ChildStudent(
+            id = 808L,
+            name = "Hafiz Ramadhan",
+            nis = "20260808",
+            gender = "L",
+            age = 14,
+            dormitory = "Asrama Putra",
+            classGrade = "VIII-C",
+            schoolId = "SRT1-KDR"
+        )
+        val violation = PelanggaranRecord(
+            id = 801L,
+            studentId = 808L,
+            studentName = "Hafiz Ramadhan",
+            ruleCode = "R-01",
+            riskCategory = PedomanRiskCategory.RINGAN.code,
+            points = 5,
+            title = "Terlambat apel",
+            followUpStatus = PelanggaranHelper.STATUS_SELESAI,
+            schoolId = "SRT1-KDR"
+        )
+        val reward = PelanggaranRecord(
+            id = 802L,
+            studentId = 808L,
+            studentName = "Hafiz Ramadhan",
+            ruleCode = "K-01",
+            riskCategory = PedomanRiskCategory.REWARD.code,
+            points = 8,
+            title = "Puasa sunnah Senin-Kamis rutin",
+            followUpStatus = PelanggaranHelper.STATUS_SELESAI,
+            schoolId = "SRT1-KDR"
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                StudentDetailDialog(
+                    student = student,
+                    studentRecords = emptyList(),
+                    pelanggaranRecords = listOf(violation, reward),
+                    pelanggaranLogs = emptyList(),
+                    initialTab = StudentDetailTab.PELANGGARAN,
+                    onInputPelanggaran = {},
+                    onInputReward = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("btn_student_input_reward").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("badge_student_appreciation_points").assertIsDisplayed()
+        composeTestRule.onNodeWithText("0 / 100").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("student_pelanggaran_item_802").assertIsDisplayed()
     }
 }

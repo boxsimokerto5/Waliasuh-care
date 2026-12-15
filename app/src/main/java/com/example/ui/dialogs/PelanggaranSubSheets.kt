@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -67,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,13 +109,15 @@ fun PelanggaranRekamAnakSheet(
                     "20-45" -> sum.thresholdBand == CumulativeThresholdBand.PERINGATAN_INTENSIF
                     "50-75" -> sum.thresholdBand == CumulativeThresholdBand.KONFERENSI_KASUS
                     "80-100" -> sum.thresholdBand == CumulativeThresholdBand.ESKALASI_MAKSIMAL
-                    "ACTIVE" -> sum.totalPoints > 0 || sum.openCasesCount > 0
+                    "APRESIASI" -> sum.appreciationPoints > 0
+                    "ACTIVE" -> sum.totalPoints > 0 || sum.openCasesCount > 0 || sum.appreciationPoints > 0
                     else -> true
                 }
                 matchesSearch && matchesBand
             }
             .sortedWith(
                 compareByDescending<com.example.data.model.StudentDisciplineSummary> { it.totalPoints }
+                    .thenByDescending { it.appreciationPoints }
                     .thenByDescending { it.openCasesCount }
                     .thenBy { it.student.name.lowercase() }
             )
@@ -168,6 +172,7 @@ fun PelanggaranRekamAnakSheet(
                                 listOf(
                                     "ALL" to (if (isEn) "All" else "Semua"),
                                     "ACTIVE" to (if (isEn) "Has Points" else "Ada Poin"),
+                                    "APRESIASI" to (if (isEn) "★ Appreciation" else "★ Apresiasi"),
                                     "80-100" to "80-100+",
                                     "50-75" to "50-75",
                                     "20-45" to "20-45",
@@ -215,6 +220,17 @@ fun PelanggaranRekamAnakSheet(
                                         )
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        if (sum.appreciationPoints > 0) {
+                                            Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFFCCFBF1)) {
+                                                Text(
+                                                    text = "★ +${sum.appreciationPoints}",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = Color(0xFF0F766E),
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
                                         Surface(shape = RoundedCornerShape(8.dp), color = Color(sum.thresholdBand.bgHex)) {
                                             Text(
                                                 text = "${sum.totalPoints} Poin",
@@ -228,7 +244,7 @@ fun PelanggaranRekamAnakSheet(
                                             onClick = { onInputForStudent(sum.student) },
                                             modifier = Modifier.size(48.dp)
                                         ) {
-                                            Icon(Icons.Default.Add, contentDescription = if (isEn) "Log violation" else "Catat pelanggaran", tint = Color(0xFFB91C1C))
+                                            Icon(Icons.Default.Add, contentDescription = if (isEn) "Log violation or reward" else "Catat pelanggaran atau kebaikan", tint = Color(0xFFB91C1C))
                                         }
                                     }
                                 }
@@ -241,8 +257,13 @@ fun PelanggaranRekamAnakSheet(
                                         .height(5.dp)
                                         .clip(RoundedCornerShape(3.dp))
                                 )
+                                val rewardSuffix = if (sum.rewardCount > 0) {
+                                    " • -${sum.totalRewardPoints} Kebaikan (${sum.rewardCount}x)"
+                                } else {
+                                    ""
+                                }
                                 Text(
-                                    text = "${if (isEn) sum.thresholdBand.titleEn else sum.thresholdBand.titleId} • ${sum.ringanCount}R / ${sum.sedangCount}S / ${sum.beratCount}B",
+                                    text = "${if (isEn) sum.thresholdBand.titleEn else sum.thresholdBand.titleId} • ${sum.ringanCount}R / ${sum.sedangCount}S / ${sum.beratCount}B$rewardSuffix",
                                     fontSize = 10.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -271,7 +292,16 @@ fun PelanggaranTindakLanjutSheet(
         followUpActions: String,
         parentNotified: Boolean,
         escalate: Boolean
-    ) -> Unit,
+    ) -> Unit = { _, _, _, _, _ -> },
+    onUpdateFollowUpWithReduction: ((
+        record: PelanggaranRecord,
+        newStatus: String,
+        followUpActions: String,
+        parentNotified: Boolean,
+        escalate: Boolean,
+        grantPunishmentReduction: Boolean,
+        reductionPoints: Int
+    ) -> Unit)? = null,
     onEditPelanggaranRecord: ((PelanggaranRecord) -> Unit)? = null,
     onDeletePelanggaranRecord: ((PelanggaranRecord) -> Unit)? = null,
     onLinkToKonseling: (PelanggaranRecord) -> Unit,
@@ -285,11 +315,13 @@ fun PelanggaranTindakLanjutSheet(
     var draftActions by remember { mutableStateOf("") }
     var draftParentNotified by remember { mutableStateOf(false) }
     var draftEscalate by remember { mutableStateOf(false) }
+    var draftGrantReduction by remember { mutableStateOf(false) }
+    var draftReductionPointsText by remember { mutableStateOf("5") }
     var pendingDeleteRecord by remember { mutableStateOf<PelanggaranRecord?>(null) }
 
     val filtered = remember(records, tabFilter) {
         val now = System.currentTimeMillis()
-        records.filter { !it.isDeleted }
+        records.filter { !it.isDeleted && !PelanggaranHelper.isRewardRecord(it) }
             .filter { rec ->
                 when (tabFilter) {
                     "SLA" -> rec.followUpStatus != PelanggaranHelper.STATUS_SELESAI && rec.slaDeadlineAt > 0L
@@ -464,6 +496,8 @@ fun PelanggaranTindakLanjutSheet(
                                                     draftActions = rec.followUpActions
                                                     draftParentNotified = rec.parentNotified
                                                     draftEscalate = rec.escalatedToSatgasPusat
+                                                    draftGrantReduction = false
+                                                    draftReductionPointsText = rec.points.coerceAtMost(5).coerceAtLeast(1).toString()
                                                 }
                                             },
                                             shape = RoundedCornerShape(8.dp),
@@ -559,9 +593,115 @@ fun PelanggaranTindakLanjutSheet(
                                         Text(if (isEn) "Parent Notified" else "Kabari Ortu", fontSize = 11.5.sp)
                                         Switch(checked = draftParentNotified, onCheckedChange = { draftParentNotified = it })
                                     }
+                                    if (draftStatus == PelanggaranHelper.STATUS_SELESAI) {
+                                        val parsedReduction = draftReductionPointsText.trim().toIntOrNull()?.coerceIn(1, 100) ?: 5
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Color(0xFFF0FDFA),
+                                            border = BorderStroke(1.dp, Color(0xFF99F6E4)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = if (isEn) "Reduce Points (Punishment Completed)" else "Kurangi Poin (Hukuman / Pembinaan Selesai)",
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF0F766E)
+                                                        )
+                                                        Text(
+                                                            text = if (isEn) {
+                                                                "Logged in student history; surplus turns into Appreciation."
+                                                            } else {
+                                                                "Tercatat di histori siswa; kelebihan jadi Poin Apresiasi."
+                                                            },
+                                                            fontSize = 10.sp,
+                                                            color = Color(0xFF115E59)
+                                                        )
+                                                    }
+                                                    Switch(
+                                                        checked = draftGrantReduction,
+                                                        onCheckedChange = { draftGrantReduction = it },
+                                                        modifier = Modifier.testTag("switch_grant_punishment_reduction")
+                                                    )
+                                                }
+                                                if (draftGrantReduction) {
+                                                    OutlinedTextField(
+                                                        value = draftReductionPointsText,
+                                                        onValueChange = { input ->
+                                                            draftReductionPointsText = input.filter { it.isDigit() }.take(3)
+                                                        },
+                                                        label = { Text(if (isEn) "Points Reduced" else "Poin Dikurangi") },
+                                                        singleLine = true,
+                                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .testTag("input_punishment_reduction_points")
+                                                    )
+                                                    Row(
+                                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        listOf(2, 3, 5, rec.points.coerceAtLeast(1)).distinct().sorted().forEach { preset ->
+                                                            FilterChip(
+                                                                selected = parsedReduction == preset,
+                                                                onClick = { draftReductionPointsText = preset.toString() },
+                                                                label = { Text("-$preset Poin", fontSize = 10.5.sp, fontWeight = FontWeight.Bold) }
+                                                            )
+                                                        }
+                                                    }
+                                                    if (cat == PedomanRiskCategory.BERAT) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(8.dp),
+                                                            color = Color(0xFFFEE2E2)
+                                                        ) {
+                                                            Text(
+                                                                text = if (isEn) {
+                                                                    "Severe violation record & Satgas emergency escalation remain preserved."
+                                                                } else {
+                                                                    "Catatan pelanggaran Berat & penanganan darurat Satgas tetap terjaga (hanya skor poin yang berkurang)."
+                                                                },
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = Color(0xFFB91C1C),
+                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                     Button(
                                         onClick = {
-                                            onUpdateFollowUp(rec, draftStatus, draftActions, draftParentNotified, draftEscalate)
+                                            val applyReduction = draftStatus == PelanggaranHelper.STATUS_SELESAI && draftGrantReduction
+                                            val reductionPts = if (applyReduction) {
+                                                draftReductionPointsText.trim().toIntOrNull()?.coerceIn(1, 100) ?: 5
+                                            } else {
+                                                0
+                                            }
+                                            if (onUpdateFollowUpWithReduction != null) {
+                                                onUpdateFollowUpWithReduction(
+                                                    rec,
+                                                    draftStatus,
+                                                    draftActions,
+                                                    draftParentNotified,
+                                                    draftEscalate,
+                                                    applyReduction,
+                                                    reductionPts
+                                                )
+                                            } else {
+                                                onUpdateFollowUp(rec, draftStatus, draftActions, draftParentNotified, draftEscalate)
+                                            }
                                             editingId = null
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = catColor),
@@ -569,6 +709,7 @@ fun PelanggaranTindakLanjutSheet(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = 48.dp)
+                                            .testTag("btn_save_tindak_lanjut_${rec.id}")
                                     ) {
                                         Text(if (isEn) "Save Follow-Up" else "Simpan Tindak Lanjut", fontWeight = FontWeight.Bold)
                                     }
@@ -689,6 +830,7 @@ fun PelanggaranRekapSheet(
                                 RekapStatBox("${stats.ringanCount}", "Ringan", Color(0xFFECFDF5), Color(0xFF047857), Modifier.weight(1f))
                                 RekapStatBox("${stats.sedangCount}", "Sedang", Color(0xFFFFFBEB), Color(0xFFD97706), Modifier.weight(1f))
                                 RekapStatBox("${stats.beratCount}", "Berat", Color(0xFFFEF2F2), Color(0xFFDC2626), Modifier.weight(1f))
+                                RekapStatBox("${stats.rewardRecordsCount}", if (isEn) "Reward" else "Kebaikan", Color(0xFFCCFBF1), Color(0xFF0F766E), Modifier.weight(1f))
                             }
                             Button(
                                 onClick = onExportSchoolRecapPdf,
@@ -745,6 +887,7 @@ fun PelanggaranRekapSheet(
                     }
 
                     items(records.filter { !it.isDeleted }.take(15), key = { "rekap_ba_${it.id}" }) { rec ->
+                        val isReward = PelanggaranHelper.isRewardRecord(rec)
                         val canView = PelanggaranHelper.canViewSensitiveDetails(
                             record = rec,
                             currentUsername = currentUsername,
@@ -754,7 +897,7 @@ fun PelanggaranRekapSheet(
                         )
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(1.dp, if (isReward) Color(0xFF99F6E4) else MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -766,15 +909,16 @@ fun PelanggaranRekapSheet(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(rec.studentName, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                    val ptsSign = if (isReward) "-" else "+"
                                     Text(
-                                        text = if (canView) "${rec.ruleCode} (+${rec.points} Poin) • ${rec.title}" else "${rec.ruleCode} • Kasus Sensitif",
+                                        text = if (canView) "${rec.ruleCode} ($ptsSign${rec.points} Poin) • ${rec.title}" else "${rec.ruleCode} • Kasus Sensitif",
                                         fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (isReward) Color(0xFF0F766E) else MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                if (canView) {
+                                if (canView && !isReward) {
                                     OutlinedButton(
                                         onClick = { onExportBeritaAcaraPdf(rec) },
                                         shape = RoundedCornerShape(8.dp),

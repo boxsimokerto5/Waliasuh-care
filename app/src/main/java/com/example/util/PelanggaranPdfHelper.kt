@@ -88,7 +88,7 @@ object PelanggaranPdfHelper {
             currentY += 16f
 
             // Executive KPI Box
-            val boxRect = RectF(35f, currentY, pageWidth - 35f, currentY + 66f)
+            val boxRect = RectF(35f, currentY, pageWidth - 35f, currentY + 78f)
             paint.color = Color.rgb(254, 242, 242)
             paint.style = Paint.Style.FILL
             canvas.drawRoundRect(boxRect, 6f, 6f, paint)
@@ -118,13 +118,18 @@ object PelanggaranPdfHelper {
             statY += 13f
             canvas.drawText("• Ringan: ${stats.ringanCount} | Sedang: ${stats.sedangCount} | Berat: ${stats.beratCount}", 45f, statY, paint)
             canvas.drawText("• Eskalasi Satgas Pusat: ${stats.escalatedCount}", 345f, statY, paint)
+            statY += 13f
+            canvas.drawText("• Kebaikan / Reward: ${stats.rewardRecordsCount}x (Pengurangan -${stats.totalRewardPointsAwarded} Poin)", 45f, statY, paint)
 
-            currentY += 80f
+            currentY += 92f
 
-            // Top student points list
+            // Top student points & appreciation list
             val studentSummaries = students.map { PelanggaranHelper.computeStudentSummary(activeRecords, it) }
-                .filter { it.totalPoints > 0 }
-                .sortedByDescending { it.totalPoints }
+                .filter { it.totalPoints > 0 || it.appreciationPoints > 0 }
+                .sortedWith(
+                    compareByDescending<com.example.data.model.StudentDisciplineSummary> { it.totalPoints }
+                        .thenByDescending { it.appreciationPoints }
+                )
 
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textSize = 10f
@@ -170,9 +175,10 @@ object PelanggaranPdfHelper {
                     paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                     paint.textSize = 8.2f
                     paint.color = Color.rgb(71, 85, 105)
+                    val apprSuffix = if (sum.appreciationPoints > 0) " • Apresiasi +${sum.appreciationPoints}" else ""
                     canvas.drawText(
-                        "${sum.totalPoints} Poin • ${sum.thresholdBand.titleId} • ${sum.ringanCount}R/${sum.sedangCount}S/${sum.beratCount}B",
-                        280f,
+                        "${sum.totalPoints} Poin • ${sum.thresholdBand.titleId} • ${sum.ringanCount}R/${sum.sedangCount}S/${sum.beratCount}B$apprSuffix",
+                        260f,
                         currentY,
                         paint
                     )
@@ -212,11 +218,12 @@ object PelanggaranPdfHelper {
                 }
                 val isConf = PelanggaranHelper.isRecordConfidential(rec)
                 val cat = PedomanRiskCategory.fromCode(rec.riskCategory)
+                val ptsPrefix = if (cat.isReward) "-" else "+"
                 val dateLbl = DateUtils.formatShortDate(rec.incidentDate.takeIf { it > 0L } ?: rec.createdAt)
                 val summaryLine = if (isConf) {
-                    "${idx + 1}. [$dateLbl] ${rec.studentName} • ${rec.ruleCode} (${cat.labelId}, +${rec.points}p) — [KASUS SENSITIF TERPROTEKSI]"
+                    "${idx + 1}. [$dateLbl] ${rec.studentName} • ${rec.ruleCode} (${cat.labelId}, $ptsPrefix${rec.points}p) — [KASUS SENSITIF TERPROTEKSI]"
                 } else {
-                    "${idx + 1}. [$dateLbl] ${rec.studentName} • ${rec.ruleCode} (${cat.labelId}, +${rec.points}p) — ${rec.title.take(58)}"
+                    "${idx + 1}. [$dateLbl] ${rec.studentName} • ${rec.ruleCode} (${cat.labelId}, $ptsPrefix${rec.points}p) — ${rec.title.take(58)}"
                 }
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 paint.textSize = 8.2f

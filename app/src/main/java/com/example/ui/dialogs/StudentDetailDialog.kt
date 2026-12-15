@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.AlertDialog
@@ -189,6 +190,7 @@ fun StudentDetailDialog(
     onDeleteFastingRecord: ((FastingRecord) -> Unit)? = null,
     onDeleteSholatRecord: ((SholatRecord) -> Unit)? = null,
     onInputPelanggaran: ((ChildStudent) -> Unit)? = null,
+    onInputReward: ((ChildStudent) -> Unit)? = null,
     onOpenPelanggaranFollowUp: ((PelanggaranRecord) -> Unit)? = null,
     onEditPelanggaranRecord: ((PelanggaranRecord) -> Unit)? = null,
     onDeletePelanggaranRecord: ((PelanggaranRecord) -> Unit)? = null,
@@ -490,6 +492,15 @@ fun StudentDetailDialog(
                                                 text = "${pelanggaranSummary.totalPoints} Poin",
                                                 bgColor = Color(pelanggaranSummary.thresholdBand.bgHex),
                                                 textColor = Color(pelanggaranSummary.thresholdBand.accentHex)
+                                            )
+                                        }
+                                    }
+                                    if (StudentDetailTab.PELANGGARAN in effectiveAllowedTabs && pelanggaranSummary.appreciationPoints > 0) {
+                                        Box(modifier = Modifier.testTag("tag_student_detail_appreciation_points")) {
+                                            StudentChipBadge(
+                                                text = "★ Apresiasi +${pelanggaranSummary.appreciationPoints}",
+                                                bgColor = Color(0xFFCCFBF1),
+                                                textColor = Color(0xFF0F766E)
                                             )
                                         }
                                     }
@@ -2442,18 +2453,38 @@ fun StudentDetailDialog(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    if (onInputPelanggaran != null) {
-                                        FilledTonalButton(
-                                            onClick = { onInputPelanggaran(student) },
-                                            shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                            modifier = Modifier
-                                                .height(34.dp)
-                                                .testTag("btn_student_input_pelanggaran")
-                                        ) {
-                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = pelanggaranCrimson)
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(if (isEn) "Log Case" else "Catat", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = pelanggaranCrimson)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        if (onInputReward != null) {
+                                            FilledTonalButton(
+                                                onClick = { onInputReward(student) },
+                                                shape = RoundedCornerShape(8.dp),
+                                                colors = ButtonDefaults.filledTonalButtonColors(
+                                                    containerColor = Color(0xFFCCFBF1),
+                                                    contentColor = Color(0xFF0F766E)
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 36.dp)
+                                                    .testTag("btn_student_input_reward")
+                                            ) {
+                                                Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFF0F766E))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(if (isEn) "Reward" else "Kebaikan", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F766E))
+                                            }
+                                        }
+                                        if (onInputPelanggaran != null) {
+                                            FilledTonalButton(
+                                                onClick = { onInputPelanggaran(student) },
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 36.dp)
+                                                    .testTag("btn_student_input_pelanggaran")
+                                            ) {
+                                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = pelanggaranCrimson)
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(if (isEn) "Log Case" else "Catat", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = pelanggaranCrimson)
+                                            }
                                         }
                                     }
                                 }
@@ -2550,6 +2581,69 @@ fun StudentDetailDialog(
                                             )
                                         }
 
+                                        if (pelanggaranSummary.totalRewardPoints > 0 || pelanggaranSummary.appreciationPoints > 0) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFFCCFBF1),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("badge_student_appreciation_points")
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = if (pelanggaranSummary.appreciationPoints > 0) {
+                                                            if (isEn) {
+                                                                "★ Appreciation Points: +${pelanggaranSummary.appreciationPoints} pts"
+                                                            } else {
+                                                                "★ Poin Apresiasi: +${pelanggaranSummary.appreciationPoints} Poin"
+                                                            }
+                                                        } else {
+                                                            if (isEn) {
+                                                                "★ Good Deeds / Reduction: -${pelanggaranSummary.totalRewardPoints} pts (${pelanggaranSummary.rewardCount}x)"
+                                                            } else {
+                                                                "★ Pengurangan Kebaikan / Hukuman: -${pelanggaranSummary.totalRewardPoints} Poin (${pelanggaranSummary.rewardCount}x)"
+                                                            }
+                                                        },
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = Color(0xFF0F766E)
+                                                    )
+                                                    Text(
+                                                        text = if (isEn) {
+                                                            "Violations +${pelanggaranSummary.grossViolationPoints} • Reduction -${pelanggaranSummary.totalRewardPoints} (${pelanggaranSummary.rewardCount}x)"
+                                                        } else {
+                                                            "Pelanggaran +${pelanggaranSummary.grossViolationPoints} • Pengurangan -${pelanggaranSummary.totalRewardPoints} (${pelanggaranSummary.rewardCount}x)"
+                                                        },
+                                                        fontSize = 10.5.sp,
+                                                        color = Color(0xFF115E59)
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        if (pelanggaranSummary.hasBeratOrEscalated && pelanggaranSummary.totalRewardPoints > 0) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFFFEE2E2),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = if (isEn) {
+                                                        "Severe violation record & Satgas emergency handling remain active and preserved."
+                                                    } else {
+                                                        "Catatan pelanggaran Berat & penanganan darurat Satgas tetap terjaga meski skor poin berkurang."
+                                                    },
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color(0xFFB91C1C),
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                                )
+                                            }
+                                        }
+
                                         Text(
                                             text = if (isEn) band.guidanceEn else band.guidanceId,
                                             fontSize = 11.sp,
@@ -2583,6 +2677,7 @@ fun StudentDetailDialog(
                                 } else {
                                     orderedPelanggaranRecords.forEach { rec ->
                                         val cat = PedomanRiskCategory.fromCode(rec.riskCategory)
+                                        val isReward = cat.isReward
                                         val canView = PelanggaranHelper.canViewSensitiveDetails(
                                             record = rec,
                                             currentUsername = currentUsername,
@@ -2601,14 +2696,20 @@ fun StudentDetailDialog(
                                         val slaText = PelanggaranHelper.formatSlaCountdown(rec, isEn = isEn)
                                         val isOverdue = PelanggaranHelper.isSlaOverdue(rec)
                                         Card(
-                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = if (isReward) Color(0xFFF0FDFA) else MaterialTheme.colorScheme.surface
+                                            ),
                                             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .border(
                                                     1.dp,
-                                                    if (isOverdue) Color(0xFFFCA5A5) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                                    when {
+                                                        isReward -> Color(0xFF99F6E4)
+                                                        isOverdue -> Color(0xFFFCA5A5)
+                                                        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                                    },
                                                     RoundedCornerShape(10.dp)
                                                 )
                                                 .testTag("student_pelanggaran_item_${rec.id}")
@@ -2630,25 +2731,27 @@ fun StudentDetailDialog(
                                                         modifier = Modifier.weight(1f)
                                                     ) {
                                                         StudentChipBadge(
-                                                            text = "${rec.ruleCode} • +${rec.points}",
+                                                            text = if (isReward) "${rec.ruleCode} • -${rec.points} Poin" else "${rec.ruleCode} • +${rec.points}",
                                                             bgColor = Color(cat.bgHex),
                                                             textColor = Color(cat.accentHex)
                                                         )
                                                         StudentChipBadge(
-                                                            text = PelanggaranHelper.statusLabel(rec.followUpStatus, isEn),
-                                                            bgColor = if (rec.followUpStatus == PelanggaranHelper.STATUS_SELESAI) {
-                                                                Color(0xFFDCFCE7)
-                                                            } else if (isOverdue) {
-                                                                Color(0xFFFEE2E2)
+                                                            text = if (isReward) {
+                                                                if (isEn) "Reward" else "Kebaikan / Reward"
                                                             } else {
-                                                                Color(0xFFF1F5F9)
+                                                                PelanggaranHelper.statusLabel(rec.followUpStatus, isEn)
                                                             },
-                                                            textColor = if (rec.followUpStatus == PelanggaranHelper.STATUS_SELESAI) {
-                                                                Color(0xFF15803D)
-                                                            } else if (isOverdue) {
-                                                                Color(0xFFB91C1C)
-                                                            } else {
-                                                                Color(0xFF334155)
+                                                            bgColor = when {
+                                                                isReward -> Color(0xFFCCFBF1)
+                                                                rec.followUpStatus == PelanggaranHelper.STATUS_SELESAI -> Color(0xFFDCFCE7)
+                                                                isOverdue -> Color(0xFFFEE2E2)
+                                                                else -> Color(0xFFF1F5F9)
+                                                            },
+                                                            textColor = when {
+                                                                isReward -> Color(0xFF0F766E)
+                                                                rec.followUpStatus == PelanggaranHelper.STATUS_SELESAI -> Color(0xFF15803D)
+                                                                isOverdue -> Color(0xFFB91C1C)
+                                                                else -> Color(0xFF334155)
                                                             }
                                                         )
                                                     }
@@ -2751,11 +2854,15 @@ fun StudentDetailDialog(
                                                         text = slaText,
                                                         fontSize = 10.5.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = if (isOverdue) Color(0xFFDC2626) else Color(0xFFB45309)
+                                                        color = when {
+                                                            isReward -> Color(0xFF0F766E)
+                                                            isOverdue -> Color(0xFFDC2626)
+                                                            else -> Color(0xFFB45309)
+                                                        }
                                                     )
                                                 }
 
-                                                if (canView) {
+                                                if (canView && !isReward) {
                                                     FlowRow(
                                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -2844,11 +2951,31 @@ fun StudentDetailDialog(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "${log.actionType} • ${log.ruleCode}",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "${log.actionType} • ${log.ruleCode}",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    if (log.pointsDelta != 0) {
+                                                        val isNegative = log.pointsDelta < 0
+                                                        Surface(
+                                                            shape = RoundedCornerShape(4.dp),
+                                                            color = if (isNegative) Color(0xFFCCFBF1) else Color(0xFFFEE2E2)
+                                                        ) {
+                                                            Text(
+                                                                text = if (isNegative) "${log.pointsDelta}" else "+${log.pointsDelta}",
+                                                                fontSize = 9.5.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = if (isNegative) Color(0xFF0F766E) else Color(0xFFB91C1C),
+                                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 Text(
                                                     text = log.summary.ifBlank { log.actorName },
                                                     fontSize = 10.5.sp,

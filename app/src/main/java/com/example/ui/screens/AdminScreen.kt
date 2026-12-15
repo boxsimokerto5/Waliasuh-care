@@ -4080,6 +4080,7 @@ fun AdminScreen(
 
     var studentForPelanggaranInput by remember { mutableStateOf<ChildStudent?>(null) }
     var pelanggaranRecordToEdit by remember { mutableStateOf<PelanggaranRecord?>(null) }
+    var pelanggaranPreselectedRuleCode by remember { mutableStateOf<String?>(null) }
 
     selectedDetailStudent?.let { selected ->
         val student = students.firstOrNull { it.id == selected.id } ?: selected
@@ -4123,11 +4124,19 @@ fun AdminScreen(
             onInputPelanggaran = { target ->
                 selectedDetailStudent = null
                 pelanggaranRecordToEdit = null
+                pelanggaranPreselectedRuleCode = null
+                studentForPelanggaranInput = target
+            },
+            onInputReward = { target ->
+                selectedDetailStudent = null
+                pelanggaranRecordToEdit = null
+                pelanggaranPreselectedRuleCode = "K-01"
                 studentForPelanggaranInput = target
             },
             onEditPelanggaranRecord = { rec ->
                 selectedDetailStudent = null
                 pelanggaranRecordToEdit = rec
+                pelanggaranPreselectedRuleCode = null
                 studentForPelanggaranInput = student
             },
             onDeleteMengajiRecord = { rec -> viewModel.deleteMengajiRecord(rec) },
@@ -4163,13 +4172,15 @@ fun AdminScreen(
             existingRecords = pelanggaranRecords,
             initialStudent = target,
             recordToEdit = pelanggaranRecordToEdit,
+            preselectedRuleCode = pelanggaranPreselectedRuleCode,
             availableRules = activePelanggaranRuleSpecs,
             allRulesForLookup = allPelanggaranRuleSpecsForLookup,
             onDismiss = {
                 studentForPelanggaranInput = null
                 pelanggaranRecordToEdit = null
+                pelanggaranPreselectedRuleCode = null
             },
-            onSave = { st, ruleCode, title, chronology, location, witnesses, evidenceUri, initialHandling, followUp, incidentDate, isConf, escalateNow, parentNotified, existing ->
+            onSaveWithCustomPoints = { st, ruleCode, title, chronology, location, witnesses, evidenceUri, initialHandling, followUp, incidentDate, isConf, escalateNow, parentNotified, existing, customPts ->
                 viewModel.savePelanggaranRecord(
                     student = st,
                     ruleCode = ruleCode,
@@ -4184,12 +4195,14 @@ fun AdminScreen(
                     isConfidential = isConf,
                     escalateNow = escalateNow,
                     parentNotified = parentNotified,
-                    existingRecord = existing
+                    existingRecord = existing,
+                    customPointsOverride = customPts
                 ) { ok, msg, _ ->
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     if (ok) {
                         studentForPelanggaranInput = null
                         pelanggaranRecordToEdit = null
+                        pelanggaranPreselectedRuleCode = null
                     }
                 }
             }

@@ -4220,7 +4220,7 @@ internal fun LazyListScope.pelanggaranCategoryItems(
                 .thenByDescending { it.createdAt }
         )
     val stats = PelanggaranHelper.computeSchoolStats(activeRecords)
-    val openCases = activeRecords.filter { it.followUpStatus != PelanggaranHelper.STATUS_SELESAI }
+    val openCases = activeRecords.filter { !PelanggaranHelper.isRewardRecord(it) && it.followUpStatus != PelanggaranHelper.STATUS_SELESAI }
     val rulesCount = pelanggaranRuleSpecs.size.takeIf { it > 0 } ?: PedomanPelanggaranCatalog.RULES.size
 
     item(key = "hub_pelanggaran_declaration") {
@@ -4434,19 +4434,37 @@ internal fun LazyListScope.pelanggaranCategoryItems(
                     modifier = Modifier.weight(1f)
                 )
             }
-            CartoonMenuCard(
-                title = if (isEn) "Violation Recap & PDF" else "Rekap & Laporan PDF",
-                subtitle = if (isEn) "Breakdown & Official A4 Reports" else "Statistik Kategori & Cetak Laporan A4",
-                imageRes = R.drawable.img_menu_konseling_pdf,
-                badgeText = "PDF A4",
-                badgeBg = Color(0xFFECFDF5),
-                badgeColor = Color(0xFF047857),
-                bgGradient = listOf(Color(0xFFF0FDF4), Color(0xFFDCFCE7).copy(alpha = 0.55f)),
-                borderColor = Color(0xFFA7F3D0),
-                onClick = onOpenRekapPdf,
-                testTag = "tile_pelanggaran_rekap",
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CartoonMenuCard(
+                    title = if (isEn) "Good Deeds & Reward" else "Kebaikan & Reward",
+                    subtitle = if (isEn) "Reduce Points & Praise" else "Kurangi Poin & Apresiasi",
+                    imageRes = R.drawable.img_menu_ranking_puasa,
+                    badgeText = if (stats.rewardRecordsCount > 0) "-${stats.totalRewardPointsAwarded} Poin" else if (isEn) "Reward" else "Apresiasi",
+                    badgeBg = Color(0xFFCCFBF1),
+                    badgeColor = Color(0xFF0F766E),
+                    bgGradient = listOf(Color(0xFFF0FDFA), Color(0xFFCCFBF1).copy(alpha = 0.6f)),
+                    borderColor = Color(0xFF99F6E4),
+                    onClick = { onOpenInputPelanggaran(null, "K-01") },
+                    testTag = "tile_pelanggaran_reward",
+                    modifier = Modifier.weight(1f)
+                )
+                CartoonMenuCard(
+                    title = if (isEn) "Violation Recap & PDF" else "Rekap & Laporan PDF",
+                    subtitle = if (isEn) "Breakdown & Official A4" else "Statistik & Cetak A4",
+                    imageRes = R.drawable.img_menu_konseling_pdf,
+                    badgeText = "PDF A4",
+                    badgeBg = Color(0xFFECFDF5),
+                    badgeColor = Color(0xFF047857),
+                    bgGradient = listOf(Color(0xFFF0FDF4), Color(0xFFDCFCE7).copy(alpha = 0.55f)),
+                    borderColor = Color(0xFFA7F3D0),
+                    onClick = onOpenRekapPdf,
+                    testTag = "tile_pelanggaran_rekap",
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 
@@ -4534,6 +4552,7 @@ internal fun LazyListScope.pelanggaranCategoryItems(
     } else {
         items(activeRecords.take(8), key = { "hub_pelanggaran_rec_${it.id}" }) { record ->
             val cat = PedomanRiskCategory.fromCode(record.riskCategory)
+            val isReward = cat.isReward
             val canView = PelanggaranHelper.canViewSensitiveDetails(
                 record = record,
                 currentUsername = currentUsername,
@@ -4556,10 +4575,16 @@ internal fun LazyListScope.pelanggaranCategoryItems(
                     }
                     .testTag("card_hub_pelanggaran_${record.id}"),
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isReward) Color(0xFFF0FDFA) else MaterialTheme.colorScheme.surface
+                ),
                 border = BorderStroke(
                     1.dp,
-                    if (isOverdue) Color(0xFFFCA5A5) else MaterialTheme.colorScheme.outlineVariant
+                    when {
+                        isReward -> Color(0xFF99F6E4)
+                        isOverdue -> Color(0xFFFCA5A5)
+                        else -> MaterialTheme.colorScheme.outlineVariant
+                    }
                 )
             ) {
                 Column(
@@ -4583,7 +4608,7 @@ internal fun LazyListScope.pelanggaranCategoryItems(
                                 color = Color(cat.bgHex)
                             ) {
                                 Text(
-                                    text = "${record.ruleCode} • +${record.points}",
+                                    text = if (isReward) "${record.ruleCode} • -${record.points}" else "${record.ruleCode} • +${record.points}",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color(cat.accentHex),
@@ -4600,24 +4625,26 @@ internal fun LazyListScope.pelanggaranCategoryItems(
                         }
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (record.followUpStatus == PelanggaranHelper.STATUS_SELESAI) {
-                                Color(0xFFDCFCE7)
-                            } else if (isOverdue) {
-                                Color(0xFFFEE2E2)
-                            } else {
-                                Color(0xFFF1F5F9)
+                            color = when {
+                                isReward -> Color(0xFFCCFBF1)
+                                record.followUpStatus == PelanggaranHelper.STATUS_SELESAI -> Color(0xFFDCFCE7)
+                                isOverdue -> Color(0xFFFEE2E2)
+                                else -> Color(0xFFF1F5F9)
                             }
                         ) {
                             Text(
-                                text = PelanggaranHelper.statusLabel(record.followUpStatus, isEn),
+                                text = if (isReward) {
+                                    if (isEn) "Reward" else "Kebaikan / Reward"
+                                } else {
+                                    PelanggaranHelper.statusLabel(record.followUpStatus, isEn)
+                                },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (record.followUpStatus == PelanggaranHelper.STATUS_SELESAI) {
-                                    Color(0xFF15803D)
-                                } else if (isOverdue) {
-                                    Color(0xFFB91C1C)
-                                } else {
-                                    Color(0xFF334155)
+                                color = when {
+                                    isReward -> Color(0xFF0F766E)
+                                    record.followUpStatus == PelanggaranHelper.STATUS_SELESAI -> Color(0xFF15803D)
+                                    isOverdue -> Color(0xFFB91C1C)
+                                    else -> Color(0xFF334155)
                                 },
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
@@ -4673,7 +4700,11 @@ internal fun LazyListScope.pelanggaranCategoryItems(
                                 text = slaLabel,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isOverdue) Color(0xFFDC2626) else Color(0xFFB45309)
+                                color = when {
+                                    isReward -> Color(0xFF0F766E)
+                                    isOverdue -> Color(0xFFDC2626)
+                                    else -> Color(0xFFB45309)
+                                }
                             )
                         }
                     }
