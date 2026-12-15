@@ -431,6 +431,35 @@ object VisitHelper {
         return isStudentInSessionSchedule(session, student)
     }
 
+    /**
+     * Validasi ketat saat daftar hadir/scan kunjungan:
+     * - Jika ada tukar sesi masuk -> diizinkan.
+     * - Jika sudah ditukar keluar dari sesi ini -> ditolak.
+     * - Jika sesi memiliki daftar kecamatan -> wajib cocok jadwal efektifnya.
+     * - Jika sesi lama/umum tanpa daftar kecamatan -> tetap izinkan selama tidak ditukar keluar.
+     */
+    fun isStudentAllowedInSession(
+        session: VisitSession,
+        student: ChildStudent,
+        swaps: List<VisitSessionSwap>,
+        allSessions: List<VisitSession> = emptyList()
+    ): Boolean {
+        if (findIncomingSwapToSession(session.id, student, swaps) != null) return true
+        if (findOutgoingSwapFromSession(session.id, student, swaps, allSessions) != null) return false
+        if (session.getDistrictsList().isEmpty()) return true
+        return isStudentInSessionSchedule(session, student)
+    }
+
+    fun findStudentScheduledSessions(
+        student: ChildStudent,
+        allSessions: List<VisitSession>,
+        swaps: List<VisitSessionSwap>
+    ): List<VisitSession> {
+        return allSessions.filter { sess ->
+            isStudentEffectiveInSession(sess, student, swaps, allSessions)
+        }
+    }
+
     fun matchesRecordToStudent(record: VisitRecord, student: ChildStudent): Boolean {
         if (student.id > 0L && record.studentId == student.id) return true
         val studentNik = StudentCsvParser.cleanDigitsOnly(student.nik)
@@ -478,6 +507,58 @@ object VisitHelper {
             }
         }
         return inSession.maxByOrNull { it.updatedAt }
+    }
+
+    fun normalizeConfirmationForSession(
+        conf: VisitConfirmation,
+        session: VisitSession,
+        student: ChildStudent
+    ): VisitConfirmation {
+        val resolvedStudentId = student.id.takeIf { it > 0L } ?: conf.studentId
+        val expectedToken = buildBarcodeToken(session.id, resolvedStudentId)
+        val targetDay = session.getVisitDatesList().firstOrNull()?.takeIf { it > 0L } ?: conf.visitDate
+        val normalizedTargetDay = if (targetDay > 0L) normalizeDayStart(targetDay) else conf.visitDate
+        val needsUpdate = conf.sessionId != session.id ||
+            (conf.isHadir && conf.barcodeToken != expectedToken) ||
+            (normalizedTargetDay > 0L && normalizeDayStart(conf.visitDate) != normalizedTargetDay) ||
+            (session.title.isNotBlank() && conf.sessionTitle != session.title)
+        return if (!needsUpdate) {
+            conf
+        } else {
+            conf.copy(
+                sessionId = session.id,
+                sessionTitle = session.title.ifBlank { conf.sessionTitle },
+                visitDate = normalizedTargetDay,
+                studentId = resolvedStudentId,
+                barcodeToken = if (conf.isHadir) expectedToken else conf.barcodeToken
+            )
+        }
+    }
+
+    fun findEffectiveConfirmationForSession(
+        confirmations: List<VisitConfirmation>,
+        session: VisitSession,
+        student: ChildStudent,
+        swaps: List<VisitSessionSwap> = emptyList(),
+        targetDayStart: Long? = null
+    ): VisitConfirmation? {
+        val direct = findConfirmationForStudent(
+            confirmations = confirmations,
+            sessionId = session.id,
+            student = student,
+            targetDayStart = targetDayStart
+        )
+        if (direct != null) {
+            return normalizeConfirmationForSession(direct, session, student)
+        }
+        val incomingSwap = findIncomingSwapToSession(session.id, student, swaps) ?: return null
+        val originConf = findConfirmationForStudent(
+            confirmations = confirmations,
+            sessionId = incomingSwap.fromSessionId,
+            student = student,
+            targetDayStart = null
+        ) ?: return null
+        return normalizeConfirmationForSession(originConf, session, student)
     }
 
     fun buildBarcodeToken(sessionId: Long, studentId: Long): String {

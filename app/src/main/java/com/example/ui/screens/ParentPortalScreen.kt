@@ -1673,11 +1673,11 @@ private fun ParentOverviewContent(
         val targetStudent = student ?: return@remember null
         VisitHelper.findIncomingSwapToSession(sess.id, targetStudent, visitSessionSwaps)
     }
-    val nextVisitConf = remember(nextVisitSession, visitConfirmations, student, nextVisitDisplayDateMillis) {
+    val nextVisitConf = remember(nextVisitSession, visitConfirmations, visitSessionSwaps, student, nextVisitDisplayDateMillis) {
         val sess = nextVisitSession ?: return@remember null
         val targetStudent = student ?: return@remember null
         val d = nextVisitDisplayDateMillis.takeIf { it > 0L }
-        VisitHelper.findConfirmationForStudent(visitConfirmations, sess.id, targetStudent, d)
+        VisitHelper.findEffectiveConfirmationForSession(visitConfirmations, sess, targetStudent, visitSessionSwaps, d)
     }
 
     val menuTiles = remember(
@@ -1885,7 +1885,7 @@ private fun ParentOverviewContent(
                     .filter { it >= todayStartMillis }
                     .minOrNull()
                     ?: sess.getVisitDatesList().firstOrNull()
-                VisitHelper.findConfirmationForStudent(visitConfirmations, sess.id, student, d) == null
+                VisitHelper.findEffectiveConfirmationForSession(visitConfirmations, sess, student, visitSessionSwaps, d) == null
             }
             add(
                 ParentMenuTileSpec(

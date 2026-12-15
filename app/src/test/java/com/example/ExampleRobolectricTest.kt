@@ -3476,7 +3476,7 @@ class ExampleRobolectricTest {
       selectedDistricts = listOf("Wates")
     ) { createdSession = it }
     ticks = 0
-    while (ticks < 30 && createdSession == null) {
+    while (ticks < 120 && createdSession == null) {
       org.robolectric.shadows.ShadowLooper.idleMainLooper()
       kotlinx.coroutines.delay(50)
       ticks++
@@ -3498,14 +3498,16 @@ class ExampleRobolectricTest {
     // Check-in 1 on Week 2 succeeds
     var done1 = false
     var added1 = false
+    var validRecord: com.example.data.model.VisitRecord? = null
     vm.recordStudentVisitCheckIn(
       session = createdSession!!,
       student = studentScheduled,
       visitDate = dateWeek2,
       visitorRelation = "Ibu",
       checkInMethod = com.example.data.model.VisitRecord.METHOD_BARCODE
-    ) { added, _, _ ->
+    ) { added, _, rec ->
       added1 = added
+      validRecord = rec
       done1 = true
     }
     ticks = 0
@@ -3515,6 +3517,7 @@ class ExampleRobolectricTest {
       ticks++
     }
     org.junit.Assert.assertTrue(added1)
+    assertNotNull(validRecord)
 
     // Duplicate same-day check-in on Week 2 blocked
     var doneDup = false
@@ -3557,8 +3560,10 @@ class ExampleRobolectricTest {
     }
     org.junit.Assert.assertTrue(addedWeek3)
 
-    // Out-of-schedule district student flagged properly
+    // Out-of-schedule district student is strictly rejected
     var doneOut = false
+    var addedOut = true
+    var outMsg = ""
     var outRecord: com.example.data.model.VisitRecord? = null
     vm.recordStudentVisitCheckIn(
       session = createdSession!!,
@@ -3566,7 +3571,9 @@ class ExampleRobolectricTest {
       visitDate = dateWeek2,
       visitorRelation = "Wali",
       checkInMethod = com.example.data.model.VisitRecord.METHOD_MANUAL
-    ) { _, _, rec ->
+    ) { added, msg, rec ->
+      addedOut = added
+      outMsg = msg
       outRecord = rec
       doneOut = true
     }
@@ -3576,11 +3583,13 @@ class ExampleRobolectricTest {
       kotlinx.coroutines.delay(50)
       ticks++
     }
-    assertNotNull(outRecord)
-    org.junit.Assert.assertTrue(outRecord!!.isOutOfScheduleDistrict)
+    org.junit.Assert.assertTrue(doneOut)
+    org.junit.Assert.assertFalse(addedOut)
+    org.junit.Assert.assertNull(outRecord)
+    org.junit.Assert.assertTrue(outMsg.contains("tidak terdaftar pada sesi ini", ignoreCase = true))
 
     // Render A4 Canvas for Manual Roster & Attendance Report PDFs + multi-page pagination
-    val allRecs = listOfNotNull(outRecord)
+    val allRecs = listOfNotNull(validRecord)
     val manualBitmaps = mutableListOf<android.graphics.Bitmap>()
     com.example.util.PdfReportGenerator.renderVisitManualRosterPages(
       context = app,

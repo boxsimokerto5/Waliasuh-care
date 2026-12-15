@@ -1784,7 +1784,8 @@ object ParentPortalPdfHelper {
         confirmations: List<VisitConfirmation>,
         visitRecords: List<VisitRecord>,
         waliName: String = "Wali Asuh",
-        schoolProfile: SchoolProfile = SchoolProfile()
+        schoolProfile: SchoolProfile = SchoolProfile(),
+        visitSessionSwaps: List<VisitSessionSwap> = emptyList()
     ): File? {
         val document = PdfDocument()
         var currentPage: PdfDocument.Page? = null
@@ -1797,6 +1798,7 @@ object ParentPortalPdfHelper {
                 visitRecords = visitRecords,
                 waliName = waliName,
                 schoolProfile = schoolProfile,
+                visitSessionSwaps = visitSessionSwaps,
                 startNewCanvas = { num ->
                     val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, num).create()
                     currentPage = document.startPage(pageInfo)
@@ -1835,6 +1837,7 @@ object ParentPortalPdfHelper {
         visitRecords: List<VisitRecord>,
         waliName: String = "Wali Asuh",
         schoolProfile: SchoolProfile = SchoolProfile(),
+        visitSessionSwaps: List<VisitSessionSwap> = emptyList(),
         startNewCanvas: (pageNumber: Int) -> Canvas,
         finishCanvas: () -> Unit = {}
     ) {
@@ -1919,7 +1922,7 @@ object ParentPortalPdfHelper {
             sortedSessions.forEachIndexed { idx, session ->
                 val sessionDate = session.getVisitDatesList().firstOrNull() ?: 0L
                 val dateLabel = if (sessionDate > 0L) dateFmt.format(Date(sessionDate)) else "-"
-                val conf = VisitHelper.findConfirmationForStudent(confirmations, session.id, student, sessionDate)
+                val conf = VisitHelper.findEffectiveConfirmationForSession(confirmations, session, student, visitSessionSwaps, sessionDate)
                 val checkInRec = visitRecords.filter { it.sessionId == session.id }.let { recs ->
                     VisitHelper.findVisitForStudent(recs, student, if (sessionDate > 0L) sessionDate else null)
                 }
@@ -2139,6 +2142,7 @@ object ParentPortalPdfHelper {
         startNewCanvas: (pageNumber: Int) -> Canvas,
         finishCanvas: () -> Unit = {}
     ) {
+        val effectiveConfirmation = VisitHelper.normalizeConfirmationForSession(confirmation, session, student)
         val lang = AppLanguageManager.getLanguage(context)
         val isEn = lang == AppLanguage.ENGLISH
         val pageWidth = PAGE_WIDTH
@@ -2454,7 +2458,7 @@ object ParentPortalPdfHelper {
         canvas.drawRoundRect(qrOuterRect, 10f, 10f, paint)
         paint.style = Paint.Style.FILL
 
-        val qrBmp = StudentCardRenderer.generateQrBitmap(confirmation.qrPayload(), 512)
+        val qrBmp = StudentCardRenderer.generateQrBitmap(effectiveConfirmation.qrPayload(), 512)
         if (qrBmp != null) {
             val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             canvas.drawBitmap(qrBmp, null, RectF(qrLeft, qrTop, qrLeft + qrSize, qrTop + qrSize), bmpPaint)
@@ -2492,7 +2496,7 @@ object ParentPortalPdfHelper {
         paint.textSize = 13.5f
         paint.color = slate900
         canvas.drawText(
-            TextUtils.ellipsize(confirmation.barcodeToken.ifBlank { "-" }, TextPaint(paint), stubMaxW, TextUtils.TruncateAt.END).toString(),
+            TextUtils.ellipsize(effectiveConfirmation.barcodeToken.ifBlank { "-" }, TextPaint(paint), stubMaxW, TextUtils.TruncateAt.END).toString(),
             stubTextX,
             sy,
             paint

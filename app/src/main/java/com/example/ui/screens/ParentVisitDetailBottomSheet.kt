@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -116,45 +117,49 @@ internal fun ParentVisitDetailBottomSheet(
     }
     val primarySessionDate = sessionDates.firstOrNull() ?: 0L
 
-    var isEditing by remember(session.id, existingConf?.updatedAt) {
-        mutableStateOf(existingConf == null)
+    val normalizedConf = remember(existingConf, session.id, student.id, session.title, session.sessionDatesCsv) {
+        existingConf?.let { VisitHelper.normalizeConfirmationForSession(it, session, student) }
     }
-    var statusChoice by remember(session.id, existingConf?.attendanceStatus) {
-        mutableStateOf(existingConf?.attendanceStatus ?: VisitConfirmation.STATUS_HADIR)
+
+    var isEditing by remember(session.id, normalizedConf?.updatedAt, normalizedConf?.barcodeToken) {
+        mutableStateOf(normalizedConf == null)
     }
-    var relationChoice by remember(session.id, existingConf?.visitorRelation) {
-        mutableStateOf(existingConf?.visitorRelation?.ifBlank { "Ibu" } ?: "Ibu")
+    var statusChoice by remember(session.id, normalizedConf?.attendanceStatus) {
+        mutableStateOf(normalizedConf?.attendanceStatus ?: VisitConfirmation.STATUS_HADIR)
     }
-    var visitorNameInput by remember(session.id, existingConf?.visitorName, defaultParentName) {
-        mutableStateOf(existingConf?.visitorName?.ifBlank { defaultParentName } ?: defaultParentName)
+    var relationChoice by remember(session.id, normalizedConf?.visitorRelation) {
+        mutableStateOf(normalizedConf?.visitorRelation?.ifBlank { "Ibu" } ?: "Ibu")
     }
-    var etaInput by remember(session.id, existingConf?.estimatedArrivalTime) {
-        mutableStateOf(existingConf?.estimatedArrivalTime.orEmpty())
+    var visitorNameInput by remember(session.id, normalizedConf?.visitorName, defaultParentName) {
+        mutableStateOf(normalizedConf?.visitorName?.ifBlank { defaultParentName } ?: defaultParentName)
     }
-    var notesInput by remember(session.id, existingConf?.notes) {
-        mutableStateOf(existingConf?.notes.orEmpty())
+    var etaInput by remember(session.id, normalizedConf?.estimatedArrivalTime) {
+        mutableStateOf(normalizedConf?.estimatedArrivalTime.orEmpty())
+    }
+    var notesInput by remember(session.id, normalizedConf?.notes) {
+        mutableStateOf(normalizedConf?.notes.orEmpty())
     }
 
     val isHadirSelected = statusChoice.equals(VisitConfirmation.STATUS_HADIR, ignoreCase = true)
 
     val statusBgColor = when {
         checkInRec != null -> Color(0xFFDCFCE7)
-        existingConf?.isHadir == true -> tealPrimary.copy(alpha = 0.14f)
-        existingConf != null -> Color(0xFFFEF3C7)
+        normalizedConf?.isHadir == true -> tealPrimary.copy(alpha = 0.14f)
+        normalizedConf != null -> Color(0xFFFEF3C7)
         isCompletedHistory -> Color(0xFFF1F5F9)
         else -> Color(0xFFE0F2FE)
     }
     val statusTextColor = when {
         checkInRec != null -> Color(0xFF15803D)
-        existingConf?.isHadir == true -> tealPrimary
-        existingConf != null -> Color(0xFFB45309)
+        normalizedConf?.isHadir == true -> tealPrimary
+        normalizedConf != null -> Color(0xFFB45309)
         isCompletedHistory -> Color(0xFF64748B)
         else -> Color(0xFF0369A1)
     }
     val statusLabel = when {
         checkInRec != null -> if (isEn) "Checked In" else "Sudah Hadir"
-        existingConf?.isHadir == true -> if (isEn) "Confirmed" else "Terkonfirmasi"
-        existingConf != null -> if (isEn) "Absent" else "Berhalangan"
+        normalizedConf?.isHadir == true -> if (isEn) "Confirmed" else "Terkonfirmasi"
+        normalizedConf != null -> if (isEn) "Absent" else "Berhalangan"
         isCompletedHistory -> if (isEn) "Completed" else "Selesai"
         else -> if (isEn) "Scheduled" else "Terjadwal"
     }
@@ -348,6 +353,7 @@ internal fun ParentVisitDetailBottomSheet(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {}
                         .testTag("banner_parent_visit_swapped_${session.id}"),
                     shape = RoundedCornerShape(12.dp),
                     color = Color(0xFFEEF2FF),
@@ -434,10 +440,10 @@ internal fun ParentVisitDetailBottomSheet(
                 }
             }
 
-            if (existingConf != null && !isEditing) {
+            if (normalizedConf != null && !isEditing) {
                 HorizontalDivider(color = Color(0xFFE2E8F0))
-                if (existingConf.isHadir) {
-                    val qrPayload = existingConf.qrPayload()
+                if (normalizedConf.isHadir) {
+                    val qrPayload = normalizedConf.qrPayload()
                     val qrBitmap = remember(qrPayload) {
                         StudentCardRenderer.generateQrBitmap(qrPayload, 512)?.asImageBitmap()
                     }
@@ -490,15 +496,29 @@ internal fun ParentVisitDetailBottomSheet(
                                 }
                             }
                             Text(
-                                text = existingConf.barcodeToken,
+                                text = normalizedConf.barcodeToken,
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F172A)
+                                color = Color(0xFF0F172A),
+                                modifier = Modifier.testTag("text_parent_visit_barcode_token_${session.id}")
                             )
+                            if (incomingSwap != null) {
+                                Text(
+                                    text = if (isEn) {
+                                        "QR code automatically updated for the swapped session."
+                                    } else {
+                                        "Barcode otomatis diperbarui sesuai sesi pengganti."
+                                    },
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF4338CA),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                             val visitorSummary = listOfNotNull(
-                                existingConf.visitorRelation.takeIf { it.isNotBlank() },
-                                existingConf.visitorName.takeIf { it.isNotBlank() }
+                                normalizedConf.visitorRelation.takeIf { it.isNotBlank() },
+                                normalizedConf.visitorName.takeIf { it.isNotBlank() }
                             ).joinToString(" — ")
                             if (visitorSummary.isNotBlank()) {
                                 Text(
@@ -509,16 +529,16 @@ internal fun ParentVisitDetailBottomSheet(
                                     textAlign = TextAlign.Center
                                 )
                             }
-                            if (existingConf.estimatedArrivalTime.isNotBlank()) {
+                            if (normalizedConf.estimatedArrivalTime.isNotBlank()) {
                                 Text(
-                                    text = (if (isEn) "Est. Arrival: " else "Perkiraan Tiba: ") + existingConf.estimatedArrivalTime,
+                                    text = (if (isEn) "Est. Arrival: " else "Perkiraan Tiba: ") + normalizedConf.estimatedArrivalTime,
                                     fontSize = 11.sp,
                                     color = Color(0xFF475569)
                                 )
                             }
-                            if (existingConf.notes.isNotBlank()) {
+                            if (normalizedConf.notes.isNotBlank()) {
                                 Text(
-                                    text = (if (isEn) "Notes: " else "Catatan: ") + existingConf.notes,
+                                    text = (if (isEn) "Notes: " else "Catatan: ") + normalizedConf.notes,
                                     fontSize = 11.sp,
                                     color = Color(0xFF475569),
                                     textAlign = TextAlign.Center
@@ -536,7 +556,7 @@ internal fun ParentVisitDetailBottomSheet(
                             )
                             if (onPrintSessionTicket != null) {
                                 Button(
-                                    onClick = { onPrintSessionTicket(existingConf) },
+                                    onClick = { onPrintSessionTicket(normalizedConf) },
                                     shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = tealPrimary),
                                     modifier = Modifier
@@ -585,9 +605,9 @@ internal fun ParentVisitDetailBottomSheet(
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF92400E)
                                 )
-                                if (existingConf.notes.isNotBlank()) {
+                                if (normalizedConf.notes.isNotBlank()) {
                                     Text(
-                                        text = existingConf.notes,
+                                        text = normalizedConf.notes,
                                         fontSize = 11.5.sp,
                                         color = Color(0xFF78350F)
                                     )
@@ -618,7 +638,7 @@ internal fun ParentVisitDetailBottomSheet(
                         )
                     }
                 }
-            } else if (session.isActive || existingConf == null) {
+            } else if (session.isActive || normalizedConf == null) {
                 HorizontalDivider(color = Color(0xFFE2E8F0))
                 Text(
                     text = if (isEn) "Visit Attendance Confirmation" else "Konfirmasi Kehadiran Kunjungan",
@@ -757,7 +777,7 @@ internal fun ParentVisitDetailBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (existingConf != null) {
+                    if (normalizedConf != null) {
                         OutlinedButton(
                             onClick = { isEditing = false },
                             shape = RoundedCornerShape(10.dp),

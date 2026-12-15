@@ -56,6 +56,7 @@ import com.example.data.model.TabunganTransaction
 import com.example.data.model.UploadedBannerMedia
 import com.example.data.model.UploadedInfoPentingMedia
 import com.example.data.model.VisitConfirmation
+import com.example.data.model.VisitHelper
 import com.example.data.model.VisitRecord
 import com.example.data.model.VisitSession
 import com.example.data.model.VisitSessionSwap
@@ -2526,6 +2527,7 @@ object PocketBaseSyncManager {
         runCatching { syncVisitRecordsMerged(service, cleanSchoolId, filter, repository) }
         runCatching { syncVisitConfirmationsMerged(service, cleanSchoolId, filter, repository) }
         runCatching { syncVisitSessionSwapsMerged(service, cleanSchoolId, filter, repository) }
+        runCatching { reconcileVisitConfirmationsWithSwaps(service, cleanSchoolId, repository) }
     }
 
     suspend fun syncParentRelationsOnlineQuietly(
@@ -3271,6 +3273,61 @@ object PocketBaseSyncManager {
         }
     }
 
+    private suspend fun reconcileVisitConfirmationsWithSwaps(
+        service: PocketBaseService,
+        cleanSchoolId: String,
+        repository: HealthRepository
+    ) {
+        val swaps = repository.getVisitSessionSwapsBySchoolList(cleanSchoolId)
+        if (swaps.isEmpty()) return
+        val sessionsById = repository.getVisitSessionsBySchoolList(cleanSchoolId).associateBy { it.id }
+        val students = repository.getStudentsBySchoolList(cleanSchoolId)
+        val confirmations = repository.getVisitConfirmationsBySchoolList(cleanSchoolId)
+        if (confirmations.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val updatedConfirmations = mutableListOf<VisitConfirmation>()
+
+        confirmations.forEach { conf ->
+            if (!conf.isHadir) return@forEach
+            val matchedStudent = students.firstOrNull { VisitHelper.matchesConfirmationToStudent(conf, it) }
+                ?: ChildStudent(
+                    id = conf.studentId,
+                    name = conf.studentName,
+                    nis = conf.studentNis,
+                    nik = conf.studentNik,
+                    gender = "L",
+                    age = 13,
+                    dormitory = conf.studentDorm,
+                    classGrade = conf.studentClass,
+                    district = conf.studentDistrict,
+                    schoolId = cleanSchoolId
+                )
+            val outgoingSwap = VisitHelper.findOutgoingSwapFromSession(conf.sessionId, matchedStudent, swaps)
+            if (outgoingSwap != null) {
+                val targetSession = sessionsById[outgoingSwap.toSessionId] ?: return@forEach
+                val alreadyInTarget = confirmations.any {
+                    it.id != conf.id &&
+                        it.sessionId == targetSession.id &&
+                        VisitHelper.matchesConfirmationToStudent(it, matchedStudent)
+                }
+                if (!alreadyInTarget) {
+                    val normalized = VisitHelper.normalizeConfirmationForSession(conf, targetSession, matchedStudent)
+                        .copy(updatedAt = now)
+                    updatedConfirmations.add(normalized)
+                }
+            }
+        }
+
+        if (updatedConfirmations.isNotEmpty()) {
+            repository.insertAllVisitConfirmations(updatedConfirmations)
+            val pairs = updatedConfirmations.map { conf ->
+                val dto = PbVisitConfirmationDto.fromDomain(conf)
+                dto.id!! to dto
+            }
+            upsertBatchOrFallback(service, "visit_confirmations", pairs)
+        }
+    }
+
     private suspend fun syncFastingSessionsMerged(
         service: PocketBaseService,
         cleanSchoolId: String,
@@ -3907,6 +3964,9 @@ object PocketBaseSyncManager {
             }
             runCatching {
                 syncVisitSessionSwapsMerged(service, cleanSchoolId, filter, repository)
+            }
+            runCatching {
+                reconcileVisitConfirmationsWithSwaps(service, cleanSchoolId, repository)
             }
 
             // 9. Sinkronkan Kartu Akses, Pesan & Harapan Karakter Orang Tua

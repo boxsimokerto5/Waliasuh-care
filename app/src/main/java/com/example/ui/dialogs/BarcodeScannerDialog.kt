@@ -100,6 +100,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -832,6 +833,67 @@ fun BarcodeScannerDialog(
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
+
+                        visibleFeedback?.let { fb ->
+                            val fbBg = when (fb.status) {
+                                ScannerFeedbackStatus.SUCCESS -> Color(0xFFDCFCE7)
+                                ScannerFeedbackStatus.WARNING -> Color(0xFFFEF3C7)
+                                ScannerFeedbackStatus.ERROR -> Color(0xFFFEE2E2)
+                            }
+                            val fbBorder = when (fb.status) {
+                                ScannerFeedbackStatus.SUCCESS -> Color(0xFF86EFAC)
+                                ScannerFeedbackStatus.WARNING -> Color(0xFFFCD34D)
+                                ScannerFeedbackStatus.ERROR -> Color(0xFFFCA5A5)
+                            }
+                            val fbText = when (fb.status) {
+                                ScannerFeedbackStatus.SUCCESS -> Color(0xFF166534)
+                                ScannerFeedbackStatus.WARNING -> Color(0xFF92400E)
+                                ScannerFeedbackStatus.ERROR -> Color(0xFF991B1B)
+                            }
+                            val fbIcon = when (fb.status) {
+                                ScannerFeedbackStatus.SUCCESS -> Icons.Default.CheckCircle
+                                ScannerFeedbackStatus.WARNING -> Icons.Default.Info
+                                ScannerFeedbackStatus.ERROR -> Icons.Default.ErrorOutline
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = fbBg,
+                                border = BorderStroke(1.dp, fbBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 10.dp)
+                                    .semantics(mergeDescendants = true) {}
+                                    .testTag("manual_picker_feedback_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = fbIcon,
+                                        contentDescription = null,
+                                        tint = fbText,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = fb.title,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = fbText
+                                        )
+                                        if (fb.subtitle.isNotBlank()) {
+                                            Text(
+                                                text = fb.subtitle,
+                                                fontSize = 11.sp,
+                                                color = fbText.copy(alpha = 0.9f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         // Manual NIK / NIS Input Bar
                         Text(

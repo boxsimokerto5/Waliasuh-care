@@ -249,7 +249,8 @@ fun ParentVisitContent(
                             confirmations = confirmations,
                             visitRecords = visitRecords,
                             waliName = waliName,
-                            schoolProfile = schoolProfile
+                            schoolProfile = schoolProfile,
+                            visitSessionSwaps = visitSessionSwaps
                         )
                         if (file != null) {
                             onPdfReady?.invoke(
@@ -381,10 +382,11 @@ fun ParentVisitContent(
                 items(upcomingSessions, key = { "upcoming_${it.id}" }) { sess ->
                     val targetStudent = student ?: return@items
                     val sessionDate = sess.getVisitDatesList().firstOrNull() ?: 0L
-                    val existingConf = VisitHelper.findConfirmationForStudent(
+                    val existingConf = VisitHelper.findEffectiveConfirmationForSession(
                         confirmations = confirmations,
-                        sessionId = sess.id,
+                        session = sess,
                         student = targetStudent,
+                        swaps = visitSessionSwaps,
                         targetDayStart = if (sessionDate > 0L) sessionDate else null
                     )
                     val checkInRec = visitRecords
@@ -437,10 +439,11 @@ fun ParentVisitContent(
                 items(completedSessions, key = { "completed_${it.id}" }) { sess ->
                     val targetStudent = student ?: return@items
                     val sessionDate = sess.getVisitDatesList().firstOrNull() ?: 0L
-                    val existingConf = VisitHelper.findConfirmationForStudent(
+                    val existingConf = VisitHelper.findEffectiveConfirmationForSession(
                         confirmations = confirmations,
-                        sessionId = sess.id,
+                        session = sess,
                         student = targetStudent,
+                        swaps = visitSessionSwaps,
                         targetDayStart = if (sessionDate > 0L) sessionDate else null
                     )
                     val checkInRec = visitRecords
@@ -483,10 +486,11 @@ fun ParentVisitContent(
     val targetStudent = student
     if (activeSheetSession != null && targetStudent != null) {
         val sessionDate = activeSheetSession.getVisitDatesList().firstOrNull() ?: 0L
-        val existingConf = VisitHelper.findConfirmationForStudent(
+        val existingConf = VisitHelper.findEffectiveConfirmationForSession(
             confirmations = confirmations,
-            sessionId = activeSheetSession.id,
+            session = activeSheetSession,
             student = targetStudent,
+            swaps = visitSessionSwaps,
             targetDayStart = if (sessionDate > 0L) sessionDate else null
         )
         val checkInRec = visitRecords

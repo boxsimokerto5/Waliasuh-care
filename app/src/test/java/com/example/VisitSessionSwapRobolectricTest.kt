@@ -1,10 +1,16 @@
 package com.example
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -33,6 +39,7 @@ import com.example.ui.HealthViewModel
 import com.example.ui.LoginResult
 import com.example.ui.dialogs.DaftarHadirKunjunganSheet
 import com.example.ui.screens.ParentPortalScreen
+import com.example.util.ParentPortalPdfHelper
 import com.example.util.i18n.AppLanguage
 import com.example.util.i18n.AppLanguageManager
 import com.example.util.i18n.LocalAppStrings
@@ -725,5 +732,394 @@ class VisitSessionSwapRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("list_jadwal_kunjungan")
             .performScrollToNode(androidx.compose.ui.test.hasText("Siswa Belum Diklaim"))
+    }
+
+    @Test
+    fun `DaftarHadirKunjunganSheet strictly rejects out-of-session check-in across scanner and quick-tap until swapped`(): Unit = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = HealthViewModel(app)
+        val db = AppDatabase.getDatabase(app)
+        val schoolId = "SRT1-KDR"
+        val date1 = dayMillis(2026, Calendar.DECEMBER, 6)
+        val date2 = dayMillis(2026, Calendar.DECEMBER, 13)
+
+        val waliAccount = WaliAccount(
+            id = 6191L,
+            username = "ust_strict_visit",
+            password = "Pass#Strict1",
+            name = "Ustadz Strict",
+            dormitory = "Asrama Putra",
+            schoolId = schoolId
+        )
+        val studentWates = ChildStudent(
+            id = 6101L,
+            name = "Budi Wates",
+            nis = "6101",
+            nik = "3506610100010001",
+            gender = "L",
+            age = 13,
+            dormitory = "Asrama Putra",
+            classGrade = "VII-A",
+            district = "Wates",
+            assignedWaliUsername = "ust_strict_visit",
+            assignedWaliName = "Ustadz Strict",
+            schoolId = schoolId
+        )
+        val studentPare = ChildStudent(
+            id = 6102L,
+            name = "Citra Pare",
+            nis = "6102",
+            nik = "3506610200010002",
+            gender = "P",
+            age = 14,
+            dormitory = "Asrama Putri",
+            classGrade = "VIII-B",
+            district = "Pare",
+            assignedWaliUsername = "ust_strict_visit",
+            assignedWaliName = "Ustadz Strict",
+            schoolId = schoolId
+        )
+        val session1 = VisitSession(
+            id = 6111L,
+            title = "Kunjungan Sesi 1 (6 Des)",
+            monthYear = "2026-12",
+            sessionDatesCsv = date1.toString(),
+            selectedDistrictsCsv = "Wates",
+            visitTimeRange = "08.00 - 11.00 WIB",
+            isActive = true,
+            publishedToWali = true,
+            publishedToParent = true,
+            schoolId = schoolId
+        )
+        val session2 = VisitSession(
+            id = 6112L,
+            title = "Kunjungan Sesi 2 (13 Des)",
+            monthYear = "2026-12",
+            sessionDatesCsv = date2.toString(),
+            selectedDistrictsCsv = "Pare",
+            visitTimeRange = "09.00 - 12.00 WIB",
+            isActive = true,
+            publishedToWali = true,
+            publishedToParent = true,
+            schoolId = schoolId
+        )
+
+        db.waliAccountDao().insert(waliAccount)
+        db.childStudentDao().insert(studentWates)
+        db.childStudentDao().insert(studentPare)
+        db.visitSessionDao().insert(session1)
+        db.visitSessionDao().insert(session2)
+
+        assertTrue(vm.executeLogin("ust_strict_visit", "Pass#Strict1") is LoginResult.SuccessWali)
+        waitUntil { vm.visitSessions.value.any { it.id == 6112L } }
+
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        composeTestRule.setContent {
+            val swaps by vm.visitSessionSwaps.collectAsState()
+            val records by vm.visitRecords.collectAsState()
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                DaftarHadirKunjunganSheet(
+                    sessions = listOf(session1, session2),
+                    students = listOf(studentWates, studentPare),
+                    visitRecords = records,
+                    visitSessionSwaps = swaps,
+                    schoolProfile = SchoolProfile(schoolName = "SRT 1 Kediri", tenantCode = schoolId),
+                    waliName = "Ustadz Strict",
+                    currentUsername = "ust_strict_visit",
+                    initialTab = 0,
+                    onRecordVisitCheckIn = { sess, st, vDate, rel, vName, method, cb ->
+                        vm.recordStudentVisitCheckIn(
+                            session = sess,
+                            student = st,
+                            visitDate = vDate,
+                            visitorRelation = rel,
+                            visitorName = vName,
+                            checkInMethod = method,
+                            onResult = cb
+                        )
+                    },
+                    onDeleteVisitRecord = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Switch active session to Sesi 2 (Pare, 13 Des)
+        composeTestRule.onNodeWithTag("dropdown_visit_attendance_session").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("option_visit_attendance_session_6112").performClick()
+        composeTestRule.waitForIdle()
+
+        // 1. Open camera scanner -> Manual picker -> enter Budi Wates' NIK -> must reject with clear banner
+        composeTestRule.onNodeWithTag("btn_open_visit_scanner").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("scanner_fullscreen_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_open_manual_student_picker").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("input_manual_nik_haid").performTextReplacement(studentWates.nik)
+        composeTestRule.onNodeWithTag("btn_confirm_manual_nik").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("manual_picker_feedback_banner")
+            .assertIsDisplayed()
+            .assertTextContains("tidak terdaftar pada sesi ini", substring = true)
+            .assertTextContains("Budi Wates", substring = true)
+        assertTrue(vm.visitRecords.value.none { it.sessionId == 6112L && it.studentId == 6101L })
+
+        // Close manual picker & scanner
+        composeTestRule.onNodeWithTag("btn_close_manual_picker_sheet").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("btn_close_scanner").performClick()
+        composeTestRule.waitForIdle()
+
+        // 2. Search Budi Wates on Scan tab -> shows "Bukan Sesi Ini" badge & tapping "Ditolak" opens strict notice dialog
+        composeTestRule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Budi Wates")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("list_visit_barcode_tab")
+            .performScrollToNode(hasTestTag("btn_scan_quick_checkin_6101"))
+        composeTestRule.onNodeWithTag("badge_visit_wrong_session_6101").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_scan_quick_checkin_6101")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("dialog_visit_session_rejected").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("tidak terdaftar pada sesi ini", substring = true).onFirst().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_dismiss_visit_session_rejected")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(vm.visitRecords.value.none { it.sessionId == 6112L && it.studentId == 6101L })
+
+        // 3. Direct ViewModel call also rejects Sesi 2 before swap, and flips after Wali swaps Budi -> Sesi 2
+        var beforeSwapDone = false
+        var beforeSwapAdded = true
+        var beforeSwapMsg = ""
+        vm.recordStudentVisitCheckIn(session2, studentWates, date2, "Ayah", "Pak Budi") { ok, msg, _ ->
+            beforeSwapAdded = ok
+            beforeSwapMsg = msg
+            beforeSwapDone = true
+        }
+        waitUntil { beforeSwapDone }
+        assertFalse(beforeSwapAdded)
+        assertTrue(beforeSwapMsg.contains("tidak terdaftar pada sesi ini", ignoreCase = true))
+
+        vm.swapStudentVisitSession(studentWates, session1, session2, "Ortu bisanya tgl 13", clearPriorCheckIn = false)
+        waitUntil { vm.visitSessionSwaps.value.any { it.studentId == 6101L && it.toSessionId == 6112L } }
+
+        // After swap: Sesi 2 succeeds, and old Sesi 1 is now strictly rejected!
+        var afterSwapDone = false
+        var afterSwapAdded = false
+        vm.recordStudentVisitCheckIn(session2, studentWates, date2, "Ayah", "Pak Budi") { ok, _, _ ->
+            afterSwapAdded = ok
+            afterSwapDone = true
+        }
+        waitUntil { afterSwapDone }
+        assertTrue(afterSwapAdded)
+
+        var oldSessionDone = false
+        var oldSessionAdded = true
+        vm.recordStudentVisitCheckIn(session1, studentWates, date1, "Ayah", "Pak Budi") { ok, _, _ ->
+            oldSessionAdded = ok
+            oldSessionDone = true
+        }
+        waitUntil { oldSessionDone }
+        assertFalse(oldSessionAdded)
+
+        vm.logout()
+        db.visitRecordDao().deleteBySchoolId(schoolId)
+        db.visitSessionSwapDao().deleteBySchoolId(schoolId)
+        db.visitSessionDao().deleteById(6111L)
+        db.visitSessionDao().deleteById(6112L)
+        db.childStudentDao().delete(studentWates)
+        db.childStudentDao().delete(studentPare)
+        db.waliAccountDao().delete(waliAccount)
+    }
+
+    @Test
+    fun `Swapping visit session updates confirmation in-place and updates Parent Portal QR barcode and PDF ticket`(): Unit = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = HealthViewModel(app)
+        val db = AppDatabase.getDatabase(app)
+        val schoolId = "SRT1-KDR"
+        val today = VisitHelper.normalizeDayStart(System.currentTimeMillis())
+        val date1 = today + 3L * 24L * 60L * 60L * 1000L
+        val date2 = today + 10L * 24L * 60L * 60L * 1000L
+
+        val waliAccount = WaliAccount(
+            id = 6291L,
+            username = "ust_barcode_swap",
+            password = "Pass#Barcode1",
+            name = "Ustadz Barcode",
+            dormitory = "Asrama Putri",
+            schoolId = schoolId
+        )
+        val student = ChildStudent(
+            id = 6211L,
+            name = "Rania Putri",
+            nis = "6211",
+            nik = "3506621100010001",
+            gender = "P",
+            age = 14,
+            dormitory = "Asrama Putri",
+            classGrade = "VIII-A",
+            district = "Wates",
+            assignedWaliUsername = "ust_barcode_swap",
+            assignedWaliName = "Ustadz Barcode",
+            schoolId = schoolId
+        )
+        val session1 = VisitSession(
+            id = 6201L,
+            title = "Kunjungan Sesi 1 (Tgl 6)",
+            monthYear = "2026-12",
+            sessionDatesCsv = date1.toString(),
+            selectedDistrictsCsv = "Wates",
+            visitTimeRange = "08.00 - 11.00 WIB",
+            isActive = true,
+            publishedToWali = true,
+            publishedToParent = true,
+            schoolId = schoolId
+        )
+        val session2 = VisitSession(
+            id = 6202L,
+            title = "Kunjungan Sesi 2 (Tgl 13)",
+            monthYear = "2026-12",
+            sessionDatesCsv = date2.toString(),
+            selectedDistrictsCsv = "Pare",
+            visitTimeRange = "09.00 - 12.00 WIB",
+            isActive = true,
+            publishedToWali = true,
+            publishedToParent = true,
+            schoolId = schoolId
+        )
+        val parentLink = ParentAccessLink(
+            id = 6281L,
+            username = "ortu_rania_6211",
+            password = "Pass#Rania6211",
+            studentId = 6211L,
+            studentName = student.name,
+            studentNis = student.nis,
+            studentClass = student.classGrade,
+            studentDorm = student.dormitory,
+            studentDistrict = "Wates",
+            parentName = "Ibu Rania",
+            assignedWaliUsername = "ust_barcode_swap",
+            assignedWaliName = "Ustadz Barcode",
+            schoolId = schoolId
+        )
+
+        db.waliAccountDao().insert(waliAccount)
+        db.childStudentDao().insert(student)
+        db.visitSessionDao().insert(session1)
+        db.visitSessionDao().insert(session2)
+        db.parentAccessLinkDao().insert(parentLink)
+
+        // 1. Confirm HADIR on Sesi 1 & verify original token
+        assertTrue(vm.executeLogin("ust_barcode_swap", "Pass#Barcode1") is LoginResult.SuccessWali)
+        waitUntil { vm.visitSessions.value.any { it.id == 6202L } }
+
+        var confSaved = false
+        vm.saveVisitConfirmation(
+            session = session1,
+            student = student,
+            visitDate = date1,
+            visitorName = "Ibu Rania",
+            visitorRelation = "Ibu",
+            attendanceStatus = VisitConfirmation.STATUS_HADIR,
+            estimatedArrivalTime = "08:30 WIB",
+            notes = ""
+        ) { _, _ -> confSaved = true }
+        waitUntil { confSaved && vm.visitConfirmations.value.any { it.sessionId == 6201L && it.studentId == 6211L } }
+
+        val originalConf = vm.visitConfirmations.value.first { it.sessionId == 6201L && it.studentId == 6211L }
+        val originalToken = VisitHelper.buildBarcodeToken(6201L, 6211L)
+        val expectedNewToken = VisitHelper.buildBarcodeToken(6202L, 6211L)
+        assertEquals(originalToken, originalConf.barcodeToken)
+
+        // 2. Wali swaps Sesi 1 -> Sesi 2: confirmation updates IN-PLACE (same ID!) to Sesi 2's barcode token
+        vm.swapStudentVisitSession(student, session1, session2, "Ortu pindah ke Sesi 2", clearPriorCheckIn = false)
+        waitUntil {
+            vm.visitSessionSwaps.value.any { it.studentId == 6211L && it.toSessionId == 6202L } &&
+                vm.visitConfirmations.value.any { it.id == originalConf.id && it.sessionId == 6202L }
+        }
+        val migratedConf = vm.visitConfirmations.value.first { it.id == originalConf.id }
+        assertEquals(6202L, migratedConf.sessionId)
+        assertEquals(date2, migratedConf.visitDate)
+        assertEquals(expectedNewToken, migratedConf.barcodeToken)
+        assertTrue(vm.visitConfirmations.value.none { it.sessionId == 6201L && it.studentId == 6211L })
+
+        // 3. Even if confirmation had stale sessionId=6201L before sync finishes, ParentPortalPdfHelper resolves Sesi 2's token
+        val unmigratedSnapshot = originalConf.copy(sessionId = 6201L, barcodeToken = originalToken)
+        val activeSwap = vm.visitSessionSwaps.value.first { it.studentId == 6211L }
+        val pdfTexts = mutableListOf<String>()
+        val bitmaps = mutableListOf<Bitmap>()
+        ParentPortalPdfHelper.renderStudentVisitPassPages(
+            context = app,
+            student = student,
+            matchedSessions = listOf(session2),
+            confirmations = listOf(unmigratedSnapshot),
+            visitRecords = emptyList(),
+            visitSessionSwaps = listOf(activeSwap),
+            waliName = "Ustadz Barcode",
+            schoolProfile = SchoolProfile(schoolName = "SRT 1 Kediri", shortName = "SRT 1", tenantCode = schoolId),
+            startNewCanvas = {
+                val bmp = Bitmap.createBitmap(595, 842, Bitmap.Config.ARGB_8888)
+                bitmaps.add(bmp)
+                object : Canvas(bmp) {
+                    override fun drawText(text: String, x: Float, y: Float, paint: Paint) {
+                        pdfTexts.add(text)
+                        super.drawText(text, x, y, paint)
+                    }
+                }
+            }
+        )
+        bitmaps.forEach { it.recycle() }
+        val combinedPdfText = pdfTexts.joinToString(" | ")
+        assertTrue(combinedPdfText.contains(expectedNewToken))
+        assertFalse(combinedPdfText.contains(originalToken))
+
+        // 4. Parent logs in & views ParentPortalScreen -> barcode token & QR card reflect Sesi 2!
+        vm.logout()
+        assertTrue(vm.executeLogin("ortu_rania_6211", "Pass#Rania6211") is LoginResult.SuccessParent)
+        waitUntil {
+            vm.activeParentAccessLink.value != null &&
+                vm.visitSessionSwaps.value.any { it.studentId == 6211L && it.toSessionId == 6202L }
+        }
+
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                ParentPortalScreen(viewModel = vm, onLogout = {})
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("card_parent_summary_visit").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("card_parent_visit_session_6201").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("parent_visit_matched_sessions_list")
+            .performScrollToNode(hasTestTag("card_parent_visit_session_6202"))
+        composeTestRule.onNodeWithTag("card_parent_visit_session_6202").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("sheet_parent_visit_detail_6202").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("card_parent_visit_barcode_6202").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("img_parent_visit_qrcode_6202").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("text_parent_visit_barcode_token_6202")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(expectedNewToken, substring = true)
+
+        vm.logout()
+        db.visitConfirmationDao().deleteBySchoolId(schoolId)
+        db.visitSessionSwapDao().deleteBySchoolId(schoolId)
+        db.visitSessionDao().deleteById(6201L)
+        db.visitSessionDao().deleteById(6202L)
+        db.parentAccessLinkDao().delete(parentLink)
+        db.childStudentDao().delete(student)
+        db.waliAccountDao().delete(waliAccount)
     }
 }

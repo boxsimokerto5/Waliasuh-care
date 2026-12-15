@@ -195,7 +195,7 @@ fun DaftarHadirKunjunganSheet(
 
     var showBarcodeScanner by remember { mutableStateOf(false) }
     var scannerFeedback by remember { mutableStateOf<ScannerFloatingFeedback?>(null) }
-    var outOfScheduleStudentConfirm by remember { mutableStateOf<Pair<ChildStudent, String>?>(null) }
+    var rejectedSessionNotice by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingPdfAction by remember { mutableStateOf<VisitPdfExportAction?>(null) }
     var swapTargetStudent by remember { mutableStateOf<ChildStudent?>(null) }
 
@@ -248,7 +248,7 @@ fun DaftarHadirKunjunganSheet(
         }
     }
 
-    val scanSearchResults = remember(students, searchQuery) {
+    val scanSearchResults = remember(students, scheduledStudents, searchQuery) {
         val q = searchQuery.trim().lowercase(Locale.US)
         if (q.isEmpty()) scheduledStudents.take(8)
         else students.filter { st ->
@@ -260,21 +260,76 @@ fun DaftarHadirKunjunganSheet(
         }.take(20)
     }
 
+    fun formatSessionLabelWithDate(session: VisitSession): String {
+        val firstDate = session.getVisitDatesList().firstOrNull()
+        return if (firstDate != null && firstDate > 0L) {
+            "${session.title} (${shortDateFmt.format(Date(firstDate))})"
+        } else {
+            session.title
+        }
+    }
+
+    fun rejectOutOfSessionStudent(
+        student: ChildStudent,
+        customReason: String? = null
+    ) {
+        val sess = selectedSession ?: return
+        val dist = VisitHelper.displayDistrict(VisitHelper.resolveStudentDistrictKey(student), isEn)
+        val activePool = sortedSessions.filter { it.isActive }.ifEmpty { sortedSessions }
+        val actualSessions = VisitHelper.findStudentScheduledSessions(student, activePool, visitSessionSwaps)
+        val actualHint = if (actualSessions.isNotEmpty()) {
+            val labels = actualSessions.joinToString(", ") { formatSessionLabelWithDate(it) }
+            if (isEn) "Registered in: $labels" else "Terdaftar di: $labels"
+        } else {
+            if (isEn) "District $dist is not included in ${sess.title}" else "Kec. $dist tidak termasuk cakupan ${sess.title}"
+        }
+        val primaryMsg = customReason ?: if (isEn) {
+            "Child named ${student.name} is not registered in this session (${sess.title})."
+        } else {
+            "Anak atas nama ${student.name} tidak terdaftar pada sesi ini (${sess.title})."
+        }
+        val fullMsg = "$primaryMsg\n$actualHint"
+        Toast.makeText(context, "$primaryMsg $actualHint", Toast.LENGTH_LONG).show()
+        scannerFeedback = ScannerFloatingFeedback(
+            id = System.nanoTime(),
+            status = ScannerFeedbackStatus.ERROR,
+            title = customReason ?: if (isEn) {
+                "Rejected: ${student.name} is not in this session"
+            } else {
+                "Ditolak: Anak atas nama ${student.name} tidak terdaftar pada sesi ini"
+            },
+            subtitle = actualHint
+        )
+        if (!showBarcodeScanner) {
+            val dialogTitle = if (isEn) "Not Registered in This Session" else "Tidak Terdaftar pada Sesi Ini"
+            rejectedSessionNotice = dialogTitle to fullMsg
+        }
+    }
+
     fun triggerCheckIn(
         student: ChildStudent,
         method: String,
-        bypassOutOfScheduleCheck: Boolean = false,
         visitorRelationOverride: String? = null,
         visitorNameOverride: String? = null
     ) {
         val sess = selectedSession ?: return
-        val outOfSchedule = sess.getDistrictsList().isNotEmpty() &&
-            !VisitHelper.isStudentEffectiveInSession(sess, student, visitSessionSwaps, sortedSessions)
-        if (outOfSchedule && !bypassOutOfScheduleCheck) {
-            outOfScheduleStudentConfirm = student to method
+        val isAllowed = VisitHelper.isStudentAllowedInSession(
+            session = sess,
+            student = student,
+            swaps = visitSessionSwaps,
+            allSessions = sortedSessions
+        )
+        if (!isAllowed) {
+            rejectOutOfSessionStudent(student)
             return
         }
-        val matchedConf = VisitHelper.findConfirmationForStudent(visitConfirmations, sess.id, student, selectedVisitDateMillis)
+        val matchedConf = VisitHelper.findEffectiveConfirmationForSession(
+            confirmations = visitConfirmations,
+            session = sess,
+            student = student,
+            swaps = visitSessionSwaps,
+            targetDayStart = selectedVisitDateMillis
+        )
         val effectiveRelation = visitorRelationOverride?.takeIf { it.isNotBlank() }
             ?: matchedConf?.visitorRelation?.takeIf { it.isNotBlank() }
             ?: "Orang Tua / Wali"
@@ -299,10 +354,16 @@ fun DaftarHadirKunjunganSheet(
                         if (effectiveName.isNotBlank()) " • $effectiveRelation ($effectiveName)" else ""
                 )
             } else {
+                val isRejectedMsg = message.contains("tidak terdaftar", ignoreCase = true) ||
+                    message.contains("not registered", ignoreCase = true)
                 ScannerFloatingFeedback(
                     id = System.nanoTime(),
-                    status = ScannerFeedbackStatus.WARNING,
-                    title = if (isEn) "Already checked in" else "Sudah tercatat hadir",
+                    status = if (isRejectedMsg) ScannerFeedbackStatus.ERROR else ScannerFeedbackStatus.WARNING,
+                    title = if (isRejectedMsg) {
+                        if (isEn) "Rejected: Not in This Session" else "Ditolak: Tidak Terdaftar di Sesi Ini"
+                    } else {
+                        if (isEn) "Already checked in" else "Sudah tercatat hadir"
+                    },
                     subtitle = message
                 )
             }
@@ -663,17 +724,24 @@ fun DaftarHadirKunjunganSheet(
 
                             itemsIndexed(scanSearchResults, key = { _, st -> "visit_quick_${st.id}" }) { idx, st ->
                                 val existingRec = VisitHelper.findVisitForStudent(sessionRecordsForDate, st, selectedVisitDateMillis)
+                                val isAllowedInSelectedSession = selectedSession?.let { sess ->
+                                    VisitHelper.isStudentAllowedInSession(sess, st, visitSessionSwaps, sortedSessions)
+                                } ?: true
                                 val confRec = selectedSession?.let { sess ->
-                                    VisitHelper.findConfirmationForStudent(visitConfirmations, sess.id, st, selectedVisitDateMillis)
+                                    if (isAllowedInSelectedSession) {
+                                        VisitHelper.findEffectiveConfirmationForSession(visitConfirmations, sess, st, visitSessionSwaps, selectedVisitDateMillis)
+                                    } else null
                                 }
                                 val dist = VisitHelper.displayDistrict(VisitHelper.resolveStudentDistrictKey(st), isEn)
                                 val cardBg = when {
                                     existingRec != null -> if (isLight) Color(0xFFECFDF5) else Color(0xFF102A22)
+                                    !isAllowedInSelectedSession -> if (isLight) Color(0xFFFEF2F2) else Color(0xFF2D1215)
                                     idx % 2 == 0 -> if (isLight) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.surfaceContainerLow
                                     else -> if (isLight) Color(0xFFF0F9FF) else MaterialTheme.colorScheme.surfaceContainerLow
                                 }
                                 val cardBorder = when {
                                     existingRec != null -> if (isLight) Color(0xFF86EFAC) else Color(0xFF16A34A).copy(alpha = 0.5f)
+                                    !isAllowedInSelectedSession -> if (isLight) Color(0xFFFCA5A5) else Color(0xFFDC2626).copy(alpha = 0.5f)
                                     idx % 2 == 0 -> if (isLight) Color(0xFF99F6E4) else MaterialTheme.colorScheme.outlineVariant
                                     else -> if (isLight) Color(0xFFBAE6FD) else MaterialTheme.colorScheme.outlineVariant
                                 }
@@ -699,6 +767,21 @@ fun DaftarHadirKunjunganSheet(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            if (!isAllowedInSelectedSession) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = Color(0xFFFEE2E2),
+                                                    modifier = Modifier.testTag("badge_visit_wrong_session_${st.id}")
+                                                ) {
+                                                    Text(
+                                                        text = if (isEn) "Not Registered in This Session" else "Bukan Sesi Ini",
+                                                        fontSize = 9.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFFB91C1C),
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
                                             if (confRec != null && existingRec == null) {
                                                 Surface(
                                                     shape = RoundedCornerShape(6.dp),
@@ -727,7 +810,11 @@ fun DaftarHadirKunjunganSheet(
                                             Surface(
                                                 onClick = { triggerCheckIn(st, VisitRecord.METHOD_BARCODE) },
                                                 shape = RoundedCornerShape(8.dp),
-                                                color = tealLight.copy(alpha = 0.7f),
+                                                color = if (isAllowedInSelectedSession) {
+                                                    tealLight.copy(alpha = 0.7f)
+                                                } else {
+                                                    Color(0xFFFEE2E2)
+                                                },
                                                 modifier = Modifier
                                                     .heightIn(min = 48.dp)
                                                     .testTag("btn_scan_quick_checkin_${st.id}")
@@ -737,10 +824,14 @@ fun DaftarHadirKunjunganSheet(
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                                 ) {
                                                     Text(
-                                                        text = if (isEn) "+ Check in" else "+ Hadir",
+                                                        text = if (!isAllowedInSelectedSession) {
+                                                            if (isEn) "Wrong Session" else "Ditolak"
+                                                        } else {
+                                                            if (isEn) "+ Check in" else "+ Hadir"
+                                                        },
                                                         fontSize = 11.5.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = tealPrimary
+                                                        color = if (isAllowedInSelectedSession) tealPrimary else Color(0xFFB91C1C)
                                                     )
                                                 }
                                             }
@@ -879,7 +970,7 @@ fun DaftarHadirKunjunganSheet(
                             itemsIndexed(filteredManualRoster, key = { _, st -> "manual_row_${st.id}" }) { idx, st ->
                                 val matchedRec = VisitHelper.findVisitForStudent(sessionRecordsForDate, st, selectedVisitDateMillis)
                                 val matchedConf = selectedSession?.let { sess ->
-                                    VisitHelper.findConfirmationForStudent(visitConfirmations, sess.id, st, selectedVisitDateMillis)
+                                    VisitHelper.findEffectiveConfirmationForSession(visitConfirmations, sess, st, visitSessionSwaps, selectedVisitDateMillis)
                                 }
                                 val incomingSwap = selectedSession?.let { sess ->
                                     VisitHelper.findIncomingSwapToSession(sess.id, st, visitSessionSwaps)
@@ -1153,18 +1244,41 @@ fun DaftarHadirKunjunganSheet(
                             subtitle = if (isEn) "Code \"$scannedCode\" does not match any student" else "Kode \"$scannedCode\" tidak cocok dengan data siswa sekolah ini"
                         )
                     } else {
-                        val conf = visitConfirmations.firstOrNull {
-                            it.sessionId == visitQr.sessionId && it.studentId == matchedStudent.id
-                        } ?: VisitHelper.findConfirmationForStudent(visitConfirmations, selectedSession.id, matchedStudent, selectedVisitDateMillis)
-                        val confRel = conf?.visitorRelation?.takeIf { it.isNotBlank() }
-                        val confName = conf?.visitorName?.takeIf { it.isNotBlank() }
-                        triggerCheckIn(
+                        val isAllowed = VisitHelper.isStudentAllowedInSession(
+                            session = selectedSession,
                             student = matchedStudent,
-                            method = VisitRecord.METHOD_BARCODE,
-                            bypassOutOfScheduleCheck = true,
-                            visitorRelationOverride = confRel,
-                            visitorNameOverride = confName
+                            swaps = visitSessionSwaps,
+                            allSessions = sortedSessions
                         )
+                        if (!isAllowed) {
+                            rejectOutOfSessionStudent(matchedStudent)
+                        } else if (visitQr.sessionId > 0L && visitQr.sessionId != selectedSession.id) {
+                            val qrSessTitle = sortedSessions.firstOrNull { it.id == visitQr.sessionId }?.title
+                            val reasonMsg = if (isEn) {
+                                "QR pass belongs to ${qrSessTitle ?: "another session"}, not ${selectedSession.title}. Please show the latest barcode in Parent Portal."
+                            } else {
+                                "Barcode QR ini berasal dari ${qrSessTitle ?: "sesi lain"}, bukan untuk ${selectedSession.title}. Gunakan barcode terbaru di Portal Orang Tua."
+                            }
+                            rejectOutOfSessionStudent(matchedStudent, customReason = reasonMsg)
+                        } else {
+                            val conf = VisitHelper.findEffectiveConfirmationForSession(
+                                confirmations = visitConfirmations,
+                                session = selectedSession,
+                                student = matchedStudent,
+                                swaps = visitSessionSwaps,
+                                targetDayStart = selectedVisitDateMillis
+                            ) ?: visitConfirmations.firstOrNull {
+                                it.sessionId == visitQr.sessionId && it.studentId == matchedStudent.id
+                            }
+                            val confRel = conf?.visitorRelation?.takeIf { it.isNotBlank() }
+                            val confName = conf?.visitorName?.takeIf { it.isNotBlank() }
+                            triggerCheckIn(
+                                student = matchedStudent,
+                                method = VisitRecord.METHOD_BARCODE,
+                                visitorRelationOverride = confRel,
+                                visitorNameOverride = confName
+                            )
+                        }
                     }
                 } else {
                     val matched = StudentClassifier.findMatchingStudent(students, scannedCode)
@@ -1176,7 +1290,7 @@ fun DaftarHadirKunjunganSheet(
                             subtitle = if (isEn) "Code \"$scannedCode\" is not registered in this school" else "Kode \"$scannedCode\" tidak ditemukan di data sekolah"
                         )
                     } else {
-                        triggerCheckIn(matched, VisitRecord.METHOD_BARCODE, bypassOutOfScheduleCheck = true)
+                        triggerCheckIn(matched, VisitRecord.METHOD_BARCODE)
                     }
                 }
             },
@@ -1205,40 +1319,30 @@ fun DaftarHadirKunjunganSheet(
         )
     }
 
-    outOfScheduleStudentConfirm?.let { (student, method) ->
-        val stDist = VisitHelper.displayDistrict(VisitHelper.resolveStudentDistrictKey(student), isEn)
+    rejectedSessionNotice?.let { (noticeTitle, noticeBody) ->
         AlertDialog(
-            onDismissRequest = { outOfScheduleStudentConfirm = null },
-            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFD97706)) },
+            onDismissRequest = { rejectedSessionNotice = null },
+            modifier = Modifier.testTag("dialog_visit_session_rejected"),
+            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFDC2626)) },
             title = {
                 Text(
-                    if (isEn) "Outside Scheduled District" else "Di Luar Jadwal Kecamatan Sesi",
-                    fontWeight = FontWeight.Bold
+                    text = noticeTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF991B1B)
                 )
             },
             text = {
-                Text(
-                    if (isEn) {
-                        "${student.name} belongs to district \"$stDist\", which is not in this session's scheduled district list. Record check-in anyway?"
-                    } else {
-                        "${student.name} berasal dari kecamatan \"$stDist\" yang belum termasuk daftar kecamatan sesi ini. Tetap catat hadir berkunjung?"
-                    }
-                )
+                Text(text = noticeBody)
             },
             confirmButton = {
                 Button(
-                    onClick = {
-                        outOfScheduleStudentConfirm = null
-                        triggerCheckIn(student, method, bypassOutOfScheduleCheck = true)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = tealPrimary)
+                    onClick = { rejectedSessionNotice = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_dismiss_visit_session_rejected")
                 ) {
-                    Text(if (isEn) "Record Anyway" else "Tetap Catat Hadir", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { outOfScheduleStudentConfirm = null }) {
-                    Text(s.cancel)
+                    Text(if (isEn) "Understood" else "Mengerti", fontWeight = FontWeight.Bold)
                 }
             }
         )

@@ -5692,8 +5692,25 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             val cleanDistrict = VisitHelper.normalizeDistrict(student.district)
             val currentSwaps = visitSessionSwaps.value
             val allSess = visitSessions.value
-            val outOfSchedule = session.getDistrictsList().isNotEmpty() &&
-                !VisitHelper.isStudentEffectiveInSession(session, student, currentSwaps, allSess)
+            val isAllowed = VisitHelper.isStudentAllowedInSession(session, student, currentSwaps, allSess)
+            if (!isAllowed) {
+                val activePool = allSess.filter { it.isActive }.ifEmpty { allSess }
+                val actualSessions = VisitHelper.findStudentScheduledSessions(student, activePool, currentSwaps)
+                val distLabel = VisitHelper.displayDistrict(VisitHelper.resolveStudentDistrictKey(student), isEn)
+                val hint = if (actualSessions.isNotEmpty()) {
+                    val titles = actualSessions.joinToString(", ") { it.title }
+                    if (isEn) "Registered in: $titles." else "Terdaftar di: $titles."
+                } else {
+                    if (isEn) "District $distLabel is not scheduled in ${session.title}." else "Kec. $distLabel tidak termasuk cakupan ${session.title}."
+                }
+                val rejectMsg = if (isEn) {
+                    "Child named ${student.name} is not registered in this session (${session.title}). $hint"
+                } else {
+                    "Anak atas nama ${student.name} tidak terdaftar pada sesi ini (${session.title}). $hint"
+                }
+                onResult(false, rejectMsg, null)
+                return@launch
+            }
 
             val record = VisitRecord(
                 id = PocketBaseSyncManager.generateCloudSafeId(),
@@ -5711,7 +5728,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 visitorName = visitorName.trim(),
                 visitorRelation = visitorRelation.trim().ifBlank { "Orang Tua / Wali" },
                 checkInMethod = checkInMethod,
-                isOutOfScheduleDistrict = outOfSchedule,
+                isOutOfScheduleDistrict = false,
                 waliName = _waliName.value.ifBlank { "Wali Asuh" },
                 notes = notes.trim(),
                 schoolId = activeSchool,
@@ -5720,9 +5737,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             )
             repository.insertVisitRecord(record)
             val successMsg = if (isEn) {
-                "Visit check-in recorded for ${student.name}${if (outOfSchedule) " (outside scheduled district)" else ""}."
+                "Visit check-in recorded for ${student.name}."
             } else {
-                "Kehadiran kunjungan ${student.name} berhasil dicatat${if (outOfSchedule) " (di luar jadwal kecamatan)" else ""}."
+                "Kehadiran kunjungan ${student.name} berhasil dicatat."
             }
             onResult(true, successMsg, record)
             if (!isUnitTestEnvironment()) {
@@ -5878,20 +5895,27 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
 
-            // Sinkronkan konfirmasi / QR orang tua jika sudah dikonfirmasi di sesi asal
-            val fromConfirmations = repository.getVisitConfirmationsBySessionList(fromSession.id)
+            val schoolSwaps = repository.getVisitSessionSwapsBySchoolList(activeSchool)
+            val incomingToFrom = VisitHelper.findIncomingSwapToSession(fromSession.id, student, schoolSwaps)
+            val existingOutgoing = VisitHelper.findOutgoingSwapFromSession(fromSession.id, student, schoolSwaps)
+
+            // Sinkronkan konfirmasi / QR orang tua agar langsung berubah ke sesi tujuan (mempertahankan ID agar sync multi-device aman)
+            val candidateSessionIds = listOfNotNull(
+                fromSession.id,
+                incomingToFrom?.fromSessionId?.takeIf { it != fromSession.id && it != targetSession.id }
+            ).distinct()
+            val fromConfirmations = candidateSessionIds
+                .flatMap { sid -> repository.getVisitConfirmationsBySessionList(sid) }
                 .filter { VisitHelper.matchesConfirmationToStudent(it, student) }
+                .distinctBy { it.id }
+                .sortedByDescending { it.updatedAt }
             val existingTargetConfirmation = repository.getVisitConfirmationBySessionAndStudent(targetSession.id, student.id)
+            val targetDefaultDate = targetSession.getVisitDatesList().firstOrNull() ?: targetSession.createdAt
             var migratedConfirmation: VisitConfirmation? = null
+
             fromConfirmations.forEach { oldConf ->
-                repository.deleteVisitConfirmation(oldConf)
-                if (!isUnitTestEnvironment()) {
-                    PocketBaseSyncManager.deleteRemoteVisitConfirmation(getApplication(), oldConf.id)
-                }
                 if (oldConf.isHadir && existingTargetConfirmation == null && migratedConfirmation == null) {
-                    val targetDefaultDate = targetSession.getVisitDatesList().firstOrNull() ?: targetSession.createdAt
-                    migratedConfirmation = VisitConfirmation(
-                        id = PocketBaseSyncManager.generateCloudSafeId(),
+                    migratedConfirmation = oldConf.copy(
                         sessionId = targetSession.id,
                         sessionTitle = targetSession.title,
                         visitDate = VisitHelper.normalizeDayStart(targetDefaultDate),
@@ -5902,17 +5926,21 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                         studentClass = student.classGrade,
                         studentDorm = student.dormitory,
                         studentDistrict = VisitHelper.normalizeDistrict(student.district),
-                        parentUsername = oldConf.parentUsername,
-                        visitorName = oldConf.visitorName,
-                        visitorRelation = oldConf.visitorRelation,
-                        attendanceStatus = VisitConfirmation.STATUS_HADIR,
-                        estimatedArrivalTime = oldConf.estimatedArrivalTime,
-                        notes = oldConf.notes,
                         barcodeToken = VisitHelper.buildBarcodeToken(targetSession.id, student.id),
                         schoolId = activeSchool,
-                        confirmedAt = oldConf.confirmedAt.takeIf { it > 0L } ?: now,
                         updatedAt = now
                     )
+                } else {
+                    repository.deleteVisitConfirmation(oldConf)
+                    if (!isUnitTestEnvironment()) {
+                        PocketBaseSyncManager.deleteRemoteVisitConfirmation(getApplication(), oldConf.id)
+                    }
+                }
+            }
+            if (migratedConfirmation == null && existingTargetConfirmation != null) {
+                val normalizedExisting = VisitHelper.normalizeConfirmationForSession(existingTargetConfirmation, targetSession, student)
+                if (normalizedExisting != existingTargetConfirmation) {
+                    migratedConfirmation = normalizedExisting.copy(updatedAt = now)
                 }
             }
             migratedConfirmation?.let { conf ->
@@ -5921,10 +5949,6 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     PocketBaseSyncManager.uploadSingleVisitConfirmation(getApplication(), conf)
                 }
             }
-
-            val schoolSwaps = repository.getVisitSessionSwapsBySchoolList(activeSchool)
-            val incomingToFrom = VisitHelper.findIncomingSwapToSession(fromSession.id, student, schoolSwaps)
-            val existingOutgoing = VisitHelper.findOutgoingSwapFromSession(fromSession.id, student, schoolSwaps)
 
             if (incomingToFrom != null && targetSession.id == incomingToFrom.fromSessionId) {
                 // Dikembalikan ke sesi asal semula -> hapus record swap
@@ -6026,18 +6050,15 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 val toConfs = repository.getVisitConfirmationsBySessionList(swap.toSessionId)
                     .filter { VisitHelper.matchesConfirmationToStudent(it, matchedStudent) }
+                    .sortedByDescending { it.updatedAt }
                 val originSession = visitSessions.value.firstOrNull { it.id == swap.fromSessionId }
                 val existingOriginConf = repository.getVisitConfirmationBySessionAndStudent(swap.fromSessionId, matchedStudent.id)
                 var restoredConf: VisitConfirmation? = null
+                val revertNow = System.currentTimeMillis()
                 toConfs.forEach { oldConf ->
-                    repository.deleteVisitConfirmation(oldConf)
-                    if (!isUnitTestEnvironment()) {
-                        PocketBaseSyncManager.deleteRemoteVisitConfirmation(getApplication(), oldConf.id)
-                    }
                     if (oldConf.isHadir && originSession != null && existingOriginConf == null && restoredConf == null) {
                         val originDate = originSession.getVisitDatesList().firstOrNull() ?: originSession.createdAt
-                        restoredConf = VisitConfirmation(
-                            id = PocketBaseSyncManager.generateCloudSafeId(),
+                        restoredConf = oldConf.copy(
                             sessionId = originSession.id,
                             sessionTitle = originSession.title,
                             visitDate = VisitHelper.normalizeDayStart(originDate),
@@ -6048,17 +6069,21 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                             studentClass = matchedStudent.classGrade,
                             studentDorm = matchedStudent.dormitory,
                             studentDistrict = VisitHelper.normalizeDistrict(matchedStudent.district),
-                            parentUsername = oldConf.parentUsername,
-                            visitorName = oldConf.visitorName,
-                            visitorRelation = oldConf.visitorRelation,
-                            attendanceStatus = VisitConfirmation.STATUS_HADIR,
-                            estimatedArrivalTime = oldConf.estimatedArrivalTime,
-                            notes = oldConf.notes,
                             barcodeToken = VisitHelper.buildBarcodeToken(originSession.id, matchedStudent.id),
                             schoolId = swap.schoolId,
-                            confirmedAt = oldConf.confirmedAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
-                            updatedAt = System.currentTimeMillis()
+                            updatedAt = revertNow
                         )
+                    } else {
+                        repository.deleteVisitConfirmation(oldConf)
+                        if (!isUnitTestEnvironment()) {
+                            PocketBaseSyncManager.deleteRemoteVisitConfirmation(getApplication(), oldConf.id)
+                        }
+                    }
+                }
+                if (restoredConf == null && existingOriginConf != null && originSession != null) {
+                    val normalizedOrigin = VisitHelper.normalizeConfirmationForSession(existingOriginConf, originSession, matchedStudent)
+                    if (normalizedOrigin != existingOriginConf) {
+                        restoredConf = normalizedOrigin.copy(updatedAt = revertNow)
                     }
                 }
                 restoredConf?.let { conf ->
