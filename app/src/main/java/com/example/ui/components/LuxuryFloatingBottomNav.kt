@@ -59,19 +59,22 @@ data class LuxuryNavItem(
 )
 
 private object LuxuryDockPalette {
-    val DeepSapphireTop = Color(0xFF0B3B38)
-    val DeepSapphireMid = Color(0xFF062726)
-    val DeepSapphireBottom = Color(0xFF031919)
+    val DeepSapphireTop = Color(0xFF7B3FE4)
+    val DeepSapphireMid = Color(0xFF5D26BC)
+    val DeepSapphireBottom = Color(0xFF421794)
 
-    val GoldBright = Color(0xFFFEF08A)
-    val GoldWarm = Color(0xFFF59E0B)
-    val GoldAmber = Color(0xFFD97706)
+    val CenterDomeTop = Color(0xFF9362F8)
+    val CenterDomeBottom = Color(0xFF6B28D9)
 
-    val SapphireGlow = Color(0xFF34D399)
-    val SapphireSoft = Color(0xFF6EE7B7)
+    val GoldBright = Color(0xFFFDE047)
+    val GoldWarm = Color(0xFFFACC15)
+    val GoldAmber = Color(0xFFEAB308)
 
-    val InactiveTint = Color(0xFFD1E5E1).copy(alpha = 0.78f)
-    val InactiveSubtle = Color(0xFFB6D4CE).copy(alpha = 0.72f)
+    val SapphireGlow = Color(0xFFA78BFA)
+    val SapphireSoft = Color(0xFFDDD6FE)
+
+    val InactiveTint = Color(0xFFF3E8FF).copy(alpha = 0.86f)
+    val InactiveSubtle = Color(0xFFE9D5FF).copy(alpha = 0.82f)
 }
 
 /**
@@ -273,16 +276,28 @@ fun LuxuryCurvedCenterBottomBar(
                     style = Stroke(width = 1.35.dp.toPx(), cap = StrokeCap.Round)
                 )
 
-                // Concentric luminous medallion ring around center Jadwal tab
+                // Concentric luminous medallion disc + ring around center Jadwal tab
                 val isCenterSelected = selectedIndex == centerIndex
-                val medallionRingRadius = domeR - 7.5.dp.toPx()
+                val medallionRingRadius = domeR - 6.5.dp.toPx()
                 val medallionCenter = Offset(cx, domeCenterY - 2.dp.toPx())
+                drawCircle(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            LuxuryDockPalette.CenterDomeTop,
+                            LuxuryDockPalette.CenterDomeBottom
+                        ),
+                        startY = medallionCenter.y - medallionRingRadius,
+                        endY = medallionCenter.y + medallionRingRadius
+                    ),
+                    radius = medallionRingRadius,
+                    center = medallionCenter
+                )
                 if (isCenterSelected) {
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                LuxuryDockPalette.GoldWarm.copy(alpha = 0.28f),
-                                LuxuryDockPalette.SapphireGlow.copy(alpha = 0.14f),
+                                LuxuryDockPalette.GoldWarm.copy(alpha = 0.30f),
+                                LuxuryDockPalette.SapphireGlow.copy(alpha = 0.16f),
                                 Color.Transparent
                             ),
                             center = medallionCenter,
@@ -302,9 +317,9 @@ fun LuxuryCurvedCenterBottomBar(
                             )
                         } else {
                             listOf(
-                                LuxuryDockPalette.GoldBright.copy(alpha = 0.42f),
-                                LuxuryDockPalette.SapphireSoft.copy(alpha = 0.45f),
-                                LuxuryDockPalette.GoldWarm.copy(alpha = 0.30f)
+                                Color.White.copy(alpha = 0.58f),
+                                LuxuryDockPalette.SapphireSoft.copy(alpha = 0.48f),
+                                LuxuryDockPalette.SapphireGlow.copy(alpha = 0.32f)
                             )
                         },
                         start = Offset(cx - medallionRingRadius, medallionCenter.y - medallionRingRadius),
@@ -312,7 +327,7 @@ fun LuxuryCurvedCenterBottomBar(
                     ),
                     radius = medallionRingRadius,
                     center = medallionCenter,
-                    style = Stroke(width = if (isCenterSelected) 1.8.dp.toPx() else 1.15.dp.toPx())
+                    style = Stroke(width = if (isCenterSelected) 2.dp.toPx() else 1.35.dp.toPx())
                 )
             }
 
@@ -327,7 +342,7 @@ fun LuxuryCurvedCenterBottomBar(
                     val iconTint by animateColorAsState(
                         targetValue = when {
                             selected -> LuxuryDockPalette.GoldBright
-                            isCenter -> LuxuryDockPalette.SapphireSoft
+                            isCenter -> LuxuryDockPalette.GoldBright.copy(alpha = 0.94f)
                             else -> LuxuryDockPalette.InactiveTint
                         },
                         animationSpec = tween(220),
@@ -335,8 +350,8 @@ fun LuxuryCurvedCenterBottomBar(
                     )
                     val labelTint by animateColorAsState(
                         targetValue = when {
-                            selected -> LuxuryDockPalette.GoldBright
-                            isCenter -> LuxuryDockPalette.SapphireSoft.copy(alpha = 0.92f)
+                            selected -> Color.White
+                            isCenter -> Color.White.copy(alpha = 0.95f)
                             else -> LuxuryDockPalette.InactiveSubtle
                         },
                         animationSpec = tween(220),

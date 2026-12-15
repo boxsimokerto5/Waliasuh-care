@@ -55,7 +55,8 @@ data class DashboardIconUiMeta(
     val key: DashboardIconKey,
     val title: String,
     val imageRes: Int,
-    val tileBg: Color
+    val tileBg: Color,
+    val tileBorder: Color = Color(0xFFE9D5FF)
 )
 
 fun dashboardIconUiMeta(key: DashboardIconKey, isEn: Boolean): DashboardIconUiMeta {
@@ -64,115 +65,134 @@ fun dashboardIconUiMeta(key: DashboardIconKey, isEn: Boolean): DashboardIconUiMe
             key = key,
             title = if (isEn) "Treatment" else "Berobat",
             imageRes = R.drawable.img_menu_rencana,
-            tileBg = Color(0xFFE0F2FE)
+            tileBg = Color(0xFFEDF2FF),
+            tileBorder = Color(0xFFC7D2FE)
         )
         DashboardIconKey.KUNJUNGAN -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Visits" else "Kunjungan",
             imageRes = R.drawable.img_menu_kunjungan,
-            tileBg = Color(0xFFDBEAFE)
+            tileBg = Color(0xFFEFF6FF),
+            tileBorder = Color(0xFFBFDBFE)
         )
         DashboardIconKey.ORANG_TUA -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Parents" else "Hubungan Ortu",
             imageRes = R.drawable.img_menu_orang_tua,
-            tileBg = Color(0xFFE0E7FF)
+            tileBg = Color(0xFFFFF2EA),
+            tileBorder = Color(0xFFFED7AA)
         )
         DashboardIconKey.ANAK_ASUH -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Students" else "Anak Asuh",
             imageRes = R.drawable.img_menu_anak_asuh,
-            tileBg = Color(0xFFF3E8FF)
+            tileBg = Color(0xFFF5EEFF),
+            tileBorder = Color(0xFFDDD6FE)
         )
         DashboardIconKey.PUASA -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Fasting" else "Puasa",
             imageRes = R.drawable.img_menu_input_puasa,
-            tileBg = Color(0xFFCCFBF1)
+            tileBg = Color(0xFFFFFBE6),
+            tileBorder = Color(0xFFFDE68A)
         )
         DashboardIconKey.HAID -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Period" else "Haid",
             imageRes = R.drawable.img_menu_daftar_haid,
-            tileBg = Color(0xFFFCE7F3)
+            tileBg = Color(0xFFFFF0F6),
+            tileBorder = Color(0xFFFBCFE8)
         )
         DashboardIconKey.PESAN -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Shift Notes" else "Pesan Shift",
             imageRes = R.drawable.img_menu_pesan_shift,
-            tileBg = Color(0xFFFEF3C7)
+            tileBg = Color(0xFFFEFCE8),
+            tileBorder = Color(0xFFFEF08A)
         )
         DashboardIconKey.MENGAJI -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Recitation" else "Mengaji",
             imageRes = R.drawable.img_menu_mengaji,
-            tileBg = Color(0xFFD1FAE5)
+            tileBg = Color(0xFFECFDF5),
+            tileBorder = Color(0xFFA7F3D0)
         )
         DashboardIconKey.SHOLAT -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "5 Prayers" else "Absen Sholat",
             imageRes = R.drawable.img_menu_sholat,
-            tileBg = Color(0xFFD1FAE5)
+            tileBg = Color(0xFFECFDF5),
+            tileBorder = Color(0xFFA7F3D0)
         )
         DashboardIconKey.TABUNGAN -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Savings" else "Tabungan",
             imageRes = R.drawable.img_menu_tabungan,
-            tileBg = Color(0xFFFEF3C7)
+            tileBg = Color(0xFFFFFBEB),
+            tileBorder = Color(0xFFFDE68A)
         )
         DashboardIconKey.KONSELING -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Counseling" else "Konseling",
             imageRes = R.drawable.img_menu_konseling,
-            tileBg = Color(0xFFEDE9FE)
+            tileBg = Color(0xFFF5F3FF),
+            tileBorder = Color(0xFFDDD6FE)
         )
         DashboardIconKey.PELANGGARAN -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Violations" else "Pelanggaran",
             imageRes = R.drawable.img_menu_tindakan,
-            tileBg = Color(0xFFFEE2E2)
+            tileBg = Color(0xFFFFF1F2),
+            tileBorder = Color(0xFFFECDD3)
         )
         DashboardIconKey.JADWAL_WALI -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Duty Roster" else "Jadwal",
             imageRes = R.drawable.img_menu_jadwal,
-            tileBg = Color(0xFFE0F2FE)
+            tileBg = Color(0xFFF0F9FF),
+            tileBorder = Color(0xFFBAE6FD)
         )
         DashboardIconKey.KLAIM_ANAK_ASUH -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Claim Foster" else "Klaim Anak Asuh",
             imageRes = R.drawable.img_menu_klaim_anak_asuh,
-            tileBg = Color(0xFFE0E7FF)
+            tileBg = Color(0xFFF6EEFF),
+            tileBorder = Color(0xFFE9D5FF)
         )
         DashboardIconKey.INFO_PENTING -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Info Channel" else "Info Penting",
             imageRes = R.drawable.img_menu_info_penting,
-            tileBg = Color(0xFFCCFBF1)
+            tileBg = Color(0xFFF0FDFA),
+            tileBorder = Color(0xFF99F6E4)
         )
         DashboardIconKey.JURNAL_ATURAN -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Journal & Rules" else "Jurnal & Aturan",
             imageRes = R.drawable.img_menu_jurnal_aturan,
-            tileBg = Color(0xFFFFEDD5)
+            tileBg = Color(0xFFFFF7ED),
+            tileBorder = Color(0xFFFED7AA)
         )
         DashboardIconKey.BIBLE -> DashboardIconUiMeta(
             key = key,
             title = "Bible",
             imageRes = R.drawable.img_menu_bible,
-            tileBg = Color(0xFFFEF3C7)
+            tileBg = Color(0xFFFFFBEB),
+            tileBorder = Color(0xFFFDE68A)
         )
         DashboardIconKey.KRISTEN -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Christian" else "Agama Kristen",
             imageRes = R.drawable.img_menu_kristen,
-            tileBg = Color(0xFFE0E7FF)
+            tileBg = Color(0xFFEEF2FF),
+            tileBorder = Color(0xFFC7D2FE)
         )
         DashboardIconKey.HINDU -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Hindu Dharma" else "Agama Hindu",
             imageRes = R.drawable.img_menu_hindu,
-            tileBg = Color(0xFFFEF3C7)
+            tileBg = Color(0xFFFFF7ED),
+            tileBorder = Color(0xFFFED7AA)
         )
     }
 }
@@ -611,28 +631,35 @@ fun QuickMenuTiles(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Super-App 2-Baris Geser Mulus Per Kolom (tetap penuh saat menu bertambah)
+        // Super-App 2-Baris Geser Mulus Per Kolom dengan Bingkai Kartu Pastel Lembut
+        val containerCardBg = MaterialTheme.colorScheme.surface
+        val isDarkContainer = containerCardBg.red * 0.299f + containerCardBg.green * 0.587f + containerCardBg.blue * 0.114f < 0.5f
         ElevatedCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.5.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    width = 1.dp,
+                    color = if (isDarkContainer) Color(0xFF3E3063) else Color(0xFFEDE9FE),
+                    shape = RoundedCornerShape(22.dp)
+                ),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.elevatedCardColors(containerColor = containerCardBg),
+            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
         ) {
-            val cardBg = MaterialTheme.colorScheme.surface
+            val cardBg = containerCardBg
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = if (showScrollIndicator) 9.dp else 12.dp),
+                    .padding(top = 12.dp, bottom = if (showScrollIndicator) 10.dp else 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val horizontalPadding = 8.dp
-                    val itemSpacing = 2.dp
+                    val horizontalPadding = 10.dp
+                    val itemSpacing = 8.dp
                     val innerWidth = (maxWidth - horizontalPadding * 2).coerceAtLeast(240.dp)
-                    // 3.65 kolom terlihat pada ponsel agar kolom ke-4 mengintip halus (mengajak geser sedikit-sedikit)
-                    // dan tetap membuat seluruh 4 kolom awal mudah dijangkau tanpa halaman kosong saat menu > 8.
-                    val columnWidth = ((innerWidth - itemSpacing * 3) / 3.65f).coerceIn(72.dp, 108.dp)
+                    // 3.55 kolom terlihat pada ponsel agar kartu ke-4 mengintip manis seperti referensi
+                    val columnWidth = ((innerWidth - itemSpacing * 3) / 3.55f).coerceIn(78.dp, 112.dp)
 
                     Box(modifier = Modifier.fillMaxWidth()) {
                         LazyRow(
@@ -650,12 +677,13 @@ fun QuickMenuTiles(
                                 Column(
                                     modifier = Modifier.width(columnWidth),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     SuperAppGridItem(
                                         title = col.top.meta.title,
                                         imageRes = col.top.meta.imageRes,
                                         tileBg = col.top.meta.tileBg,
+                                        tileBorder = col.top.meta.tileBorder,
                                         badgeText = col.top.badgeText,
                                         badgeBg = col.top.badgeBg,
                                         onClick = col.top.onClick,
@@ -670,6 +698,7 @@ fun QuickMenuTiles(
                                             title = bottom.meta.title,
                                             imageRes = bottom.meta.imageRes,
                                             tileBg = bottom.meta.tileBg,
+                                            tileBorder = bottom.meta.tileBorder,
                                             badgeText = bottom.badgeText,
                                             badgeBg = bottom.badgeBg,
                                             onClick = bottom.onClick,
@@ -679,7 +708,7 @@ fun QuickMenuTiles(
                                                 .tourTarget(tourRegistry, bottom.meta.key.toTourTargetId())
                                         )
                                     } else {
-                                        Spacer(modifier = Modifier.height(98.dp))
+                                        Spacer(modifier = Modifier.height(106.dp))
                                     }
                                 }
                             }
@@ -689,11 +718,11 @@ fun QuickMenuTiles(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
-                                    .width(14.dp)
-                                    .height(206.dp)
+                                    .width(12.dp)
+                                    .height(220.dp)
                                     .background(
                                         Brush.horizontalGradient(
-                                            listOf(cardBg.copy(alpha = 0.92f), Color.Transparent)
+                                            listOf(cardBg.copy(alpha = 0.90f), Color.Transparent)
                                         )
                                     )
                             )
@@ -702,11 +731,11 @@ fun QuickMenuTiles(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
-                                    .width(18.dp)
-                                    .height(206.dp)
+                                    .width(16.dp)
+                                    .height(220.dp)
                                     .background(
                                         Brush.horizontalGradient(
-                                            listOf(Color.Transparent, cardBg.copy(alpha = 0.94f))
+                                            listOf(Color.Transparent, cardBg.copy(alpha = 0.92f))
                                         )
                                     )
                             )
@@ -715,14 +744,14 @@ fun QuickMenuTiles(
                 }
 
                 if (showScrollIndicator) {
-                    val trackWidth = 56.dp
+                    val trackWidth = 60.dp
                     val thumbWidth = trackWidth * thumbFraction
                     Box(
                         modifier = Modifier
                             .width(trackWidth)
                             .height(4.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            .background(if (isDarkContainer) Color(0xFF3B2E5C) else Color(0xFFE5E0F5))
                             .testTag("quick_menu_scroll_indicator")
                     ) {
                         Box(
@@ -758,28 +787,57 @@ fun SuperAppGridItem(
     badgeBg: Color = WaliPrimary,
     onClick: () -> Unit,
     testTag: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    tileBorder: Color = Color(0xFFE9D5FF)
 ) {
-    Column(
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDarkTile = surfaceColor.red * 0.299f + surfaceColor.green * 0.587f + surfaceColor.blue * 0.114f < 0.5f
+    val cardFill = if (isDarkTile) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF282040),
+                Color(0xFF211A36)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                tileBg.copy(alpha = 0.72f),
+                tileBg
+            )
+        )
+    }
+    val cardBorderColor = if (isDarkTile) tileBorder.copy(alpha = 0.30f) else tileBorder
+
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .height(106.dp)
+            .shadow(
+                elevation = if (isDarkTile) 1.dp else 1.5.dp,
+                shape = RoundedCornerShape(16.dp),
+                spotColor = tileBorder
+            )
+            .clip(RoundedCornerShape(16.dp))
+            .background(cardFill)
+            .border(1.dp, cardBorderColor, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 2.dp)
-            .heightIn(min = 48.dp)
-            .testTag(testTag),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .testTag(testTag)
     ) {
-        Box(
-            contentAlignment = Alignment.TopCenter,
-            modifier = Modifier.padding(top = 4.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 7.dp, start = 5.dp, end = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
+            // Crisp white soft-rounded icon container showcasing the 3D pastel clay icon
             Box(
                 modifier = Modifier
-                    .size(54.dp)
-                    .shadow(2.dp, RoundedCornerShape(16.dp), spotColor = tileBg)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(tileBg)
-                    .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(16.dp)),
+                    .size(50.dp)
+                    .shadow(2.dp, RoundedCornerShape(14.dp), spotColor = tileBorder)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White)
+                    .border(1.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -787,50 +845,50 @@ fun SuperAppGridItem(
                     contentDescription = title,
                     modifier = Modifier
                         .size(46.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(11.dp)),
                     contentScale = ContentScale.Crop
                 )
             }
 
-            if (!badgeText.isNullOrBlank()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .offset(x = (-4).dp, y = (-5).dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(badgeBg)
-                        .border(1.dp, Color.White, RoundedCornerShape(7.dp))
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
-                ) {
-                    Text(
-                        text = badgeText,
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        maxLines = 1
-                    )
-                }
+            Spacer(modifier = Modifier.height(5.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 28.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDarkTile) Color(0xFFF5F3FF) else Color(0xFF231942),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    lineHeight = 12.5.sp,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(5.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 28.dp),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Text(
-                text = title,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                lineHeight = 13.sp,
-                overflow = TextOverflow.Ellipsis
-            )
+        if (!badgeText.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 5.dp, top = 5.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(badgeBg)
+                    .border(1.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(7.dp))
+                    .padding(horizontal = 5.5.dp, vertical = 1.5.dp)
+            ) {
+                Text(
+                    text = badgeText,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

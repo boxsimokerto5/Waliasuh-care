@@ -257,46 +257,46 @@ fun DashboardTopHeroPager(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
             HeroPagerIndicatorChip(
                 label = if (isEn) "Today's Care" else "Berobat",
                 selected = pagerState.currentPage == 0,
-                activeColor = if (isDarkSurface) Color(0xFFF59E0B) else Color(0xFFB45309),
+                activeColor = if (isDarkSurface) Color(0xFFC4B5FD) else Color(0xFF7C3AED),
                 onClick = { scope.launch { pagerState.animateScrollToPage(0) } },
                 modifier = Modifier.testTag("hero_pager_tab_care")
             )
 
             Text(
                 text = "·",
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(horizontal = 2.dp)
+                color = if (isDarkSurface) Color(0xFF6D5D92) else Color(0xFFC4B5FD),
+                modifier = Modifier.padding(horizontal = 4.dp)
             )
 
             HeroPagerIndicatorChip(
                 label = if (isEn) "Prayer" else "Jadwal Sholat",
                 selected = pagerState.currentPage == 1,
-                activeColor = if (isDarkSurface) Color(0xFFF59E0B) else Color(0xFFB45309),
+                activeColor = if (isDarkSurface) Color(0xFFC4B5FD) else Color(0xFF7C3AED),
                 onClick = { scope.launch { pagerState.animateScrollToPage(1) } },
                 modifier = Modifier.testTag("hero_pager_tab_prayer")
             )
 
             Text(
                 text = "·",
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(horizontal = 2.dp)
+                color = if (isDarkSurface) Color(0xFF6D5D92) else Color(0xFFC4B5FD),
+                modifier = Modifier.padding(horizontal = 4.dp)
             )
 
             HeroPagerIndicatorChip(
                 label = if (isEn) "Weather" else "Cuaca",
                 selected = pagerState.currentPage == 2,
-                activeColor = if (isDarkSurface) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                activeColor = if (isDarkSurface) Color(0xFF7DD3FC) else Color(0xFF0284C7),
                 onClick = { scope.launch { pagerState.animateScrollToPage(2) } },
                 modifier = Modifier.testTag("hero_pager_tab_weather")
             )
@@ -393,40 +393,41 @@ private fun TodayCareHeroCard(
     onOpenCalendar: () -> Unit = {}
 ) {
     val heroGradient = if (isDarkSurface) {
-        listOf(Color(0xFF2C1B0E), Color(0xFF451A03), Color(0xFF78350F))
+        listOf(Color(0xFF23183A), Color(0xFF2D1E4D), Color(0xFF392561))
     } else {
-        listOf(Color(0xFFFFFBF2), Color(0xFFFEF3C7), Color(0xFFFFEDD5))
+        listOf(Color(0xFFFFFFFF), Color(0xFFF6F1FF), Color(0xFFEEE4FF))
     }
     val heroBorderColor = if (isDarkSurface) {
-        Color(0xFFF59E0B).copy(alpha = 0.48f)
+        Color(0xFFA78BFA).copy(alpha = 0.42f)
     } else {
-        Color(0xFFFCD34D)
+        Color(0xFFDDD6FE)
     }
-    val heroTitleColor = if (isDarkSurface) Color(0xFFFEF3C7) else Color(0xFF78350F)
-    val heroSubtitleColor = if (isDarkSurface) Color(0xFFFDE68A) else Color(0xFF92400E)
-    val heroAccentWarm = if (isDarkSurface) Color(0xFFF59E0B) else Color(0xFFB45309)
-    val heroDateBg = if (isDarkSurface) Color(0xFF271508).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.90f)
-    val heroDateText = if (isDarkSurface) Color(0xFFFCD34D) else Color(0xFFB45309)
+    val heroTitleColor = if (isDarkSurface) Color(0xFFF5F3FF) else Color(0xFF2E1065)
+    val heroSubtitleColor = if (isDarkSurface) Color(0xFFD8B4FE) else Color(0xFF4C1D95)
+    val heroAccentViolet = if (isDarkSurface) Color(0xFFA78BFA) else Color(0xFF7C3AED)
+    val heroAccentEnd = if (isDarkSurface) Color(0xFF8B5CF6) else Color(0xFF6D28D9)
+    val heroDateBg = if (isDarkSurface) Color(0xFF1A112C).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.96f)
+    val heroDateText = if (isDarkSurface) Color(0xFFC4B5FD) else Color(0xFF6D28D9)
 
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
             .tourTarget(tourRegistry, TourTargetId.HERO_CARE)
             .testTag("card_summary_today"),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.elevatedCardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.5.dp)
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 124.dp)
-                .background(Brush.linearGradient(heroGradient))
-                .border(1.dp, heroBorderColor, RoundedCornerShape(14.dp))
+                .heightIn(min = 132.dp)
+                .background(Brush.verticalGradient(heroGradient))
+                .border(1.2.dp, heroBorderColor, RoundedCornerShape(20.dp))
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -435,7 +436,7 @@ private fun TodayCareHeroCard(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -443,45 +444,45 @@ private fun TodayCareHeroCard(
                         ) {
                             Text(
                                 text = if (isEn) "Today's Care" else "Berobat Hari Ini",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = heroTitleColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = RoundedCornerShape(9.dp),
                                 color = heroDateBg,
-                                border = BorderStroke(0.8.dp, heroBorderColor.copy(alpha = 0.8f))
+                                border = BorderStroke(1.dp, heroBorderColor)
                             ) {
                                 Text(
                                     text = todayShortFormatted,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = heroDateText,
                                     maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
                         }
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable(onClick = onNavigateToProfile)
                                 .padding(vertical = 1.dp, horizontal = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             StudentAvatar(
                                 name = currentWaliAccount?.name?.ifBlank { waliName } ?: waliName,
                                 gender = if (currentWaliAccount?.dormitory?.contains("putri", ignoreCase = true) == true) "P" else "L",
-                                size = 18.dp,
+                                size = 19.dp,
                                 photoUrl = currentWaliAccount?.photoUrl.orEmpty(),
                                 photoFallbackUrl = currentWaliAccount?.photoFallbackUrl.orEmpty()
                             )
                             Text(
                                 text = "Wali: $waliName",
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = heroSubtitleColor,
                                 maxLines = 1,
@@ -492,25 +493,25 @@ private fun TodayCareHeroCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(heroAccentWarm)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(Brush.horizontalGradient(listOf(heroAccentViolet, heroAccentEnd)))
                             .clickable(onClick = onAddPlan)
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                             .testTag("fab_dashboard_add"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        val ctaTextColor = if (isDarkSurface) Color(0xFF2C1B0E) else Color.White
+                        val ctaTextColor = if (isDarkSurface) Color(0xFF1F1238) else Color.White
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = if (isEn) "Add Sick Student / Treatment Plan" else "Tambah Anak Sakit / Rencana",
                             tint = ctaTextColor,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = if (isEn) "Plan" else "Rencana",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             color = ctaTextColor,
                             maxLines = 1
                         )
@@ -522,54 +523,54 @@ private fun TodayCareHeroCard(
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
                         .testTag("row_faskes_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     sortedFaskesEntries.forEach { (faskesName, count, faskesInpatients) ->
                         val hasActive = count > 0 || faskesInpatients.isNotEmpty()
                         val faskesSlug = faskesName.lowercase().replace(" ", "_")
                         val pillBg = when {
-                            isDarkSurface && hasActive -> Color(0xFF271508).copy(alpha = 0.85f)
-                            isDarkSurface -> Color(0xFF271508).copy(alpha = 0.55f)
+                            isDarkSurface && hasActive -> Color(0xFF1C1330).copy(alpha = 0.92f)
+                            isDarkSurface -> Color(0xFF1C1330).copy(alpha = 0.65f)
                             hasActive -> Color.White
-                            else -> Color.White.copy(alpha = 0.88f)
+                            else -> Color.White.copy(alpha = 0.94f)
                         }
                         val pillBorder = when {
-                            isDarkSurface && hasActive -> Color(0xFFFBBF24).copy(alpha = 0.7f)
-                            isDarkSurface -> Color(0xFFF59E0B).copy(alpha = 0.35f)
-                            hasActive -> Color(0xFFF59E0B)
-                            else -> Color(0xFFFDE68A)
+                            isDarkSurface && hasActive -> Color(0xFFC4B5FD).copy(alpha = 0.72f)
+                            isDarkSurface -> Color(0xFFA78BFA).copy(alpha = 0.35f)
+                            hasActive -> Color(0xFF8B5CF6)
+                            else -> Color(0xFFE9D5FF)
                         }
                         val pillLabelColor = when {
-                            isDarkSurface -> Color(0xFFFEF3C7)
-                            hasActive -> Color(0xFF78350F)
-                            else -> Color(0xFF1E293B)
+                            isDarkSurface -> Color(0xFFF5F3FF)
+                            hasActive -> Color(0xFF3B0764)
+                            else -> Color(0xFF231942)
                         }
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(11.dp))
                                 .background(pillBg)
-                                .border(1.dp, pillBorder, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.5.dp)
+                                .border(1.dp, pillBorder, RoundedCornerShape(11.dp))
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
                                 .testTag("pill_faskes_$faskesSlug"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(5.5.dp)
+                                    .size(6.dp)
                                     .clip(CircleShape)
                                     .background(
                                         when {
                                             faskesInpatients.isNotEmpty() -> Color(0xFFDC2626)
-                                            count > 0 -> heroAccentWarm
-                                            else -> if (isDarkSurface) Color(0xFFFCD34D).copy(alpha = 0.55f) else Color(0xFF94A3B8).copy(alpha = 0.65f)
+                                            count > 0 -> heroAccentViolet
+                                            else -> if (isDarkSurface) Color(0xFFC4B5FD).copy(alpha = 0.55f) else Color(0xFFA78BFA).copy(alpha = 0.65f)
                                         }
                                     )
                             )
                             Text(
                                 text = faskesName,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = if (hasActive) FontWeight.Bold else FontWeight.Medium,
                                 color = pillLabelColor,
                                 maxLines = 1
@@ -577,9 +578,9 @@ private fun TodayCareHeroCard(
                             Surface(
                                 shape = CircleShape,
                                 color = when {
-                                    count > 0 -> heroAccentWarm
-                                    isDarkSurface -> Color(0xFF78350F)
-                                    else -> Color(0xFFFFFBEB)
+                                    count > 0 -> heroAccentViolet
+                                    isDarkSurface -> Color(0xFF3B2466)
+                                    else -> Color(0xFFF3E8FF)
                                 }
                             ) {
                                 Text(
@@ -591,12 +592,12 @@ private fun TodayCareHeroCard(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = when {
-                                        count > 0 -> if (isDarkSurface) Color(0xFF2C1B0E) else Color.White
-                                        isDarkSurface -> Color(0xFFFDE68A)
-                                        else -> Color(0xFF92400E)
+                                        count > 0 -> if (isDarkSurface) Color(0xFF1F1238) else Color.White
+                                        isDarkSurface -> Color(0xFFD8B4FE)
+                                        else -> Color(0xFF6D28D9)
                                     },
                                     maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
                                 )
                             }
                             if (faskesInpatients.isNotEmpty()) {
@@ -701,15 +702,15 @@ private fun TodayCareHeroCard(
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     LinearProgressIndicator(
                         progress = { progressRatio },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(3.5.dp)
-                            .clip(RoundedCornerShape(2.dp)),
-                        color = heroAccentWarm,
-                        trackColor = if (isDarkSurface) Color(0xFF271508).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.80f)
+                            .height(4.dp)
+                            .clip(CircleShape),
+                        color = heroAccentViolet,
+                        trackColor = if (isDarkSurface) Color(0xFF1A112C).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.92f)
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -726,7 +727,7 @@ private fun TodayCareHeroCard(
                                 } else {
                                     "$totalToday/$totalSchoolStudents Siswa Dijadwalkan"
                                 },
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = heroSubtitleColor,
                                 maxLines = 1,
@@ -745,30 +746,30 @@ private fun TodayCareHeroCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             onClick = onOpenCalendar,
-                            shape = RoundedCornerShape(9.dp),
-                            color = if (isDarkSurface) Color(0xFF271508).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.94f),
+                            shape = RoundedCornerShape(11.dp),
+                            color = if (isDarkSurface) Color(0xFF1A112C).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.96f),
                             border = BorderStroke(1.dp, heroBorderColor),
                             shadowElevation = 1.dp,
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 32.dp)
+                                .defaultMinSize(minHeight = 34.dp)
                                 .testTag("btn_dashboard_care_calendar")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.CalendarMonth,
                                     contentDescription = if (isEn) "Open School Calendar" else "Buka Kalender Sekolah",
                                     tint = heroDateText,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = if (isEn) "Calendar" else "Kalender",
-                                    fontSize = 10.5.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = heroDateText,
+                                    color = heroTitleColor,
                                     maxLines = 1
                                 )
                             }
@@ -791,37 +792,37 @@ private fun TodayPrayerTimesHeroCard(
     onOpenAbsenSholat: () -> Unit
 ) {
     val bgGradient = if (isDarkSurface) {
-        listOf(Color(0xFF2B2111), Color(0xFF3F2C14), Color(0xFF1F2E28))
+        listOf(Color(0xFF23183A), Color(0xFF2E1E4E), Color(0xFF1F2D36))
     } else {
-        listOf(Color(0xFFFFFBF2), Color(0xFFFEF3C7), Color(0xFFFDF8EA))
+        listOf(Color(0xFFFFFFFF), Color(0xFFF6F1FF), Color(0xFFEDE9FE))
     }
     val borderColor = if (isDarkSurface) {
-        Color(0xFFFBBF24).copy(alpha = 0.45f)
+        Color(0xFFA78BFA).copy(alpha = 0.45f)
     } else {
-        Color(0xFFFCD34D)
+        Color(0xFFDDD6FE)
     }
-    val titleColor = if (isDarkSurface) Color(0xFFFEF3C7) else Color(0xFF78350F)
-    val subColor = if (isDarkSurface) Color(0xFFFDE68A) else Color(0xFF92400E)
-    val goldAccent = if (isDarkSurface) Color(0xFFFBBF24) else Color(0xFFB45309)
-    val goldSoftBg = if (isDarkSurface) Color(0xFF78350F).copy(alpha = 0.55f) else Color(0xFFFEF3C7)
+    val titleColor = if (isDarkSurface) Color(0xFFF5F3FF) else Color(0xFF2E1065)
+    val subColor = if (isDarkSurface) Color(0xFFD8B4FE) else Color(0xFF5B21B6)
+    val goldAccent = if (isDarkSurface) Color(0xFFC4B5FD) else Color(0xFF7C3AED)
+    val goldSoftBg = if (isDarkSurface) Color(0xFF3B2466).copy(alpha = 0.65f) else Color(0xFFF3E8FF)
 
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("card_prayer_times_today"),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.elevatedCardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.5.dp)
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 124.dp)
-                .background(Brush.linearGradient(bgGradient))
-                .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                .heightIn(min = 132.dp)
+                .background(Brush.verticalGradient(bgGradient))
+                .border(1.2.dp, borderColor, RoundedCornerShape(20.dp))
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // Header: Title + Next prayer countdown + City Dropdown selector
@@ -1070,19 +1071,19 @@ private fun TodayWeatherHeroCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("card_weather_today"),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.elevatedCardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.5.dp)
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 124.dp)
+                .heightIn(min = 132.dp)
                 .background(Brush.linearGradient(bgGradient))
-                .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                .border(1.2.dp, borderColor, RoundedCornerShape(20.dp))
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // Header: Title + Current summary badge + Shared City Dropdown

@@ -201,6 +201,12 @@ import com.example.ui.dialogs.TabunganHistoryLogsSheet
 import com.example.ui.dialogs.TabunganStudentDetailSheet
 import com.example.ui.dialogs.TabunganStudentListSheet
 import com.example.ui.dialogs.WaliGallerySheet
+import com.example.ui.theme.LavenderHeaderDarkEnd
+import com.example.ui.theme.LavenderHeaderDarkMid
+import com.example.ui.theme.LavenderHeaderDarkStart
+import com.example.ui.theme.LavenderHeaderEnd
+import com.example.ui.theme.LavenderHeaderMid
+import com.example.ui.theme.LavenderHeaderStart
 import com.example.ui.theme.StatusDeparted
 import com.example.ui.theme.WaliPrimary
 import com.example.util.DateUtils
@@ -730,7 +736,7 @@ fun DashboardScreen(
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = if (isDarkSurface) MaterialTheme.colorScheme.background else Color(0xFFFFFCF5),
+            containerColor = if (isDarkSurface) MaterialTheme.colorScheme.background else Color(0xFFF8F6FD),
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
         ) { innerPadding ->
         Box(
@@ -739,14 +745,44 @@ fun DashboardScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
+            // Seamless lavender-purple header extension behind the top half of the hero card
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(82.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            if (isDarkSurface) {
+                                listOf(LavenderHeaderDarkStart, LavenderHeaderDarkMid, LavenderHeaderDarkEnd)
+                            } else {
+                                listOf(LavenderHeaderStart, LavenderHeaderMid, LavenderHeaderEnd)
+                            }
+                        )
+                    )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.Transparent,
+                                    0.65f to Color.Transparent,
+                                    1.0f to (if (isDarkSurface) MaterialTheme.colorScheme.background else Color(0xFFF8F6FD))
+                                )
+                            )
+                        )
+                )
+            }
+
             LazyColumn(
                 state = dashboardListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 640.dp)
                     .testTag("dashboard_lazy_list"),
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // Compact Gojek-Style Top Faskes Notification Strip Card
                 item {
@@ -809,7 +845,7 @@ fun DashboardScreen(
                     )
                 }
 
-                // Super-App Hub Grid ala Gojek (Semua Kategori & Layanan)
+                // Super-App Hub Grid (Kategori & Layanan)
                 item {
                     Row(
                         modifier = Modifier
@@ -820,8 +856,8 @@ fun DashboardScreen(
                     ) {
                         Text(
                             text = if (isEn) "Categories & Services" else "Kategori & Layanan",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -834,13 +870,13 @@ fun DashboardScreen(
                             if (isAnakSuperAdmin) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(WaliPrimary.copy(alpha = 0.12f))
                                         .clickable {
                                             TopOnAdManager.onUserActionClick(context)
                                             showLayoutEditorSheet = true
                                         }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .padding(horizontal = 9.dp, vertical = 5.dp)
                                         .testTag("btn_customize_dashboard_layout"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -861,29 +897,30 @@ fun DashboardScreen(
                             }
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(Color(0xFFE0F2FE))
+                                    .border(1.dp, Color(0xFFBAE6FD), RoundedCornerShape(10.dp))
                                     .clickable {
                                         TopOnAdManager.onUserActionClick(context)
                                         viewModel.startDashboardTour()
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .padding(horizontal = 9.dp, vertical = 5.dp)
                                     .tourTarget(tourRegistry, TourTargetId.TOUR_REPLAY_BUTTON)
                                     .testTag("btn_dashboard_tour"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.HelpOutline,
                                     contentDescription = if (isEn) "Interactive Feature Tour" else "Tur Panduan Fitur",
                                     tint = Color(0xFF0284C7),
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = if (isEn) "Tour" else "Tur",
-                                    fontSize = 11.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0284C7)
+                                    color = Color(0xFF0369A1)
                                 )
                             }
                             IconButton(
@@ -891,13 +928,13 @@ fun DashboardScreen(
                                     TopOnAdManager.onUserActionClick(context)
                                     showGridTiles = !showGridTiles
                                 },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(30.dp)
                             ) {
                                 Icon(
                                     imageVector = if (showGridTiles) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
                                     contentDescription = "Toggle Grid Menu",
                                     tint = WaliPrimary,
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
