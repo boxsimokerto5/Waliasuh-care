@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -99,24 +102,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.model.TandemWaliHelper
 import com.example.data.model.WaliAccount
 import com.example.ui.HealthViewModel
 import com.example.ui.dialogs.AddWaliAccountDialog
 import com.example.ui.dialogs.CreateFastingSessionDialog
 import com.example.ui.dialogs.EditWaliAccountDialog
+import com.example.ui.theme.LavenderHeaderDarkEnd
+import com.example.ui.theme.LavenderHeaderDarkMid
+import com.example.ui.theme.LavenderHeaderDarkStart
+import com.example.ui.theme.LavenderHeaderEnd
+import com.example.ui.theme.LavenderHeaderMid
+import com.example.ui.theme.LavenderHeaderStart
 import com.example.ui.theme.WaliPrimary
 import com.example.util.DateUtils
 import com.example.util.PasswordGenerator
@@ -689,146 +702,262 @@ fun AdminScreen(
         }
     }
 
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val adminLavenderPrimary = Color(0xFF7C3AED)
+    val adminHeaderGradient = if (isDarkSurface) {
+        Brush.horizontalGradient(
+            listOf(LavenderHeaderDarkStart, LavenderHeaderDarkMid, LavenderHeaderDarkEnd)
+        )
+    } else {
+        Brush.horizontalGradient(
+            listOf(LavenderHeaderStart, LavenderHeaderMid, LavenderHeaderEnd)
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = if (isDarkSurface) MaterialTheme.colorScheme.background else Color(0xFFF8F5FF),
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    if (activeAdminPage != null) {
-                        IconButton(
-                            onClick = { activeAdminPage = null },
-                            modifier = Modifier.testTag("btn_admin_subpage_back")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = if (isEn) "Back to Admin Home" else "Kembali ke Beranda Admin",
-                                tint = Color.White
-                            )
-                        }
-                    }
-                },
-                title = {
-                    val schoolShortLabel = schoolProfile.schoolName.ifBlank { schoolProfile.shortName }
-                    val currentTitle = when (activeAdminPage) {
-                        0 -> if (isEn) "Students Data" else "Data Siswa"
-                        1 -> if (isEn) "Wali Asuh Accounts" else "Akun Wali Asuh"
-                        2 -> if (isEn) "Fasting Sessions" else "Sesi Puasa"
-                        3 -> if (isEn) "Parent Visits" else "Kunjungan Orang Tua"
-                        4 -> if (isEn) "Wali Duty Roster" else "Jadwal Wali Asuh"
-                        else -> if (isEn) "Admin Portal" else "Portal Admin"
-                    }
-                    val currentSubtitle = if (activeAdminPage == null) {
-                        "$schoolShortLabel • ${schoolProfile.city}"
-                    } else {
-                        "${if (isEn) "Admin Portal" else "Portal Admin"} • $schoolShortLabel"
-                    }
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (activeAdminPage == null) {
-                                Icon(
-                                    imageVector = Icons.Default.AdminPanelSettings,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                            }
-                            Text(
-                                text = currentTitle,
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            text = currentSubtitle,
-                            fontSize = 11.sp,
-                            color = Color.White.copy(alpha = 0.88f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                actions = {
-                    TextButton(
-                        onClick = {
-                            val nextLang = if (appLanguage == AppLanguage.ENGLISH) {
-                                AppLanguage.INDONESIAN
-                            } else {
-                                AppLanguage.ENGLISH
-                            }
-                            viewModel.setAppLanguage(nextLang)
-                        },
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color.Transparent,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(adminHeaderGradient),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_header_lavender_care),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.CenterEnd,
                         modifier = Modifier
-                            .size(width = 52.dp, height = 48.dp)
-                            .testTag("btn_admin_toggle_language")
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.White.copy(alpha = 0.18f))
-                                .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 7.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = appLanguage.shortBadge,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                    }
-                    // Tombol Info-Info Penting (Global Channel)
-                    IconButton(
-                        onClick = { showInfoPentingSheet = true },
-                        modifier = Modifier.testTag("btn_admin_info_penting")
-                    ) {
-                        Box(contentAlignment = Alignment.TopEnd) {
-                            Icon(
-                                imageVector = Icons.Default.Campaign,
-                                contentDescription = if (isEn) "Important Info Channel" else "Channel Info-Info Penting",
-                                tint = Color.White
-                            )
-                            if (unreadInfoPentingCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFEF4444))
-                                        .border(1.dp, Color.White, CircleShape)
+                            .matchParentSize()
+                            .alpha(if (isDarkSurface) 0.28f else 0.72f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to (if (isDarkSurface) LavenderHeaderDarkStart.copy(alpha = 0.85f) else Color(0xFF7C3AED).copy(alpha = 0.78f)),
+                                        0.58f to (if (isDarkSurface) LavenderHeaderDarkMid.copy(alpha = 0.45f) else Color(0xFF9333EA).copy(alpha = 0.30f)),
+                                        1.0f to Color.Transparent
+                                    )
                                 )
+                            )
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .displayCutoutPadding(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val schoolShortLabel = schoolProfile.schoolName.ifBlank { schoolProfile.shortName }
+                        val currentTitle = when (activeAdminPage) {
+                            0 -> if (isEn) "Students Data" else "Data Siswa"
+                            1 -> if (isEn) "Wali Asuh Accounts" else "Akun Wali Asuh"
+                            2 -> if (isEn) "Fasting Sessions" else "Sesi Puasa"
+                            3 -> if (isEn) "Parent Visits" else "Kunjungan Orang Tua"
+                            4 -> if (isEn) "Wali Duty Roster" else "Jadwal Wali Asuh"
+                            else -> if (isEn) "Admin Portal" else "Portal Admin"
+                        }
+                        val currentSubtitle = if (activeAdminPage == null) {
+                            "$schoolShortLabel • ${schoolProfile.city}"
+                        } else {
+                            "${if (isEn) "Admin Portal" else "Portal Admin"} • $schoolShortLabel"
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 680.dp)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 6.dp)
+                            ) {
+                                if (activeAdminPage != null) {
+                                    IconButton(
+                                        onClick = { activeAdminPage = null },
+                                        modifier = Modifier.testTag("btn_admin_subpage_back")
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.22f))
+                                                .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                                contentDescription = if (isEn) "Back to Admin Home" else "Kembali ke Beranda Admin",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(start = 4.dp)
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.92f))
+                                            .border(1.5.dp, Color.White, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.logo_sr_care),
+                                            contentDescription = "Logo Wali Asuh Care",
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(9.dp))
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = currentTitle,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = currentSubtitle,
+                                        fontSize = 11.sp,
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(
+                                    onClick = {
+                                        val nextLang = if (appLanguage == AppLanguage.ENGLISH) {
+                                            AppLanguage.INDONESIAN
+                                        } else {
+                                            AppLanguage.ENGLISH
+                                        }
+                                        viewModel.setAppLanguage(nextLang)
+                                    },
+                                    contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier
+                                        .size(width = 48.dp, height = 48.dp)
+                                        .testTag("btn_admin_toggle_language")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(Color.White.copy(alpha = 0.24f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(9.dp))
+                                            .padding(horizontal = 7.dp, vertical = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = appLanguage.shortBadge,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                                // Tombol Info-Info Penting (Global Channel)
+                                IconButton(
+                                    onClick = { showInfoPentingSheet = true },
+                                    modifier = Modifier.testTag("btn_admin_info_penting")
+                                ) {
+                                    Box(contentAlignment = Alignment.TopEnd) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.90f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Campaign,
+                                                contentDescription = if (isEn) "Important Info Channel" else "Channel Info-Info Penting",
+                                                tint = adminLavenderPrimary,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
+                                        if (unreadInfoPentingCount > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFFEF4444))
+                                                    .border(1.dp, Color.White, CircleShape)
+                                            )
+                                        }
+                                    }
+                                }
+                                // Tombol Bagikan Rekap Seluruh Akun
+                                IconButton(
+                                    onClick = { shareAllAccountsSummary() },
+                                    modifier = Modifier.testTag("btn_admin_share_all")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.90f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Share,
+                                            contentDescription = if (isEn) "Share All Accounts Summary" else "Bagikan Rekap Seluruh Akun",
+                                            tint = adminLavenderPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                // Tombol Logout
+                                IconButton(
+                                    onClick = onLogout,
+                                    modifier = Modifier.testTag("btn_admin_logout")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.90f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                                            contentDescription = if (isEn) "Sign Out / Logout" else "Keluar / Logout",
+                                            tint = Color(0xFF6D28D9),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                    // Tombol Bagikan Rekap Seluruh Akun
-                    IconButton(
-                        onClick = { shareAllAccountsSummary() },
-                        modifier = Modifier.testTag("btn_admin_share_all")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = if (isEn) "Share All Accounts Summary" else "Bagikan Rekap Seluruh Akun",
-                            tint = Color.White
-                        )
-                    }
-                    // Tombol Logout
-                    IconButton(
-                        onClick = onLogout,
-                        modifier = Modifier.testTag("btn_admin_logout")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = if (isEn) "Sign Out / Logout" else "Keluar / Logout",
-                            tint = Color.White
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaliPrimary)
-            )
+                }
+            }
         },
         floatingActionButton = {
             val currentPage = activeAdminPage
@@ -850,9 +979,9 @@ fun AdminScreen(
                         1 -> when (selectedAccountCategory) {
                             "GURU_NGAJI" -> Color(0xFF047857)
                             "PETUGAS_KESEHATAN" -> Color(0xFF0E7490)
-                            else -> WaliPrimary
+                            else -> adminLavenderPrimary
                         }
-                        else -> WaliPrimary
+                        else -> adminLavenderPrimary
                     },
                     contentColor = Color.White,
                     shape = RoundedCornerShape(16.dp),
@@ -914,6 +1043,24 @@ fun AdminScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    if (isDarkSurface) {
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.background,
+                                MaterialTheme.colorScheme.background
+                            )
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xFFF6F0FF),
+                                Color(0xFFFAF8FF),
+                                Color.White
+                            )
+                        )
+                    }
+                )
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -929,7 +1076,7 @@ fun AdminScreen(
                 } else {
                     PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 88.dp)
                 },
-                verticalArrangement = Arrangement.spacedBy(if (currentPage == null) 12.dp else 8.dp)
+                verticalArrangement = Arrangement.spacedBy(if (currentPage == null) 10.dp else 8.dp)
             ) {
                 if (currentPage == null) {
                     // ==========================================

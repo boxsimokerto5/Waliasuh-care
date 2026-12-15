@@ -27,25 +27,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Business
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Church
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockReset
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.RestaurantMenu
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SelfImprovement
-import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -70,13 +60,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
@@ -90,6 +80,9 @@ import com.example.R
 import com.example.data.model.ChildStudent
 import com.example.data.model.SchoolProfile
 import com.example.ui.theme.WaliPrimary
+
+private val AdminLavenderAccent = Color(0xFF7C3AED)
+private val AdminLavenderDeep = Color(0xFF5B21B6)
 
 @Composable
 fun AdminHeroSummaryCard(
@@ -106,27 +99,42 @@ fun AdminHeroSummaryCard(
     onSelectMetricTab: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val cardBorder = if (isDark) Color(0xFF3E3063) else Color(0xFFE9D5FF)
+    val heroGradient = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF2B2147),
+                Color(0xFF1F1835)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFFF6F0FF),
+                Color(0xFFFAF7FF),
+                Color.White
+            )
+        )
+    }
+
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
+            .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
             .testTag("card_admin_hero"),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = if (isDark) Color(0xFF211A36) else Color.White
+        ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            WaliPrimary.copy(alpha = 0.08f),
-                            MaterialTheme.colorScheme.surface
-                        )
-                    )
-                )
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .background(heroGradient)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -135,21 +143,29 @@ fun AdminHeroSummaryCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(WaliPrimary, Color(0xFF0F766E))
-                            )
+                        .size(48.dp)
+                        .shadow(
+                            elevation = if (isDark) 1.dp else 2.dp,
+                            shape = RoundedCornerShape(14.dp),
+                            spotColor = Color(0xFFC4B5FD)
+                        )
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White)
+                        .border(
+                            width = 1.dp,
+                            color = if (isDark) Color(0xFF7C3AED) else Color(0xFFDDD6FE),
+                            shape = RoundedCornerShape(14.dp)
                         )
                         .clickable { onEditSchool() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.School,
+                    Image(
+                        painter = painterResource(id = R.drawable.admin_school_icon_1797321750763),
                         contentDescription = if (isEn) "School Profile" else "Profil Sekolah",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(11.dp))
                     )
                 }
 
@@ -162,20 +178,24 @@ fun AdminHeroSummaryCard(
                             text = schoolProfile.schoolName.ifBlank { schoolProfile.shortName },
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = if (isDark) Color(0xFFF5F3FF) else Color(0xFF231942),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = WaliPrimary.copy(alpha = 0.12f)
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isDark) Color(0xFF3B2868) else Color(0xFFEDE9FE),
+                            border = BorderStroke(
+                                0.8.dp,
+                                if (isDark) Color(0xFF6D28D9) else Color(0xFFD8B4FE)
+                            )
                         ) {
                             Text(
                                 text = activeSchoolCode,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = WaliPrimary,
+                                color = if (isDark) Color(0xFFDDD6FE) else AdminLavenderDeep,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -187,7 +207,7 @@ fun AdminHeroSummaryCard(
                             }
                         },
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (isDark) Color(0xFFC4B5FD) else Color(0xFF6B5B8A),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -196,9 +216,12 @@ fun AdminHeroSummaryCard(
                 Button(
                     onClick = onSyncCloud,
                     enabled = !isSyncing,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = WaliPrimary),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AdminLavenderAccent,
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("btn_admin_sync_cloud")
@@ -231,40 +254,44 @@ fun AdminHeroSummaryCard(
                 }
             }
 
-            // 4 Metric Quick-Jump Pills
+            // 4 Metric Quick-Jump Pills (Pastel Lavender Harmonized)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 AdminMetricPill(
                     label = if (isEn) "Students" else "Siswa",
                     value = "$studentsCount",
-                    bgColor = Color(0xFFE0F2FE),
-                    textColor = Color(0xFF0369A1),
+                    bgColor = if (isDark) Color(0xFF33265A) else Color(0xFFF3E8FF),
+                    borderColor = if (isDark) Color(0xFF5B21B6) else Color(0xFFDDD6FE),
+                    textColor = if (isDark) Color(0xFFE9D5FF) else Color(0xFF6D28D9),
                     onClick = { onSelectMetricTab(0) },
                     modifier = Modifier.weight(1f)
                 )
                 AdminMetricPill(
                     label = if (isEn) "Wali" else "Wali",
                     value = "$waliCount",
-                    bgColor = Color(0xFFE0E7FF),
-                    textColor = Color(0xFF4338CA),
+                    bgColor = if (isDark) Color(0xFF252A59) else Color(0xFFEEF2FF),
+                    borderColor = if (isDark) Color(0xFF4338CA) else Color(0xFFC7D2FE),
+                    textColor = if (isDark) Color(0xFFC7D2FE) else Color(0xFF4338CA),
                     onClick = { onSelectMetricTab(1) },
                     modifier = Modifier.weight(1f)
                 )
                 AdminMetricPill(
                     label = if (isEn) "Roster" else "Jadwal",
                     value = "$jadwalCount",
-                    bgColor = Color(0xFFCCFBF1),
-                    textColor = Color(0xFF0F766E),
+                    bgColor = if (isDark) Color(0xFF173B47) else Color(0xFFECFDF5),
+                    borderColor = if (isDark) Color(0xFF0F766E) else Color(0xFFA7F3D0),
+                    textColor = if (isDark) Color(0xFF99F6E4) else Color(0xFF0F766E),
                     onClick = { onSelectMetricTab(4) },
                     modifier = Modifier.weight(1f)
                 )
                 AdminMetricPill(
                     label = if (isEn) "Sessions" else "Sesi",
                     value = "$sessionsCount",
-                    bgColor = Color(0xFFFEF3C7),
-                    textColor = Color(0xFFB45309),
+                    bgColor = if (isDark) Color(0xFF422C1A) else Color(0xFFFFFBEB),
+                    borderColor = if (isDark) Color(0xFFB45309) else Color(0xFFFDE68A),
+                    textColor = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
                     onClick = { onSelectMetricTab(2) },
                     modifier = Modifier.weight(1f)
                 )
@@ -278,20 +305,23 @@ private fun AdminMetricPill(
     label: String,
     value: String,
     bgColor: Color,
+    borderColor: Color,
     textColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = bgColor.copy(alpha = 0.72f),
+        shape = RoundedCornerShape(11.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(11.dp))
             .clickable { onClick() }
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = value,
@@ -314,9 +344,10 @@ private fun AdminMetricPill(
 
 private data class AdminMenuTileSpec(
     val title: String,
-    val icon: ImageVector,
+    val imageRes: Int,
     val tileBg: Color,
-    val iconTint: Color,
+    val tileBorder: Color,
+    val activeAccent: Color,
     val badgeText: String,
     val badgeBg: Color,
     val isActive: Boolean,
@@ -345,24 +376,27 @@ fun AdminQuickMenuGridCard(
     onOpenSecuritySheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val menuRows = listOf(
         listOf(
             AdminMenuTileSpec(
                 title = if (isEn) "Students" else "Data Siswa",
-                icon = Icons.Default.People,
-                tileBg = Color(0xFFE0F2FE),
-                iconTint = Color(0xFF0369A1),
+                imageRes = R.drawable.img_menu_anak_asuh,
+                tileBg = Color(0xFFF5EEFF),
+                tileBorder = Color(0xFFDDD6FE),
+                activeAccent = Color(0xFF7C3AED),
                 badgeText = "$studentsCount",
-                badgeBg = Color(0xFF0369A1),
+                badgeBg = Color(0xFF7C3AED),
                 isActive = selectedTab == 0,
                 testTag = "tile_admin_hub_students",
                 onClick = { onSelectTab(0) }
             ),
             AdminMenuTileSpec(
                 title = if (isEn) "Wali Acct" else "Akun Wali",
-                icon = Icons.Default.Key,
-                tileBg = Color(0xFFE0E7FF),
-                iconTint = Color(0xFF4338CA),
+                imageRes = R.drawable.admin_wali_icon_1797321750571,
+                tileBg = Color(0xFFEEF2FF),
+                tileBorder = Color(0xFFC7D2FE),
+                activeAccent = Color(0xFF4338CA),
                 badgeText = "$waliCount",
                 badgeBg = Color(0xFF4338CA),
                 isActive = selectedTab == 1,
@@ -371,11 +405,12 @@ fun AdminQuickMenuGridCard(
             ),
             AdminMenuTileSpec(
                 title = if (isEn) "Roster" else "Jadwal",
-                icon = Icons.Default.TableChart,
-                tileBg = Color(0xFFCCFBF1),
-                iconTint = Color(0xFF0F766E),
+                imageRes = R.drawable.img_menu_jadwal,
+                tileBg = Color(0xFFF0F9FF),
+                tileBorder = Color(0xFFBAE6FD),
+                activeAccent = Color(0xFF0284C7),
                 badgeText = "$jadwalCount",
-                badgeBg = Color(0xFF0F766E),
+                badgeBg = Color(0xFF0284C7),
                 isActive = selectedTab == 4,
                 testTag = "tile_admin_hub_jadwal",
                 onClick = { onSelectTab(4) }
@@ -384,9 +419,10 @@ fun AdminQuickMenuGridCard(
         listOf(
             AdminMenuTileSpec(
                 title = if (isEn) "Puasa" else "Sesi Puasa",
-                icon = Icons.Default.RestaurantMenu,
-                tileBg = Color(0xFFD1FAE5),
-                iconTint = Color(0xFF047857),
+                imageRes = R.drawable.img_menu_input_puasa,
+                tileBg = Color(0xFFFFFBE6),
+                tileBorder = Color(0xFFFDE68A),
+                activeAccent = Color(0xFF047857),
                 badgeText = if (activeFastingCount > 0) "$activeFastingCount Aktif" else "Sesi",
                 badgeBg = Color(0xFF047857),
                 isActive = selectedTab == 2,
@@ -395,9 +431,10 @@ fun AdminQuickMenuGridCard(
             ),
             AdminMenuTileSpec(
                 title = if (isEn) "Visits" else "Kunjungan",
-                icon = Icons.Default.CalendarMonth,
-                tileBg = Color(0xFFDBEAFE),
-                iconTint = Color(0xFF1D4ED8),
+                imageRes = R.drawable.img_menu_kunjungan,
+                tileBg = Color(0xFFEFF6FF),
+                tileBorder = Color(0xFFBFDBFE),
+                activeAccent = Color(0xFF1D4ED8),
                 badgeText = if (activeVisitCount > 0) "$activeVisitCount Aktif" else "Sesi",
                 badgeBg = Color(0xFF1D4ED8),
                 isActive = selectedTab == 3,
@@ -406,11 +443,12 @@ fun AdminQuickMenuGridCard(
             ),
             AdminMenuTileSpec(
                 title = if (isEn) "Christian" else "Anak Kristen",
-                icon = Icons.Default.Church,
-                tileBg = Color(0xFFEDE9FE),
-                iconTint = Color(0xFF5B21B6),
+                imageRes = R.drawable.img_menu_kristen,
+                tileBg = Color(0xFFF3E8FF),
+                tileBorder = Color(0xFFD8B4FE),
+                activeAccent = Color(0xFF6D28D9),
                 badgeText = "$christianCount/$studentsCount",
-                badgeBg = Color(0xFF5B21B6),
+                badgeBg = Color(0xFF6D28D9),
                 isActive = false,
                 testTag = "tile_admin_hub_christian",
                 onClick = onOpenClaimChristian
@@ -419,9 +457,10 @@ fun AdminQuickMenuGridCard(
         listOf(
             AdminMenuTileSpec(
                 title = if (isEn) "School Info" else "Profil & Kop",
-                icon = Icons.Default.Business,
-                tileBg = Color(0xFFF3E8FF),
-                iconTint = Color(0xFF7E22CE),
+                imageRes = R.drawable.admin_school_icon_1797321750763,
+                tileBg = Color(0xFFF6EEFF),
+                tileBorder = Color(0xFFE9D5FF),
+                activeAccent = Color(0xFF7E22CE),
                 badgeText = if (isEn) "Edit" else "Atur",
                 badgeBg = Color(0xFF7E22CE),
                 isActive = false,
@@ -430,9 +469,10 @@ fun AdminQuickMenuGridCard(
             ),
             AdminMenuTileSpec(
                 title = if (isEn) "CSV Backup" else "Impor/Ekspor",
-                icon = Icons.Default.FileUpload,
-                tileBg = Color(0xFFFEF3C7),
-                iconTint = Color(0xFFB45309),
+                imageRes = R.drawable.admin_csv_icon_1797321751542,
+                tileBg = Color(0xFFFFFBEB),
+                tileBorder = Color(0xFFFDE68A),
+                activeAccent = Color(0xFFD97706),
                 badgeText = "CSV",
                 badgeBg = Color(0xFFD97706),
                 isActive = false,
@@ -441,9 +481,10 @@ fun AdminQuickMenuGridCard(
             ),
             AdminMenuTileSpec(
                 title = if (isEn) "Security" else "Keamanan",
-                icon = Icons.Default.Security,
-                tileBg = Color(0xFFFCE7F3),
-                iconTint = Color(0xFFBE185D),
+                imageRes = R.drawable.admin_security_icon_1797321750208,
+                tileBg = Color(0xFFFFF0F6),
+                tileBorder = Color(0xFFFBCFE8),
+                activeAccent = Color(0xFFBE185D),
                 badgeText = if (isEn) "Admin" else "Reset",
                 badgeBg = Color(0xFFBE185D),
                 isActive = false,
@@ -454,9 +495,10 @@ fun AdminQuickMenuGridCard(
         listOf(
             AdminMenuTileSpec(
                 title = if (isEn) "Hindu Kids" else "Anak Hindu",
-                icon = Icons.Default.SelfImprovement,
-                tileBg = Color(0xFFFEF3C7),
-                iconTint = Color(0xFF9A3412),
+                imageRes = R.drawable.img_menu_hindu,
+                tileBg = Color(0xFFFFF7ED),
+                tileBorder = Color(0xFFFED7AA),
+                activeAccent = Color(0xFFB45309),
                 badgeText = "$hinduCount/$studentsCount",
                 badgeBg = Color(0xFFB45309),
                 isActive = false,
@@ -465,9 +507,10 @@ fun AdminQuickMenuGridCard(
             ),
             AdminMenuTileSpec(
                 title = if (isEn) "Rule Points" else "Pasal & Poin",
-                icon = Icons.Default.Gavel,
-                tileBg = Color(0xFFFEE2E2),
-                iconTint = Color(0xFFB91C1C),
+                imageRes = R.drawable.img_menu_tindakan,
+                tileBg = Color(0xFFFFF1F2),
+                tileBorder = Color(0xFFFECDD3),
+                activeAccent = Color(0xFFDC2626),
                 badgeText = "$pelanggaranRulesCount Pasal",
                 badgeBg = Color(0xFFDC2626),
                 isActive = false,
@@ -480,46 +523,70 @@ fun AdminQuickMenuGridCard(
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                color = if (isDark) Color(0xFF3E3063) else Color(0xFFEDE9FE),
+                shape = RoundedCornerShape(22.dp)
+            )
             .testTag("card_admin_menu_hub"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.5.dp)
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.AdminPanelSettings,
-                        contentDescription = null,
-                        tint = WaliPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isDark) Color(0xFF3B2868) else Color(0xFFEDE9FE)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AdminPanelSettings,
+                            contentDescription = null,
+                            tint = if (isDark) Color(0xFFDDD6FE) else AdminLavenderAccent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                     Text(
                         text = if (isEn) "School Admin Menu" else "Menu Pengelola Sekolah",
-                        fontSize = 13.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = if (isDark) Color(0xFFF5F3FF) else Color(0xFF231942)
                     )
                 }
-                Text(
-                    text = if (isEn) "Open menu" else "Buka menu",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isDark) Color(0xFF33265A) else Color(0xFFF5F0FF),
+                    border = BorderStroke(
+                        0.8.dp,
+                        if (isDark) Color(0xFF5B21B6) else Color(0xFFE9D5FF)
+                    )
+                ) {
+                    Text(
+                        text = if (isEn) "Open menu" else "Buka menu",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isDark) Color(0xFFDDD6FE) else AdminLavenderAccent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
 
             menuRows.forEach { rowSpecs ->
@@ -547,74 +614,106 @@ private fun AdminSuperAppTile(
     spec: AdminMenuTileSpec,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDarkTile = surfaceColor.luminance() < 0.5f
+    val cardFill = if (isDarkTile) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF282040),
+                Color(0xFF211A36)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                spec.tileBg.copy(alpha = 0.72f),
+                spec.tileBg
+            )
+        )
+    }
+    val cardBorderWidth = if (spec.isActive) 2.dp else 1.dp
+    val cardBorderColor = when {
+        spec.isActive -> spec.activeAccent
+        isDarkTile -> spec.tileBorder.copy(alpha = 0.30f)
+        else -> spec.tileBorder
+    }
+
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .height(98.dp)
             .minimumInteractiveComponentSize()
+            .shadow(
+                elevation = if (isDarkTile) 1.dp else 1.5.dp,
+                shape = RoundedCornerShape(16.dp),
+                spotColor = spec.tileBorder
+            )
+            .clip(RoundedCornerShape(16.dp))
+            .background(cardFill)
+            .border(cardBorderWidth, cardBorderColor, RoundedCornerShape(16.dp))
             .clickable { spec.onClick() }
-            .padding(vertical = 4.dp, horizontal = 2.dp)
-            .testTag(spec.testTag),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .testTag(spec.testTag)
     ) {
-        Box(contentAlignment = Alignment.TopEnd) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = 14.dp, bottom = 7.dp, start = 6.dp, end = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
             Box(
                 modifier = Modifier
-                    .padding(top = 4.dp, end = 4.dp)
                     .size(50.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(spec.tileBg)
-                    .then(
-                        if (spec.isActive) {
-                            Modifier.border(
-                                width = 2.dp,
-                                color = spec.iconTint,
-                                shape = RoundedCornerShape(15.dp)
-                            )
-                        } else {
-                            Modifier.border(
-                                width = 0.75.dp,
-                                color = spec.iconTint.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(15.dp)
-                            )
-                        }
-                    ),
+                    .shadow(2.dp, RoundedCornerShape(14.dp), spotColor = spec.tileBorder)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White)
+                    .border(1.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = spec.icon,
+                Image(
+                    painter = painterResource(id = spec.imageRes),
                     contentDescription = spec.title,
-                    tint = spec.iconTint,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(11.dp)),
+                    contentScale = ContentScale.Crop
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = spec.badgeBg,
-                border = BorderStroke(1.dp, Color.White)
+            Text(
+                text = spec.title,
+                fontSize = 10.5.sp,
+                lineHeight = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = when {
+                    spec.isActive && !isDarkTile -> spec.activeAccent
+                    isDarkTile -> Color(0xFFF5F3FF)
+                    else -> Color(0xFF231942)
+                },
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        if (spec.badgeText.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 5.dp, top = 5.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(spec.badgeBg)
+                    .border(1.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(7.dp))
+                    .padding(horizontal = 5.5.dp, vertical = 1.5.dp)
             ) {
                 Text(
                     text = spec.badgeText,
                     fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    maxLines = 1
                 )
             }
         }
-
-        Text(
-            text = spec.title,
-            fontSize = 11.sp,
-            lineHeight = 13.5.sp,
-            fontWeight = if (spec.isActive) FontWeight.Bold else FontWeight.SemiBold,
-            color = if (spec.isActive) spec.iconTint else MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
