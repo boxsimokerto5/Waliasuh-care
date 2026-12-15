@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,19 +28,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.EventRepeat
-import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.LocalHospital
-import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,9 +43,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -70,24 +63,21 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import com.example.util.TopOnAdManager
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ChildStudent
 import com.example.data.model.MedicalRecord
 import com.example.ui.HealthViewModel
-import com.example.ui.components.ControlBadge
 import com.example.ui.components.FaskesBadge
 import com.example.ui.components.StatusBadge
+import com.example.ui.dialogs.ControlScheduleDetailBottomSheet
 import com.example.ui.dialogs.CreatePlanDialog
 import com.example.ui.dialogs.DepartReferralDialog
 import com.example.ui.dialogs.InputTreatmentResultDialog
-import androidx.compose.ui.text.style.TextOverflow
-import com.example.ui.theme.StatusDeparted
+import com.example.ui.dialogs.TreatmentPlanDetailBottomSheet
 import com.example.ui.theme.StatusNeedControl
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
@@ -110,6 +100,8 @@ fun PlanScreen(
     var selectedFaskesFilter by remember { mutableStateOf("Semua") }
 
     var showCreatePlanDialog by remember { mutableStateOf(false) }
+    var selectedPlanForDetail by remember { mutableStateOf<MedicalRecord?>(null) }
+    var selectedControlForDetail by remember { mutableStateOf<MedicalRecord?>(null) }
     var recordToEdit by remember { mutableStateOf<MedicalRecord?>(null) }
     var recordToRefer by remember { mutableStateOf<MedicalRecord?>(null) }
     var recordToDiagnose by remember { mutableStateOf<MedicalRecord?>(null) }
@@ -131,9 +123,9 @@ fun PlanScreen(
     val softPageBrush = if (isLight) {
         Brush.verticalGradient(
             listOf(
-                Color(0xFFF3F8FF),
-                Color(0xFFF3FBF8),
-                Color(0xFFFAF9FF)
+                Color(0xFFF8F5FF),
+                Color(0xFFFBF9FF),
+                Color(0xFFFFFFFF)
             )
         )
     } else {
@@ -155,7 +147,7 @@ fun PlanScreen(
                     TopOnAdManager.onUserActionClick(context)
                     showCreatePlanDialog = true
                 },
-                containerColor = if (isLight) Color(0xFF0284C7) else MaterialTheme.colorScheme.primary,
+                containerColor = if (isLight) Color(0xFF7C3AED) else MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag("fab_create_plan")
@@ -209,7 +201,7 @@ fun PlanScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
-                                    if (isLight) Color(0xFFEAF2FC) else MaterialTheme.colorScheme.surfaceContainer
+                                    if (isLight) Color(0xFFF3ECFF) else MaterialTheme.colorScheme.surfaceContainer
                                 )
                                 .padding(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -229,7 +221,7 @@ fun PlanScreen(
                                     Color.Transparent
                                 },
                                 border = if (selectedTab == 0) {
-                                    BorderStroke(1.dp, if (isLight) Color(0xFFBAE6FD) else MaterialTheme.colorScheme.primary)
+                                    BorderStroke(1.dp, if (isLight) Color(0xFFDDD6FE) else MaterialTheme.colorScheme.primary)
                                 } else null,
                                 shadowElevation = if (selectedTab == 0) 1.dp else 0.dp,
                                 modifier = Modifier
@@ -245,7 +237,7 @@ fun PlanScreen(
                                     Icon(
                                         imageVector = Icons.Default.CalendarToday,
                                         contentDescription = null,
-                                        tint = if (selectedTab == 0) Color(0xFF0369A1) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (selectedTab == 0) Color(0xFF6D28D9) else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(5.dp))
@@ -254,7 +246,7 @@ fun PlanScreen(
                                         fontSize = 12.5.sp,
                                         fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium,
                                         color = if (selectedTab == 0) {
-                                            if (isLight) Color(0xFF0369A1) else MaterialTheme.colorScheme.primary
+                                            if (isLight) Color(0xFF6D28D9) else MaterialTheme.colorScheme.primary
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
@@ -265,7 +257,7 @@ fun PlanScreen(
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
                                         color = if (selectedTab == 0) {
-                                            if (isLight) Color(0xFFE0F2FE) else MaterialTheme.colorScheme.primaryContainer
+                                            if (isLight) Color(0xFFEDE9FE) else MaterialTheme.colorScheme.primaryContainer
                                         } else {
                                             if (isLight) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant
                                         }
@@ -274,7 +266,7 @@ fun PlanScreen(
                                             text = "$todayCount",
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (selectedTab == 0) Color(0xFF0369A1) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (selectedTab == 0) Color(0xFF6D28D9) else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                         )
                                     }
@@ -624,9 +616,9 @@ fun PlanScreen(
                             items(displayControls, key = { "ctrl_${it.id}" }) { record ->
                                 CompactControlCardItem(
                                     record = record,
-                                    onCompleteControl = {
+                                    onClick = {
                                         TopOnAdManager.onUserActionClick(context)
-                                        viewModel.markControlCompleted(record.id)
+                                        selectedControlForDetail = record
                                     }
                                 )
                             }
@@ -637,10 +629,10 @@ fun PlanScreen(
                             item {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (isLight) Color(0xFFE0F2FE) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                                    color = if (isLight) Color(0xFFEDE9FE) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isLight) Color(0xFFBAE6FD) else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                        if (isLight) Color(0xFFDDD6FE) else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
                                     ),
                                     modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                                 ) {
@@ -651,7 +643,7 @@ fun PlanScreen(
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
                                             contentDescription = null,
-                                            tint = if (isLight) Color(0xFF0369A1) else MaterialTheme.colorScheme.primary,
+                                            tint = if (isLight) Color(0xFF6D28D9) else MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
@@ -659,7 +651,7 @@ fun PlanScreen(
                                             text = if (isEn) "Student Treatment Plans (${displayPlans.size})" else "Rencana Berobat Siswa (${displayPlans.size})",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isLight) Color(0xFF0369A1) else MaterialTheme.colorScheme.primary
+                                            color = if (isLight) Color(0xFF6D28D9) else MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
@@ -669,28 +661,9 @@ fun PlanScreen(
                                 CompactPlanCardItem(
                                     record = record,
                                     number = index + 1,
-                                    onTreatHere = {
+                                    onClick = {
                                         TopOnAdManager.onUserActionClick(context)
-                                        val uksFaskes = schoolProfile.primaryFaskesName.ifBlank { "UKS Sekolah" }
-                                        recordToDiagnose = record.copy(
-                                            faskes = if (record.faskes.contains("UKS", ignoreCase = true)) record.faskes else uksFaskes
-                                        )
-                                    },
-                                    onDepart = {
-                                        TopOnAdManager.onUserActionClick(context)
-                                        recordToRefer = record
-                                    },
-                                    onDiagnose = {
-                                        TopOnAdManager.onUserActionClick(context)
-                                        recordToDiagnose = record
-                                    },
-                                    onEdit = {
-                                        TopOnAdManager.onUserActionClick(context)
-                                        recordToEdit = record
-                                    },
-                                    onDelete = {
-                                        TopOnAdManager.onUserActionClick(context)
-                                        viewModel.deleteRecord(record)
+                                        selectedPlanForDetail = record
                                     }
                                 )
                             }
@@ -699,6 +672,53 @@ fun PlanScreen(
                 }
             }
         }
+    }
+
+    selectedPlanForDetail?.let { detailRecord ->
+        TreatmentPlanDetailBottomSheet(
+            record = detailRecord,
+            onDismiss = { selectedPlanForDetail = null },
+            onTreatHere = {
+                TopOnAdManager.onUserActionClick(context)
+                selectedPlanForDetail = null
+                val uksFaskes = schoolProfile.primaryFaskesName.ifBlank { "UKS Sekolah" }
+                recordToDiagnose = detailRecord.copy(
+                    faskes = if (detailRecord.faskes.contains("UKS", ignoreCase = true)) detailRecord.faskes else uksFaskes
+                )
+            },
+            onDepart = {
+                TopOnAdManager.onUserActionClick(context)
+                selectedPlanForDetail = null
+                recordToRefer = detailRecord
+            },
+            onDiagnose = {
+                TopOnAdManager.onUserActionClick(context)
+                selectedPlanForDetail = null
+                recordToDiagnose = detailRecord
+            },
+            onEdit = {
+                TopOnAdManager.onUserActionClick(context)
+                selectedPlanForDetail = null
+                recordToEdit = detailRecord
+            },
+            onDelete = {
+                TopOnAdManager.onUserActionClick(context)
+                selectedPlanForDetail = null
+                viewModel.deleteRecord(detailRecord)
+            }
+        )
+    }
+
+    selectedControlForDetail?.let { controlRecord ->
+        ControlScheduleDetailBottomSheet(
+            record = controlRecord,
+            onDismiss = { selectedControlForDetail = null },
+            onCompleteControl = {
+                TopOnAdManager.onUserActionClick(context)
+                selectedControlForDetail = null
+                viewModel.markControlCompleted(controlRecord.id)
+            }
+        )
     }
 
     if (showCreatePlanDialog) {
@@ -791,32 +811,24 @@ fun PlanScreen(
 @Composable
 fun CompactPlanCardItem(
     record: MedicalRecord,
-    onTreatHere: () -> Unit,
-    onDepart: () -> Unit,
-    onDiagnose: () -> Unit,
-    onEdit: () -> Unit = {},
-    onDelete: () -> Unit,
+    onClick: () -> Unit,
     number: Int? = null
 ) {
-    val isEn = LocalAppStrings.current.isEnglish
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val isWates = record.faskes.contains("Wates", ignoreCase = true)
-    val accentColor = if (isWates) Color(0xFF0D9488) else Color(0xFF0284C7)
-    val cardBgColor = if (isLight) {
-        if (isWates) Color(0xFFF3FBF9) else Color(0xFFF3F9FF)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
+    val accentColor = if (isWates) Color(0xFF0D9488) else Color(0xFF7C3AED)
+    val cardBgColor = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceContainerLow
     val cardBorderColor = if (isLight) {
-        if (isWates) Color(0xFFB8ECE1) else Color(0xFFCCE3FD)
+        if (isWates) Color(0xFFB8ECE1) else Color(0xFFE9D5FF)
     } else {
         accentColor.copy(alpha = 0.35f)
     }
-    val isToday = DateUtils.isToday(record.planDate)
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
             .testTag("card_plan_${record.id}"),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = cardBgColor),
@@ -827,263 +839,78 @@ fun CompactPlanCardItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
+                .heightIn(min = 58.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left Accent Color Stripe
             Box(
                 modifier = Modifier
-                    .width(4.5.dp)
+                    .width(4.dp)
                     .fillMaxHeight()
                     .background(accentColor)
             )
 
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Baris 1: Nama + Asrama di kiri, Status + Edit/Hapus di kanan
+                // Baris 1: Nomor & Nama Siswa + Status Badge
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (number != null) "$number. ${record.studentName}" else record.studentName,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = record.studentDormitory,
-                            fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        StatusBadge(status = record.status)
-                        IconButton(
-                            onClick = onEdit,
-                            modifier = Modifier
-                                .size(30.dp)
-                                .testTag("btn_edit_plan_${record.id}")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = if (isEn) "Edit Plan" else "Edit Rencana",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = onDelete,
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = if (isEn) "Delete" else "Hapus",
-                                tint = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Baris 2: Strip Jadwal & Tujuan Faskes sejajar (1 baris ringkas tanpa pengulangan tanggal)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            if (isToday) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f)
-                            else accentColor.copy(alpha = 0.08f)
-                        )
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarToday,
-                            contentDescription = if (isEn) "Faskes Date" else "Tanggal ke Faskes",
-                            tint = accentColor,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        val scheduleLabel = buildString {
-                            append(DateUtils.getRelativeDateLabel(record.planDate))
-                            if (record.departureTime.isNotBlank()) {
-                                append(" • ${record.departureTime} WIB")
-                            }
-                        }
-                        Text(
-                            text = scheduleLabel,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    FaskesBadge(faskes = record.faskes)
-                }
-
-                // Baris 3: Keluhan
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            if (isLight) Color(0xFFFFFFFF).copy(alpha = 0.78f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                        )
-                        .padding(horizontal = 8.dp, vertical = 5.dp)
-                ) {
                     Text(
-                        text = buildAnnotatedString {
-                            withStyle(
-                                SpanStyle(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            ) {
-                                append(if (isEn) "Complaint: " else "Keluhan: ")
-                            }
-                            withStyle(
-                                SpanStyle(
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            ) {
-                                append(record.complaint.ifBlank { "-" })
-                            }
-                        },
-                        fontSize = 11.5.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        text = if (number != null) "$number. ${record.studentName}" else record.studentName,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    StatusBadge(status = record.status)
                 }
 
-                // Baris 4: Info Pendamping & Penginput sejajar rapi (tidak terjepit tombol)
-                val escortLabel = record.escortName.trim()
-                val creatorLabel = record.createdBy.ifBlank { escortLabel.ifBlank { "-" } }
+                // Baris 2: Asrama • Jadwal Singkat + Faskes Badge
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val scheduleMeta = buildString {
+                        if (record.studentDormitory.isNotBlank()) {
+                            append(record.studentDormitory)
+                            append(" • ")
+                        }
+                        append(DateUtils.getRelativeDateLabel(record.planDate))
+                        if (record.departureTime.isNotBlank()) {
+                            append(" ${record.departureTime}")
+                        }
+                    }
                     Text(
-                        text = if (escortLabel.isNotBlank()) "👤 $escortLabel" else "",
-                        fontSize = 10.sp,
+                        text = scheduleMeta,
+                        fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Input: $creatorLabel",
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.outline,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                // Baris 5: Tombol Aksi seimbang memanfaatkan ruang penuh
-                if (record.status == "PLANNED" || record.status == "MENUNGGU" || record.status == "SIAP JALAN") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(
-                            onClick = onTreatHere,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00796B)),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(34.dp)
-                                .testTag("btn_treat_here_${record.id}"),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Healing,
-                                contentDescription = null,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (isEn) "Treat Here" else "Dirawat di Sini",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Button(
-                            onClick = onDepart,
-                            colors = ButtonDefaults.buttonColors(containerColor = StatusDeparted),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(34.dp)
-                                .testTag("btn_depart_${record.id}"),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
-                                contentDescription = null,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (isEn) "Depart" else "Berangkatkan",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                } else if (record.status == "DEPARTED" || record.status == "DIANTER") {
-                    Button(
-                        onClick = onDiagnose,
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(34.dp)
-                            .testTag("btn_input_result_${record.id}"),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MedicalServices,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isEn) "Log Diagnosis" else "Input Diagnosa", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    FaskesBadge(faskes = record.faskes)
                 }
             }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .size(18.dp)
+            )
         }
     }
 }
@@ -1091,102 +918,123 @@ fun CompactPlanCardItem(
 @Composable
 fun CompactControlCardItem(
     record: MedicalRecord,
-    onCompleteControl: () -> Unit
+    onClick: () -> Unit
 ) {
     val isEn = LocalAppStrings.current.isEnglish
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val accentColor = StatusNeedControl
+    val cardBgColor = if (isLight) Color(0xFFFFFBF5) else StatusNeedControl.copy(alpha = 0.12f)
+    val cardBorderColor = if (isLight) Color(0xFFFDE68A) else StatusNeedControl.copy(alpha = 0.35f)
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
             .testTag("card_control_${record.id}"),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isLight) Color(0xFFFFFBEB) else StatusNeedControl.copy(alpha = 0.12f)
-        ),
-        border = BorderStroke(
-            1.dp,
-            if (isLight) Color(0xFFFDE68A) else StatusNeedControl.copy(alpha = 0.35f)
-        )
+        colors = CardDefaults.cardColors(containerColor = cardBgColor),
+        border = BorderStroke(1.dp, cardBorderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .heightIn(min = 58.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(accentColor)
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column {
+                // Baris 1: Nama Siswa + Badge Kontrol
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
                         text = record.studentName,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.5.sp
+                        fontSize = 13.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        text = record.studentDormitory,
-                        fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isLight) Color(0xFFFFF1F2) else StatusNeedControl.copy(alpha = 0.24f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                tint = StatusNeedControl,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = if (isEn) "Follow-up" else "Kontrol",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = StatusNeedControl
+                            )
+                        }
+                    }
                 }
-                FaskesBadge(faskes = record.faskes)
-            }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.NotificationsActive,
-                    contentDescription = null,
-                    tint = StatusNeedControl,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                val dateLabel = record.controlDate?.let {
-                    "${DateUtils.formatFullDate(it)} (${DateUtils.getRelativeDateLabel(it)})"
-                } ?: if (isEn) "Follow-up schedule" else "Jadwal kontrol"
-                Text(
-                    text = if (isEn) "Follow-up: $dateLabel" else "Kontrol: $dateLabel",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = StatusNeedControl
-                )
-            }
-
-            if (record.diagnosis.isNotBlank()) {
-                Text(
-                    text = if (isEn) "Diagnosis: ${record.diagnosis}" else "Diagnosa: ${record.diagnosis}",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                OutlinedButton(
-                    onClick = onCompleteControl,
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (isLight) Color.White.copy(alpha = 0.8f) else Color.Transparent,
-                        contentColor = if (isLight) Color(0xFFB45309) else MaterialTheme.colorScheme.primary
-                    ),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isLight) Color(0xFFFCD34D) else MaterialTheme.colorScheme.outline
-                    ),
-                    modifier = Modifier
-                        .height(32.dp)
-                        .testTag("btn_complete_control_${record.id}"),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                // Baris 2: Asrama • Tanggal Kontrol + Faskes Badge
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(13.dp)
+                    val controlMeta = buildString {
+                        if (record.studentDormitory.isNotBlank()) {
+                            append(record.studentDormitory)
+                            append(" • ")
+                        }
+                        append(
+                            record.controlDate?.let { DateUtils.getRelativeDateLabel(it) }
+                                ?: if (isEn) "Follow-up" else "Jadwal kontrol"
+                        )
+                    }
+                    Text(
+                        text = controlMeta,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isEn) "Complete Follow-up" else "Tuntas Kontrol", fontSize = 11.sp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    FaskesBadge(faskes = record.faskes)
                 }
             }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .size(18.dp)
+            )
         }
     }
 }

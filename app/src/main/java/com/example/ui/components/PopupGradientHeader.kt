@@ -46,6 +46,13 @@ object PopupHeaderPalettes {
         iconBorderColor = Color(0xFFDDD6FE)
     )
 
+    /** Ungu Lavender Lembut — Detail Rencana Berobat & Jadwal Kontrol */
+    val LavenderCare = PopupHeaderPalette(
+        gradientColors = listOf(Color(0xFF6D28D9), Color(0xFF8B5CF6), Color(0xFFA78BFA)),
+        iconTint = Color(0xFF7C3AED),
+        iconBorderColor = Color(0xFFEDE9FE)
+    )
+
     /** Hijau Emerald — Sholat, Mengaji, Tabungan */
     val EmeraldGreen = PopupHeaderPalette(
         gradientColors = listOf(Color(0xFF065F46), Color(0xFF047857), Color(0xFF10B981)),
