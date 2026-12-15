@@ -51,61 +51,16 @@ object ShiftMessageMediaHelper {
         indexHint: Int = 0
     ): File? = withContext(Dispatchers.IO) {
         try {
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(sourceUri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOpts)
-            }
-            val srcW = boundsOpts.outWidth
-            val srcH = boundsOpts.outHeight
-            if (srcW <= 0 || srcH <= 0) return@withContext null
-
-            var inSample = 1
-            while ((srcW / inSample) > MAX_DIMENSION_PX * 2 || (srcH / inSample) > MAX_DIMENSION_PX * 2) {
-                inSample *= 2
-            }
-
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = inSample }
-            val decoded = context.contentResolver.openInputStream(sourceUri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return@withContext null
-
-            val rotationDeg = context.contentResolver.openInputStream(sourceUri)?.use { stream ->
-                val exif = ExifInterface(stream)
-                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-            } ?: 0f
-
-            val rotated = if (rotationDeg != 0f) {
-                val matrix = Matrix().apply { postRotate(rotationDeg) }
-                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true).also {
-                    if (it !== decoded) decoded.recycle()
-                }
-            } else {
-                decoded
-            }
-
-            val maxSide = max(rotated.width, rotated.height)
-            val finalBmp = if (maxSide > MAX_DIMENSION_PX) {
-                val scale = MAX_DIMENSION_PX.toFloat() / maxSide.toFloat()
-                val newW = (rotated.width * scale).roundToInt().coerceAtLeast(1)
-                val newH = (rotated.height * scale).roundToInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(rotated, newW, newH, true).also {
-                    if (it !== rotated) rotated.recycle()
-                }
-            } else {
-                rotated
-            }
+            val webpBytes = WaliGalleryMediaHelper.compressUriToWebpBytes(
+                context = context,
+                imageUri = sourceUri,
+                maxDimensionPx = MAX_DIMENSION_PX,
+                targetMaxBytes = 220 * 1024
+            ) ?: return@withContext null
 
             val outDir = File(context.filesDir, PHOTO_DIR).apply { if (!exists()) mkdirs() }
-            val outFile = File(outDir, "shift_${idHint}_${indexHint}_${System.currentTimeMillis()}.jpg")
-            FileOutputStream(outFile).use { fos ->
-                finalBmp.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, fos)
-            }
-            finalBmp.recycle()
+            val outFile = File(outDir, "shift_${idHint}_${indexHint}_${System.currentTimeMillis()}.webp")
+            outFile.writeBytes(webpBytes)
             if (outFile.exists() && outFile.length() > 0L) outFile else null
         } catch (_: Exception) {
             null
@@ -116,12 +71,15 @@ object ShiftMessageMediaHelper {
         if (!file.exists() || file.length() <= 0L) return null
         return runCatching {
             val bytes = file.readBytes()
-            if (bytes.size <= 450 * 1024) return@runCatching bytes
+            val isAlreadyWebp = file.name.endsWith(".webp", ignoreCase = true)
+            if (isAlreadyWebp && bytes.size <= 260 * 1024) return@runCatching bytes
             val bmp = BitmapFactory.decodeFile(file.absolutePath) ?: return@runCatching bytes
-            val baos = ByteArrayOutputStream()
-            bmp.compress(Bitmap.CompressFormat.JPEG, 74, baos)
+            val webp = WaliGalleryMediaHelper.compressBitmapToWebpBytes(
+                bitmap = bmp,
+                targetMaxBytes = 220 * 1024
+            )
             bmp.recycle()
-            baos.toByteArray()
+            webp ?: bytes
         }.getOrNull()
     }
 
@@ -156,7 +114,8 @@ object ShiftMessageMediaHelper {
 
         val dir = File(context.cacheDir, PHOTO_DIR).apply { if (!exists()) mkdirs() }
         val safeKey = cacheKey.replace(Regex("[^A-Za-z0-9_-]"), "_").take(32)
-        val dest = File(dir, "cached_shift_$safeKey.jpg")
+        val ext = if (urls.any { it.contains(".jpg", true) || it.contains(".jpeg", true) }) "jpg" else "webp"
+        val dest = File(dir, "cached_shift_$safeKey.$ext")
         if (dest.exists() && dest.length() > 0L) return@withContext dest
 
         for (url in urls) {
@@ -188,7 +147,10 @@ object ShiftMessageMediaHelper {
             cacheKey = "${messageId}_$photoIndex"
         ) ?: return@withContext false
 
-        val displayName = "Shift_Operan_${messageId}_${photoIndex + 1}.jpg"
+        val isWebp = srcFile.name.endsWith(".webp", ignoreCase = true)
+        val ext = if (isWebp) "webp" else "jpg"
+        val mimeType = if (isWebp) "image/webp" else "image/jpeg"
+        val displayName = "Shift_Operan_${messageId}_${photoIndex + 1}.$ext"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             !Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
         ) {
@@ -196,7 +158,7 @@ object ShiftMessageMediaHelper {
                 val resolver = context.contentResolver
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.MIME_TYPE, mimeType)
                     put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/WaliAsuhCare")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
@@ -236,8 +198,9 @@ object ShiftMessageMediaHelper {
         val file = resolveOrDownloadPhotoFile(context, primaryModel, fallbackModel, cacheKey)
         val sendIntent = if (file != null && file.exists()) {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+            val mimeType = if (file.name.endsWith(".webp", ignoreCase = true)) "image/webp" else "image/jpeg"
             Intent(Intent.ACTION_SEND).apply {
-                type = "image/jpeg"
+                type = mimeType
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_TEXT, captionText)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

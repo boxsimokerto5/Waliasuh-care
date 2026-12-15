@@ -725,11 +725,23 @@ object PocketBaseSyncManager {
             .addFormDataPart("photo_expires_at", expiresAt.toString())
             .addFormDataPart("is_media_purged_from_server", "false")
 
-        photoPayloads.forEachIndexed { idx, (_, bytes) ->
+        photoPayloads.forEachIndexed { idx, (origName, bytes) ->
+            val isWebp = (bytes.size >= 12 &&
+                bytes[0] == 'R'.code.toByte() &&
+                bytes[1] == 'I'.code.toByte() &&
+                bytes[2] == 'F'.code.toByte() &&
+                bytes[3] == 'F'.code.toByte() &&
+                bytes[8] == 'W'.code.toByte() &&
+                bytes[9] == 'E'.code.toByte() &&
+                bytes[10] == 'B'.code.toByte() &&
+                bytes[11] == 'P'.code.toByte()) ||
+                origName.endsWith(".webp", ignoreCase = true)
+            val ext = if (isWebp) "webp" else "jpg"
+            val mime = if (isWebp) "image/webp" else "image/jpeg"
             multipart.addFormDataPart(
                 "photo_file",
-                "shift_${safeId}_${now}_${idx + 1}.jpg",
-                bytes.toRequestBody("image/jpeg".toMediaType())
+                "shift_${safeId}_${now}_${idx + 1}.$ext",
+                bytes.toRequestBody(mime.toMediaType())
             )
         }
 
@@ -1077,41 +1089,12 @@ object PocketBaseSyncManager {
 
     // --- Global Dashboard Banner Carousel & Cloudflare R2 CDN Image Upload ---
     private fun compressBannerImageBytes(context: Context, imageUri: Uri): ByteArray? {
-        return runCatching {
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(imageUri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, boundsOpts)
-            }
-            val srcW = boundsOpts.outWidth
-            val srcH = boundsOpts.outHeight
-            var sampleSize = 1
-            if (srcW > 1440 || srcH > 1440) {
-                while ((srcW / sampleSize) > 1440 || (srcH / sampleSize) > 1440) {
-                    sampleSize *= 2
-                }
-            }
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            val decoded = context.contentResolver.openInputStream(imageUri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, decodeOpts)
-            } ?: return@runCatching null
-
-            val maxDim = 1280
-            val scaled = if (decoded.width > maxDim || decoded.height > maxDim) {
-                val ratio = minOf(maxDim.toFloat() / decoded.width, maxDim.toFloat() / decoded.height)
-                val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
-                val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
-                    if (it !== decoded) decoded.recycle()
-                }
-            } else {
-                decoded
-            }
-            ByteArrayOutputStream().use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                scaled.recycle()
-                out.toByteArray()
-            }
-        }.getOrNull()
+        return com.example.util.WaliGalleryMediaHelper.compressUriToWebpBytes(
+            context = context,
+            imageUri = imageUri,
+            maxDimensionPx = 1280,
+            targetMaxBytes = 260 * 1024
+        )
     }
 
     internal fun parsePocketBaseUploadError(raw: String, httpCode: Int, isEn: Boolean): String {
@@ -1346,9 +1329,9 @@ object PocketBaseSyncManager {
                     )
                 ResolvedBannerUploadSpec(
                     mediaKind = DashboardBannerMediaKind.IMAGE,
-                    filename = "banner_${now}.jpg",
-                    mimeType = "image/jpeg",
-                    body = imageBytes.toRequestBody("image/jpeg".toMediaType())
+                    filename = "banner_${now}.webp",
+                    mimeType = "image/webp",
+                    body = imageBytes.toRequestBody("image/webp".toMediaType())
                 )
             }
         }
@@ -2074,11 +2057,14 @@ object PocketBaseSyncManager {
                     .addFormDataPart("updated_at", rec.updatedAt.toString())
 
                 pendingLocalFiles.forEachIndexed { idx, (_, file) ->
-                    val fname = "konseling_${safeId}_${System.currentTimeMillis()}_$idx.jpg"
+                    val isWebp = file.name.endsWith(".webp", ignoreCase = true)
+                    val ext = if (isWebp) "webp" else "jpg"
+                    val mime = if (isWebp) "image/webp" else "image/jpeg"
+                    val fname = "konseling_${safeId}_${System.currentTimeMillis()}_$idx.$ext"
                     builder.addFormDataPart(
                         "photo_files",
                         fname,
-                        file.readBytes().toRequestBody("image/jpeg".toMediaType())
+                        file.readBytes().toRequestBody(mime.toMediaType())
                     )
                 }
                 return builder.build()
@@ -4238,8 +4224,8 @@ object PocketBaseSyncManager {
                     ?: return@withContext Result.failure(
                         Exception(if (isEn) "Unable to read selected image." else "Gagal membaca foto yang dipilih.")
                     )
-                resolvedMime = "image/jpeg"
-                resolvedFilename = "info_img_${now}.jpg"
+                resolvedMime = "image/webp"
+                resolvedFilename = "info_img_${now}.webp"
                 requestBody = compressed.toRequestBody(resolvedMime.toMediaType())
             }
         }

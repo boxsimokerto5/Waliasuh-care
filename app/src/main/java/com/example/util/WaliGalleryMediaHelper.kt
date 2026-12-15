@@ -37,6 +37,21 @@ object WaliGalleryMediaHelper {
     }
 
     fun compressGalleryPhotoBytes(context: Context, imageUri: Uri): ByteArray? {
+        return compressUriToWebpBytes(
+            context = context,
+            imageUri = imageUri,
+            maxDimensionPx = 1280,
+            targetMaxBytes = 220 * 1024
+        )
+    }
+
+    fun compressUriToWebpBytes(
+        context: Context,
+        imageUri: Uri,
+        maxDimensionPx: Int = 1280,
+        targetMaxBytes: Int = 220 * 1024,
+        qualitySteps: IntArray = intArrayOf(82, 72, 62, 50)
+    ): ByteArray? {
         return runCatching {
             val orientation = runCatching {
                 context.contentResolver.openInputStream(imageUri)?.use { exifStream ->
@@ -53,9 +68,12 @@ object WaliGalleryMediaHelper {
             }
             val srcW = boundsOpts.outWidth
             val srcH = boundsOpts.outHeight
+            if (srcW <= 0 || srcH <= 0) return@runCatching null
+
+            val sampleThreshold = maxDimensionPx.coerceAtLeast(640) * 2
             var sampleSize = 1
-            if (srcW > 1440 || srcH > 1440) {
-                while ((srcW / sampleSize) > 1440 || (srcH / sampleSize) > 1440) {
+            if (srcW > sampleThreshold || srcH > sampleThreshold) {
+                while ((srcW / sampleSize) > sampleThreshold || (srcH / sampleSize) > sampleThreshold) {
                     sampleSize *= 2
                 }
             }
@@ -71,9 +89,8 @@ object WaliGalleryMediaHelper {
                 else -> decoded
             }
 
-            val maxDim = 1280
-            val scaled = if (rotated.width > maxDim || rotated.height > maxDim) {
-                val ratio = minOf(maxDim.toFloat() / rotated.width, maxDim.toFloat() / rotated.height)
+            val scaled = if (rotated.width > maxDimensionPx || rotated.height > maxDimensionPx) {
+                val ratio = minOf(maxDimensionPx.toFloat() / rotated.width, maxDimensionPx.toFloat() / rotated.height)
                 val targetW = (rotated.width * ratio).toInt().coerceAtLeast(1)
                 val targetH = (rotated.height * ratio).toInt().coerceAtLeast(1)
                 Bitmap.createScaledBitmap(rotated, targetW, targetH, true).also {
@@ -83,26 +100,39 @@ object WaliGalleryMediaHelper {
                 rotated
             }
 
-            @Suppress("DEPRECATION")
-            val webpFormat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Bitmap.CompressFormat.WEBP_LOSSY
-            } else {
-                Bitmap.CompressFormat.WEBP
-            }
-
-            var bestBytes: ByteArray? = null
-            for (quality in intArrayOf(82, 72, 62, 50)) {
-                val attempt = ByteArrayOutputStream().use { out ->
-                    if (scaled.compress(webpFormat, quality, out)) out.toByteArray() else null
-                }
-                if (attempt != null && attempt.isNotEmpty()) {
-                    bestBytes = attempt
-                    if (attempt.size <= 220 * 1024) break
-                }
-            }
+            val compressed = compressBitmapToWebpBytes(
+                bitmap = scaled,
+                targetMaxBytes = targetMaxBytes,
+                qualitySteps = qualitySteps
+            )
             scaled.recycle()
-            bestBytes?.takeIf { it.isNotEmpty() }
+            compressed
         }.getOrNull()
+    }
+
+    fun compressBitmapToWebpBytes(
+        bitmap: Bitmap,
+        targetMaxBytes: Int = 220 * 1024,
+        qualitySteps: IntArray = intArrayOf(82, 72, 62, 50)
+    ): ByteArray? {
+        @Suppress("DEPRECATION")
+        val webpFormat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Bitmap.CompressFormat.WEBP_LOSSY
+        } else {
+            Bitmap.CompressFormat.WEBP
+        }
+
+        var bestBytes: ByteArray? = null
+        for (quality in qualitySteps) {
+            val attempt = ByteArrayOutputStream().use { out ->
+                if (bitmap.compress(webpFormat, quality, out)) out.toByteArray() else null
+            }
+            if (attempt != null && attempt.isNotEmpty()) {
+                bestBytes = attempt
+                if (attempt.size <= targetMaxBytes) break
+            }
+        }
+        return bestBytes?.takeIf { it.isNotEmpty() }
     }
 
     private fun rotateBitmap(source: Bitmap, angle: Float): Bitmap {

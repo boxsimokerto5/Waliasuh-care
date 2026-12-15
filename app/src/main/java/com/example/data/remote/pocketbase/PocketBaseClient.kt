@@ -559,7 +559,12 @@ object PocketBaseClient {
         parts.add(MultipartBody.Part.createFormData("updated_at", model.updatedAt.toString()))
 
         if (!isExpired && photoFile != null && photoFile.exists() && photoFile.length() > 0L) {
-            val reqFile = photoFile.asRequestBody("image/jpeg".toMediaType())
+            val mimeType = if (photoFile.name.endsWith(".webp", ignoreCase = true)) {
+                "image/webp"
+            } else {
+                "image/jpeg"
+            }
+            val reqFile = photoFile.asRequestBody(mimeType.toMediaType())
             parts.add(MultipartBody.Part.createFormData("proof_photo", photoFile.name, reqFile))
         } else if (isExpired) {
             parts.add(MultipartBody.Part.createFormData("proof_photo", ""))

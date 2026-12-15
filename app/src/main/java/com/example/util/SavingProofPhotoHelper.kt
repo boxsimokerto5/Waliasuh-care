@@ -49,62 +49,17 @@ object SavingProofPhotoHelper {
         idHint: Long = System.currentTimeMillis()
     ): File? = withContext(Dispatchers.IO) {
         try {
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(sourceUri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOpts)
-            }
-            val srcW = boundsOpts.outWidth
-            val srcH = boundsOpts.outHeight
-            if (srcW <= 0 || srcH <= 0) return@withContext null
-
-            var inSample = 1
-            while ((srcW / inSample) > MAX_DIMENSION_PX * 2 || (srcH / inSample) > MAX_DIMENSION_PX * 2) {
-                inSample *= 2
-            }
-
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = inSample }
-            val decoded = context.contentResolver.openInputStream(sourceUri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return@withContext null
-
-            val rotationDeg = context.contentResolver.openInputStream(sourceUri)?.use { stream ->
-                val exif = ExifInterface(stream)
-                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-            } ?: 0f
-
-            val rotated = if (rotationDeg != 0f) {
-                val matrix = Matrix().apply { postRotate(rotationDeg) }
-                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true).also {
-                    if (it !== decoded) decoded.recycle()
-                }
-            } else {
-                decoded
-            }
-
-            val maxSide = max(rotated.width, rotated.height)
-            val finalBmp = if (maxSide > MAX_DIMENSION_PX) {
-                val scale = MAX_DIMENSION_PX.toFloat() / maxSide.toFloat()
-                val newW = (rotated.width * scale).roundToInt().coerceAtLeast(1)
-                val newH = (rotated.height * scale).roundToInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(rotated, newW, newH, true).also {
-                    if (it !== rotated) rotated.recycle()
-                }
-            } else {
-                rotated
-            }
+            val webpBytes = WaliGalleryMediaHelper.compressUriToWebpBytes(
+                context = context,
+                imageUri = sourceUri,
+                maxDimensionPx = MAX_DIMENSION_PX,
+                targetMaxBytes = 220 * 1024
+            ) ?: return@withContext null
 
             val outDir = File(context.filesDir, PROOF_DIR).apply { if (!exists()) mkdirs() }
-            val outFile = File(outDir, "proof_${idHint}_${System.currentTimeMillis()}.jpg")
-            FileOutputStream(outFile).use { fos ->
-                finalBmp.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, fos)
-            }
-            finalBmp.recycle()
-            outFile
+            val outFile = File(outDir, "proof_${idHint}_${System.currentTimeMillis()}.webp")
+            outFile.writeBytes(webpBytes)
+            if (outFile.exists() && outFile.length() > 0L) outFile else null
         } catch (_: Exception) {
             null
         }
@@ -148,7 +103,8 @@ object SavingProofPhotoHelper {
         val remoteUrl = buildRemoteProofUrl(context, tx) ?: return@withContext null
         return@withContext try {
             val dir = File(context.cacheDir, PROOF_DIR).apply { if (!exists()) mkdirs() }
-            val dest = File(dir, "remote_proof_${tx.id}.jpg")
+            val ext = if (remoteUrl.contains(".jpg", true) || remoteUrl.contains(".jpeg", true)) "jpg" else "webp"
+            val dest = File(dir, "remote_proof_${tx.id}.$ext")
             val conn = (URL(remoteUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 15_000

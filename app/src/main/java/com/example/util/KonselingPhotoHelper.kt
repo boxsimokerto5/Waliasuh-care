@@ -97,63 +97,16 @@ object KonselingPhotoHelper {
         idHint: Long = System.currentTimeMillis()
     ): File? = withContext(Dispatchers.IO) {
         try {
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(sourceUri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOpts)
-            }
-            val srcW = boundsOpts.outWidth
-            val srcH = boundsOpts.outHeight
-            if (srcW <= 0 || srcH <= 0) return@withContext null
-
-            var inSample = 1
-            while ((srcW / inSample) > MAX_DIMENSION_PX * 2 || (srcH / inSample) > MAX_DIMENSION_PX * 2) {
-                inSample *= 2
-            }
-
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = inSample }
-            val decoded = context.contentResolver.openInputStream(sourceUri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return@withContext null
-
-            val rotationDeg = runCatching {
-                context.contentResolver.openInputStream(sourceUri)?.use { stream ->
-                    val exif = ExifInterface(stream)
-                    when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                        else -> 0f
-                    }
-                }
-            }.getOrNull() ?: 0f
-
-            val rotated = if (rotationDeg != 0f) {
-                val matrix = Matrix().apply { postRotate(rotationDeg) }
-                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true).also {
-                    if (it !== decoded) decoded.recycle()
-                }
-            } else {
-                decoded
-            }
-
-            val maxSide = max(rotated.width, rotated.height)
-            val finalBmp = if (maxSide > MAX_DIMENSION_PX) {
-                val scale = MAX_DIMENSION_PX.toFloat() / maxSide.toFloat()
-                val newW = (rotated.width * scale).roundToInt().coerceAtLeast(1)
-                val newH = (rotated.height * scale).roundToInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(rotated, newW, newH, true).also {
-                    if (it !== rotated) rotated.recycle()
-                }
-            } else {
-                rotated
-            }
+            val webpBytes = WaliGalleryMediaHelper.compressUriToWebpBytes(
+                context = context,
+                imageUri = sourceUri,
+                maxDimensionPx = MAX_DIMENSION_PX,
+                targetMaxBytes = 220 * 1024
+            ) ?: return@withContext null
 
             val outDir = File(context.filesDir, KONSELING_DIR).apply { if (!exists()) mkdirs() }
-            val outFile = File(outDir, "konseling_${idHint}_${System.nanoTime()}.jpg")
-            FileOutputStream(outFile).use { fos ->
-                finalBmp.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, fos)
-            }
-            finalBmp.recycle()
+            val outFile = File(outDir, "konseling_${idHint}_${System.nanoTime()}.webp")
+            outFile.writeBytes(webpBytes)
             if (outFile.exists() && outFile.length() > 0L) outFile else null
         } catch (_: Exception) {
             null
@@ -198,7 +151,8 @@ object KonselingPhotoHelper {
             if (!url.startsWith("http")) return@mapIndexedNotNull null
 
             val hashTag = url.hashCode().toUInt().toString(16)
-            val cached = File(cacheDir, "k_${record.id}_${idx}_$hashTag.jpg")
+            val ext = if (url.contains(".jpg", true) || url.contains(".jpeg", true)) "jpg" else "webp"
+            val cached = File(cacheDir, "k_${record.id}_${idx}_$hashTag.$ext")
             if (cached.exists() && cached.length() > 0L) {
                 return@mapIndexedNotNull cached
             }
