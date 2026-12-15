@@ -238,6 +238,34 @@ object WaliGalleryMediaHelper {
         }
     }
 
+    suspend fun saveUrlImageToDeviceGallery(
+        context: Context,
+        titleHint: String,
+        primaryUrl: String,
+        fallbackUrl: String = ""
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val candidateUrls = listOf(primaryUrl.trim(), fallbackUrl.trim())
+            .filter { it.isNotBlank() }
+            .distinct()
+        val downloaded = downloadFromCandidateUrls(context, candidateUrls)
+        val bytes = downloaded.getOrElse { return@withContext Result.failure(it) }
+
+        val safeTitle = titleHint
+            .replace(Regex("[^A-Za-z0-9]"), "_")
+            .replace(Regex("_+"), "_")
+            .trim('_')
+            .take(22)
+            .ifBlank { "Galeri" }
+        val (ext, mimeType) = resolveExtensionAndMime(candidateUrls)
+        val displayFileName = "WaliAsuh_${safeTitle}_${System.currentTimeMillis()}.$ext"
+        writeImageBytesToDeviceGallery(
+            context = context,
+            displayFileName = displayFileName,
+            mimeType = mimeType,
+            bytes = bytes
+        )
+    }
+
     suspend fun saveChristianWorshipPhotoToParentGallery(
         context: Context,
         record: ChristianWorshipRecord

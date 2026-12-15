@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.database.AppDatabase
@@ -319,13 +320,14 @@ class ChatPhotoRelayRobolectricTest {
         composeTestRule.onNodeWithTag("switch_chat_auto_save_media").assertIsDisplayed()
 
         // Purged message notice is shown
-        composeTestRule.onNodeWithTag("chat_photo_purged_4102").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("chat_bubble_4102").performScrollTo()
+        composeTestRule.onNodeWithTag("chat_photo_purged_4102", useUnmergedTree = true).assertIsDisplayed()
 
         // Manual save button for incoming photo updates to saved badge
-        composeTestRule.onNodeWithTag("btn_save_chat_photo_4101").performClick()
+        composeTestRule.onNodeWithTag("btn_save_chat_photo_4101").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertTrue(saveClicked)
-        composeTestRule.onNodeWithTag("badge_chat_photo_saved_4101").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("badge_chat_photo_saved_4101").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -381,5 +383,38 @@ class ChatPhotoRelayRobolectricTest {
         composeTestRule.onNodeWithTag("chat_photo_5201").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("dialog_gallery_fullscreen_preview").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("img_gallery_fullscreen_zoomable").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_download_gallery_photo").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_close_gallery_fullscreen").assertIsDisplayed()
+    }
+
+    @Test
+    fun galleryFullscreenPreviewDialog_showsDownloadAndTriggersCloseAndDownloadCallbacks() {
+        var downloaded = false
+        var closed = false
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalAppStrings provides AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+            ) {
+                com.example.ui.dialogs.GalleryFullscreenPreviewDialog(
+                    title = "A. Zainudin Sholeh",
+                    caption = "Kegiatan pagi bersama",
+                    primaryUrl = "https://example.com/photo.jpg",
+                    fallbackUrl = "",
+                    onDownloadClick = { downloaded = true },
+                    onDismiss = { closed = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("dialog_gallery_fullscreen_preview").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("img_gallery_fullscreen_zoomable").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_download_gallery_photo").performClick()
+        composeTestRule.onNodeWithTag("btn_close_gallery_fullscreen").performClick()
+
+        assertTrue(downloaded)
+        assertTrue(closed)
     }
 }
