@@ -1,5 +1,10 @@
 package com.example.data.remote.pocketbase
 
+import com.example.data.model.ActivityAttendanceHelper
+import com.example.data.model.ActivityAttendanceRecord
+import com.example.data.model.ActivityAttendanceStatus
+import com.example.data.model.ActivityCategory
+import com.example.data.model.ActivityTargetScope
 import com.example.data.model.BibleBookmark
 import com.example.data.model.BibleNote
 import com.example.data.model.ChildStudent
@@ -3381,6 +3386,340 @@ data class PbShiftHandoverDto(
                     authorUsername = obj.optString("authorUsername", note.authorUsername.orEmpty()),
                     authorName = obj.optString("authorName", note.authorName.orEmpty()).ifBlank { "Wali Asuh" },
                     lastEditedBy = obj.optString("lastEditedBy", note.authorName.orEmpty()).ifBlank { "Wali Asuh" },
+                    isDeleted = note.isDeleted ?: obj.optBoolean("isDeleted", false),
+                    createdAt = note.createdAt?.takeIf { it > 0L } ?: obj.optLong("createdAt", now),
+                    updatedAt = note.updatedAt?.takeIf { it > 0L } ?: obj.optLong("updatedAt", now)
+                )
+            }.getOrNull()
+        }
+    }
+}
+
+@JsonClass(generateAdapter = true)
+data class PbActivityCategoryDto(
+    @Json(name = "id") val id: String? = null,
+    @Json(name = "local_id") val localId: Long? = null,
+    @Json(name = "school_id") val schoolId: String? = null,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "description") val description: String? = null,
+    @Json(name = "target_scope") val targetScope: String? = null,
+    @Json(name = "accent_hex") val accentHex: String? = null,
+    @Json(name = "sort_order") val sortOrder: Int? = null,
+    @Json(name = "is_active") val isActive: Boolean? = null,
+    @Json(name = "is_default") val isDefault: Boolean? = null,
+    @Json(name = "created_by") val createdBy: String? = null,
+    @Json(name = "updated_by") val updatedBy: String? = null,
+    @Json(name = "is_deleted") val isDeleted: Boolean? = null,
+    @Json(name = "created_at") val createdAt: Long? = null,
+    @Json(name = "updated_at") val updatedAt: Long? = null
+) {
+    fun toDomainModel(fallbackSchoolId: String = "SRT1-KDR"): ActivityCategory {
+        val now = System.currentTimeMillis()
+        val resolvedSchool = schoolId?.takeIf { it.isNotBlank() } ?: fallbackSchoolId
+        return ActivityCategory(
+            id = PocketBaseIdCodec.resolveLocalId(localId, id),
+            schoolId = resolvedSchool,
+            name = name?.trim().orEmpty().ifBlank { "Kegiatan Sekolah" },
+            description = description.orEmpty(),
+            targetScope = ActivityTargetScope.fromCode(targetScope).code,
+            accentHex = accentHex?.takeIf { it.isNotBlank() } ?: "#0F766E",
+            sortOrder = sortOrder ?: 1,
+            isActive = isActive ?: true,
+            isDefault = isDefault ?: false,
+            createdBy = createdBy?.takeIf { it.isNotBlank() } ?: "Admin Sekolah",
+            updatedBy = updatedBy?.takeIf { it.isNotBlank() } ?: "Admin Sekolah",
+            isDeleted = isDeleted ?: false,
+            createdAt = createdAt?.takeIf { it > 0L } ?: now,
+            updatedAt = updatedAt?.takeIf { it > 0L } ?: now
+        )
+    }
+
+    companion object {
+        fun deterministicId(schoolId: String, slugOrName: String): Long =
+            PocketBaseIdCodec.stablePositiveHash(
+                "activity_cat:${schoolId.trim().uppercase()}:${slugOrName.trim().lowercase()}"
+            )
+
+        fun safeId(model: ActivityCategory): Long =
+            if (model.id > 0L) model.id else deterministicId(model.schoolId, model.name)
+
+        fun fromDomain(model: ActivityCategory): PbActivityCategoryDto {
+            val safeId = safeId(model)
+            return PbActivityCategoryDto(
+                id = PocketBaseIdCodec.toPbId(safeId),
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                name = model.name.trim(),
+                description = model.description.trim(),
+                targetScope = ActivityTargetScope.fromCode(model.targetScope).code,
+                accentHex = model.accentHex.ifBlank { "#0F766E" },
+                sortOrder = model.sortOrder,
+                isActive = model.isActive,
+                isDefault = model.isDefault,
+                createdBy = model.createdBy,
+                updatedBy = model.updatedBy,
+                isDeleted = model.isDeleted,
+                createdAt = model.createdAt,
+                updatedAt = model.updatedAt
+            )
+        }
+
+        fun toMirrorJournalDto(model: ActivityCategory): PbSharedJournalNoteDto {
+            val safeId = safeId(model)
+            val envelope = org.json.JSONObject()
+                .put("localId", safeId)
+                .put("schoolId", model.schoolId.ifBlank { "SRT1-KDR" })
+                .put("name", model.name.trim())
+                .put("description", model.description.trim())
+                .put("targetScope", ActivityTargetScope.fromCode(model.targetScope).code)
+                .put("accentHex", model.accentHex.ifBlank { "#0F766E" })
+                .put("sortOrder", model.sortOrder)
+                .put("isActive", model.isActive)
+                .put("isDefault", model.isDefault)
+                .put("createdBy", model.createdBy)
+                .put("updatedBy", model.updatedBy)
+                .put("isDeleted", model.isDeleted)
+                .put("createdAt", model.createdAt)
+                .put("updatedAt", model.updatedAt)
+                .toString()
+            return PbSharedJournalNoteDto(
+                id = PocketBaseIdCodec.toPbId(safeId),
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                category = SharedJournalHelper.CATEGORY_ACTIVITY_CATEGORY_MIRROR,
+                title = model.name.trim(),
+                content = envelope,
+                checklistJson = "",
+                imageUrlsJson = "",
+                isPinned = false,
+                authorUsername = model.updatedBy,
+                authorName = model.updatedBy,
+                isDeleted = model.isDeleted,
+                createdAt = model.createdAt,
+                updatedAt = model.updatedAt
+            )
+        }
+
+        fun fromMirrorJournalDto(
+            note: PbSharedJournalNoteDto,
+            fallbackSchoolId: String = "SRT1-KDR"
+        ): ActivityCategory? {
+            if (!note.category.equals(SharedJournalHelper.CATEGORY_ACTIVITY_CATEGORY_MIRROR, ignoreCase = true)) {
+                return null
+            }
+            val raw = note.content.orEmpty()
+            if (raw.isBlank()) return null
+            return runCatching {
+                val obj = org.json.JSONObject(raw)
+                val now = System.currentTimeMillis()
+                val resolvedSchool = obj.optString("schoolId", note.schoolId.orEmpty()).ifBlank { fallbackSchoolId }
+                ActivityCategory(
+                    id = PocketBaseIdCodec.resolveLocalId(note.localId ?: obj.optLong("localId", 0L), note.id),
+                    schoolId = resolvedSchool,
+                    name = obj.optString("name", note.title.orEmpty()).trim().ifBlank { "Kegiatan Sekolah" },
+                    description = obj.optString("description", ""),
+                    targetScope = ActivityTargetScope.fromCode(obj.optString("targetScope", "ALL")).code,
+                    accentHex = obj.optString("accentHex", "#0F766E").ifBlank { "#0F766E" },
+                    sortOrder = obj.optInt("sortOrder", 1),
+                    isActive = obj.optBoolean("isActive", true),
+                    isDefault = obj.optBoolean("isDefault", false),
+                    createdBy = obj.optString("createdBy", note.authorName.orEmpty()).ifBlank { "Admin Sekolah" },
+                    updatedBy = obj.optString("updatedBy", note.authorName.orEmpty()).ifBlank { "Admin Sekolah" },
+                    isDeleted = note.isDeleted ?: obj.optBoolean("isDeleted", false),
+                    createdAt = note.createdAt?.takeIf { it > 0L } ?: obj.optLong("createdAt", now),
+                    updatedAt = note.updatedAt?.takeIf { it > 0L } ?: obj.optLong("updatedAt", now)
+                )
+            }.getOrNull()
+        }
+    }
+}
+
+@JsonClass(generateAdapter = true)
+data class PbActivityAttendanceRecordDto(
+    @Json(name = "id") val id: String? = null,
+    @Json(name = "local_id") val localId: Long? = null,
+    @Json(name = "school_id") val schoolId: String? = null,
+    @Json(name = "category_id") val categoryId: Long? = null,
+    @Json(name = "category_name") val categoryName: String? = null,
+    @Json(name = "date_key") val dateKey: String? = null,
+    @Json(name = "activity_date") val activityDate: Long? = null,
+    @Json(name = "session_title") val sessionTitle: String? = null,
+    @Json(name = "student_id") val studentId: Long? = null,
+    @Json(name = "student_name") val studentName: String? = null,
+    @Json(name = "student_nik") val studentNik: String? = null,
+    @Json(name = "student_nis") val studentNis: String? = null,
+    @Json(name = "student_class") val studentClass: String? = null,
+    @Json(name = "student_dorm") val studentDorm: String? = null,
+    @Json(name = "student_jenjang") val studentJenjang: String? = null,
+    @Json(name = "student_gender") val studentGender: String? = null,
+    @Json(name = "status") val status: String? = null,
+    @Json(name = "notes") val notes: String? = null,
+    @Json(name = "input_method") val inputMethod: String? = null,
+    @Json(name = "recorded_by_username") val recordedByUsername: String? = null,
+    @Json(name = "recorded_by_name") val recordedByName: String? = null,
+    @Json(name = "is_deleted") val isDeleted: Boolean? = null,
+    @Json(name = "created_at") val createdAt: Long? = null,
+    @Json(name = "updated_at") val updatedAt: Long? = null
+) {
+    fun toDomainModel(fallbackSchoolId: String = "SRT1-KDR"): ActivityAttendanceRecord {
+        val now = System.currentTimeMillis()
+        val resolvedSchool = schoolId?.takeIf { it.isNotBlank() } ?: fallbackSchoolId
+        val resolvedDateKey = dateKey?.takeIf { it.isNotBlank() } ?: ActivityAttendanceHelper.todayDateKey(now)
+        return ActivityAttendanceRecord(
+            id = PocketBaseIdCodec.resolveLocalId(localId, id),
+            schoolId = resolvedSchool,
+            categoryId = categoryId ?: 0L,
+            categoryName = categoryName.orEmpty().ifBlank { "Kegiatan" },
+            dateKey = resolvedDateKey,
+            activityDate = activityDate?.takeIf { it > 0L } ?: ActivityAttendanceHelper.startOfDayMillis(resolvedDateKey),
+            sessionTitle = sessionTitle.orEmpty(),
+            studentId = studentId ?: 0L,
+            studentName = studentName.orEmpty(),
+            studentNik = com.example.util.StudentCsvParser.cleanDigitsOnly(studentNik),
+            studentNis = studentNis.orEmpty(),
+            studentClass = studentClass.orEmpty(),
+            studentDorm = studentDorm.orEmpty(),
+            studentJenjang = studentJenjang.orEmpty(),
+            studentGender = studentGender?.ifBlank { "L" } ?: "L",
+            status = ActivityAttendanceStatus.fromCode(status).code,
+            notes = notes.orEmpty(),
+            inputMethod = inputMethod?.takeIf { it.isNotBlank() } ?: ActivityAttendanceHelper.METHOD_MANUAL,
+            recordedByUsername = recordedByUsername.orEmpty(),
+            recordedByName = recordedByName?.takeIf { it.isNotBlank() } ?: "Wali Asuh",
+            isDeleted = isDeleted ?: false,
+            createdAt = createdAt?.takeIf { it > 0L } ?: now,
+            updatedAt = updatedAt?.takeIf { it > 0L } ?: now
+        )
+    }
+
+    companion object {
+        fun deterministicId(
+            schoolId: String,
+            categoryId: Long,
+            dateKey: String,
+            studentKey: String
+        ): Long = PocketBaseIdCodec.stablePositiveHash(
+            "activity_att:${schoolId.trim().uppercase()}:$categoryId:${dateKey.trim()}:$studentKey"
+        )
+
+        fun safeId(model: ActivityAttendanceRecord): Long =
+            if (model.id > 0L) model.id else deterministicId(
+                model.schoolId,
+                model.categoryId,
+                model.dateKey,
+                ActivityAttendanceHelper.studentMatchKey(model)
+            )
+
+        fun fromDomain(model: ActivityAttendanceRecord): PbActivityAttendanceRecordDto {
+            val safeId = safeId(model)
+            return PbActivityAttendanceRecordDto(
+                id = PocketBaseIdCodec.toPbId(safeId),
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                categoryId = model.categoryId,
+                categoryName = model.categoryName,
+                dateKey = model.dateKey,
+                activityDate = model.activityDate,
+                sessionTitle = model.sessionTitle,
+                studentId = model.studentId,
+                studentName = model.studentName,
+                studentNik = com.example.util.StudentCsvParser.cleanDigitsOnly(model.studentNik),
+                studentNis = model.studentNis,
+                studentClass = model.studentClass,
+                studentDorm = model.studentDorm,
+                studentJenjang = model.studentJenjang,
+                studentGender = model.studentGender,
+                status = ActivityAttendanceStatus.fromCode(model.status).code,
+                notes = model.notes,
+                inputMethod = model.inputMethod,
+                recordedByUsername = model.recordedByUsername,
+                recordedByName = model.recordedByName,
+                isDeleted = model.isDeleted,
+                createdAt = model.createdAt,
+                updatedAt = model.updatedAt
+            )
+        }
+
+        fun toMirrorJournalDto(model: ActivityAttendanceRecord): PbSharedJournalNoteDto {
+            val safeId = safeId(model)
+            val envelope = org.json.JSONObject()
+                .put("localId", safeId)
+                .put("schoolId", model.schoolId.ifBlank { "SRT1-KDR" })
+                .put("categoryId", model.categoryId)
+                .put("categoryName", model.categoryName)
+                .put("dateKey", model.dateKey)
+                .put("activityDate", model.activityDate)
+                .put("sessionTitle", model.sessionTitle)
+                .put("studentId", model.studentId)
+                .put("studentName", model.studentName)
+                .put("studentNik", com.example.util.StudentCsvParser.cleanDigitsOnly(model.studentNik))
+                .put("studentNis", model.studentNis)
+                .put("studentClass", model.studentClass)
+                .put("studentDorm", model.studentDorm)
+                .put("studentJenjang", model.studentJenjang)
+                .put("studentGender", model.studentGender)
+                .put("status", ActivityAttendanceStatus.fromCode(model.status).code)
+                .put("notes", model.notes)
+                .put("inputMethod", model.inputMethod)
+                .put("recordedByUsername", model.recordedByUsername)
+                .put("recordedByName", model.recordedByName)
+                .put("isDeleted", model.isDeleted)
+                .put("createdAt", model.createdAt)
+                .put("updatedAt", model.updatedAt)
+                .toString()
+            return PbSharedJournalNoteDto(
+                id = PocketBaseIdCodec.toPbId(safeId),
+                localId = safeId,
+                schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
+                category = SharedJournalHelper.CATEGORY_ACTIVITY_ATTENDANCE_MIRROR,
+                title = "${model.dateKey} • ${model.categoryName} • ${model.studentName}",
+                content = envelope,
+                checklistJson = "",
+                imageUrlsJson = "",
+                isPinned = false,
+                authorUsername = model.recordedByUsername,
+                authorName = model.recordedByName,
+                isDeleted = model.isDeleted,
+                createdAt = model.createdAt,
+                updatedAt = model.updatedAt
+            )
+        }
+
+        fun fromMirrorJournalDto(
+            note: PbSharedJournalNoteDto,
+            fallbackSchoolId: String = "SRT1-KDR"
+        ): ActivityAttendanceRecord? {
+            if (!note.category.equals(SharedJournalHelper.CATEGORY_ACTIVITY_ATTENDANCE_MIRROR, ignoreCase = true)) {
+                return null
+            }
+            val raw = note.content.orEmpty()
+            if (raw.isBlank()) return null
+            return runCatching {
+                val obj = org.json.JSONObject(raw)
+                val now = System.currentTimeMillis()
+                val resolvedSchool = obj.optString("schoolId", note.schoolId.orEmpty()).ifBlank { fallbackSchoolId }
+                val dk = obj.optString("dateKey", ActivityAttendanceHelper.todayDateKey(now))
+                ActivityAttendanceRecord(
+                    id = PocketBaseIdCodec.resolveLocalId(note.localId ?: obj.optLong("localId", 0L), note.id),
+                    schoolId = resolvedSchool,
+                    categoryId = obj.optLong("categoryId", 0L),
+                    categoryName = obj.optString("categoryName", "Kegiatan"),
+                    dateKey = dk,
+                    activityDate = obj.optLong("activityDate", ActivityAttendanceHelper.startOfDayMillis(dk)),
+                    sessionTitle = obj.optString("sessionTitle", ""),
+                    studentId = obj.optLong("studentId", 0L),
+                    studentName = obj.optString("studentName", ""),
+                    studentNik = com.example.util.StudentCsvParser.cleanDigitsOnly(obj.optString("studentNik", "")),
+                    studentNis = obj.optString("studentNis", ""),
+                    studentClass = obj.optString("studentClass", ""),
+                    studentDorm = obj.optString("studentDorm", ""),
+                    studentJenjang = obj.optString("studentJenjang", ""),
+                    studentGender = obj.optString("studentGender", "L").ifBlank { "L" },
+                    status = ActivityAttendanceStatus.fromCode(obj.optString("status", "HADIR")).code,
+                    notes = obj.optString("notes", ""),
+                    inputMethod = obj.optString("inputMethod", ActivityAttendanceHelper.METHOD_MANUAL),
+                    recordedByUsername = obj.optString("recordedByUsername", note.authorUsername.orEmpty()),
+                    recordedByName = obj.optString("recordedByName", note.authorName.orEmpty()).ifBlank { "Wali Asuh" },
                     isDeleted = note.isDeleted ?: obj.optBoolean("isDeleted", false),
                     createdAt = note.createdAt?.takeIf { it > 0L } ?: obj.optLong("createdAt", now),
                     updatedAt = note.updatedAt?.takeIf { it > 0L } ?: obj.optLong("updatedAt", now)

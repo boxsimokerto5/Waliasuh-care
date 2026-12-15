@@ -380,6 +380,22 @@ interface PocketBaseService {
         @Query("sort") sort: String? = "sort_order,code"
     ): Response<PbListResponse<PbPelanggaranRuleDto>>
 
+    @GET("api/collections/activity_categories/records")
+    suspend fun listActivityCategories(
+        @Query("page") page: Int = 1,
+        @Query("perPage") perPage: Int = 500,
+        @Query("filter") filter: String? = null,
+        @Query("sort") sort: String? = "sort_order,name"
+    ): Response<PbListResponse<PbActivityCategoryDto>>
+
+    @GET("api/collections/activity_attendance_records/records")
+    suspend fun listActivityAttendanceRecords(
+        @Query("page") page: Int = 1,
+        @Query("perPage") perPage: Int = 500,
+        @Query("filter") filter: String? = null,
+        @Query("sort") sort: String? = "-date_key,-updated_at"
+    ): Response<PbListResponse<PbActivityAttendanceRecordDto>>
+
     // --- Generic Record IDs & CRUD ---
     @GET("api/collections/{collection}/records")
     suspend fun listRecordIds(

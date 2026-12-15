@@ -33,7 +33,7 @@ data class PocketBaseCollectionMeta(
 )
 
 object PocketBaseSchemaProvider {
-    const val SCHEMA_VERSION = "PocketBase v0.55.0 • 34 Koleksi Multi-Tenant + Pasal Pelanggaran Kustom (2026.12)"
+    const val SCHEMA_VERSION = "PocketBase v0.56.0 • 36 Koleksi Multi-Tenant + Presensi Kegiatan (2026.12)"
 
     val COLLECTIONS = listOf(
         PocketBaseCollectionMeta(
@@ -1217,6 +1217,59 @@ object PocketBaseSchemaProvider {
                 PbFieldDef("updated_at", "number")
             ),
             indexes = listOf("CREATE INDEX idx_prule_school_code ON pelanggaran_rules (school_id, code, updated_at)")
+        ),
+        PocketBaseCollectionMeta(
+            collectionName = "activity_categories",
+            description = "Kategori kegiatan sekolah & asrama (dikelola Admin Sekolah & Superadmin)",
+            multiTenantField = "school_id",
+            fields = listOf(
+                PbFieldDef("local_id", "number"),
+                PbFieldDef("school_id", "text"),
+                PbFieldDef("name", "text"),
+                PbFieldDef("description", "text"),
+                PbFieldDef("target_scope", "text"),
+                PbFieldDef("accent_hex", "text"),
+                PbFieldDef("sort_order", "number"),
+                PbFieldDef("is_active", "bool"),
+                PbFieldDef("is_default", "bool"),
+                PbFieldDef("created_by", "text"),
+                PbFieldDef("updated_by", "text"),
+                PbFieldDef("is_deleted", "bool"),
+                PbFieldDef("created_at", "number"),
+                PbFieldDef("updated_at", "number")
+            ),
+            indexes = listOf("CREATE INDEX idx_ac_school_sort ON activity_categories (school_id, sort_order, name)")
+        ),
+        PocketBaseCollectionMeta(
+            collectionName = "activity_attendance_records",
+            description = "Rekam presensi kehadiran siswa per kegiatan dan tanggal (multi-tenant per sekolah)",
+            multiTenantField = "school_id",
+            fields = listOf(
+                PbFieldDef("local_id", "number"),
+                PbFieldDef("school_id", "text"),
+                PbFieldDef("category_id", "number"),
+                PbFieldDef("category_name", "text"),
+                PbFieldDef("date_key", "text"),
+                PbFieldDef("activity_date", "number"),
+                PbFieldDef("session_title", "text"),
+                PbFieldDef("student_id", "number"),
+                PbFieldDef("student_name", "text"),
+                PbFieldDef("student_nik", "text"),
+                PbFieldDef("student_nis", "text"),
+                PbFieldDef("student_class", "text"),
+                PbFieldDef("student_dorm", "text"),
+                PbFieldDef("student_jenjang", "text"),
+                PbFieldDef("student_gender", "text"),
+                PbFieldDef("status", "text"),
+                PbFieldDef("notes", "text"),
+                PbFieldDef("input_method", "text"),
+                PbFieldDef("recorded_by_username", "text"),
+                PbFieldDef("recorded_by_name", "text"),
+                PbFieldDef("is_deleted", "bool"),
+                PbFieldDef("created_at", "number"),
+                PbFieldDef("updated_at", "number")
+            ),
+            indexes = listOf("CREATE INDEX idx_aar_school_date ON activity_attendance_records (school_id, date_key, category_id)")
         )
     )
 

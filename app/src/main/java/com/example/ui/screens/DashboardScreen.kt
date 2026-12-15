@@ -89,6 +89,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.ActivityAttendanceHelper
+import com.example.data.model.ActivityAttendanceRecord
+import com.example.data.model.ActivityCategory
 import com.example.data.model.ChildStudent
 import com.example.data.model.ChristianWorshipHelper
 import com.example.data.model.ChristianWorshipRecord
@@ -274,6 +277,8 @@ fun DashboardScreen(
     val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
     val pelanggaranLogs by viewModel.pelanggaranLogs.collectAsStateWithLifecycle()
     val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
+    val activityCategories by viewModel.activityCategories.collectAsStateWithLifecycle()
+    val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
     val incomingTandemBundles by viewModel.incomingTandemRequestBundles.collectAsStateWithLifecycle()
     val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
     val schoolScheduleEntries by viewModel.schoolScheduleEntries.collectAsStateWithLifecycle()
@@ -470,6 +475,10 @@ fun DashboardScreen(
     }
     val pelanggaranStats = remember(pelanggaranRecords) {
         PelanggaranHelper.computeSchoolStats(pelanggaranRecords)
+    }
+    val presensiTodayCount = remember(activityAttendanceRecords) {
+        val todayKey = ActivityAttendanceHelper.todayDateKey()
+        activityAttendanceRecords.count { !it.isDeleted && it.dateKey == todayKey }
     }
     val myFosterStudents = remember(students, waliName, currentUsername) {
         students.filter { viewModel.isStudentClaimedByCurrentWali(it) }
@@ -683,6 +692,9 @@ fun DashboardScreen(
                     }
                     DashboardBannerFeatureTarget.FEATURE_PELANGGARAN_HUB -> {
                         modalState.activeCategoryHub = DashboardCategoryHub.PELANGGARAN
+                    }
+                    DashboardBannerFeatureTarget.FEATURE_PRESENSI_KEGIATAN_HUB -> {
+                        modalState.activeCategoryHub = DashboardCategoryHub.PRESENSI_KEGIATAN
                     }
                     null -> modalState.showPuskesmasInfoSheet = true
                 }
@@ -978,6 +990,7 @@ fun DashboardScreen(
                             konselingTotalCount = konselingStats.totalEntries,
                             pelanggaranActiveCount = pelanggaranStats.activeCases,
                             pelanggaranUrgentSlaCount = pelanggaranStats.overdueSlaCount,
+                            presensiTodayCount = presensiTodayCount,
                             unreadInfoPentingCount = unreadInfoPentingCount,
                             bibleSavedCount = bibleBookmarks.size + bibleNotes.size,
                             sharedJournalCount = sharedJournalNotes.size,
@@ -1382,6 +1395,21 @@ fun DashboardScreen(
         pelanggaranLogs = pelanggaranLogs
     )
 
+    DashboardPresensiModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        waliName = waliName,
+        isAdminUser = isAdminUser,
+        isAnakAdminSekolah = isAnakAdminSekolah,
+        isAnakSuperAdmin = isAnakSuperAdmin,
+        schoolProfile = schoolProfile,
+        students = students,
+        allRecords = allRecords,
+        haidRecords = activeHaidRecords + suciRecords,
+        activityCategories = activityCategories,
+        activityAttendanceRecords = activityAttendanceRecords
+    )
+
     DashboardJadwalAndInfoModalsHost(
         viewModel = viewModel,
         modalState = modalState,
@@ -1492,6 +1520,7 @@ private fun DashboardQuickMenuTilesHost(
     konselingTotalCount: Int,
     pelanggaranActiveCount: Int,
     pelanggaranUrgentSlaCount: Int,
+    presensiTodayCount: Int,
     unreadInfoPentingCount: Int,
     bibleSavedCount: Int,
     sharedJournalCount: Int,
@@ -1628,6 +1657,7 @@ private fun DashboardQuickMenuTilesHost(
         konselingTotalCount = konselingTotalCount,
         pelanggaranActiveCount = pelanggaranActiveCount,
         pelanggaranUrgentSlaCount = pelanggaranUrgentSlaCount,
+        presensiTodayCount = presensiTodayCount,
         unreadInfoPentingCount = unreadInfoPentingCount,
         bibleSavedCount = bibleSavedCount,
         sharedJournalCount = sharedJournalCount,
@@ -1707,6 +1737,8 @@ private fun DashboardInlineCategoryHubHost(
     val konselingLogs by viewModel.konselingLogs.collectAsStateWithLifecycle()
     val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
     val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
+    val activityCategories by viewModel.activityCategories.collectAsStateWithLifecycle()
+    val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
     val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
     val schoolScheduleEntries by viewModel.schoolScheduleEntries.collectAsStateWithLifecycle()
     val myFosterStudentIds = remember(myFosterStudents) { myFosterStudents.map { it.id }.toSet() }
@@ -2096,6 +2128,28 @@ private fun DashboardInlineCategoryHubHost(
         onOpenPelanggaranStudentDetail = { student ->
             TopOnAdManager.onUserActionClick(context)
             modalState.pelanggaranStudentForDetail = student
+        },
+        activityCategories = activityCategories,
+        activityAttendanceRecords = activityAttendanceRecords,
+        canManageActivityCategories = isAdminUser || isAnakSuperAdmin || isAnakAdminSekolah,
+        onOpenInputPresensiKegiatan = { catId, dateKey, autoScanner ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.activityInputPreselectedCategoryId = catId
+            modalState.activityInputInitialDateKey = dateKey
+            modalState.activityInputAutoOpenScanner = autoScanner
+            modalState.showActivityInputSheet = true
+        },
+        onOpenPresensiHariIni = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showActivityTodaySheet = true
+        },
+        onOpenPresensiRekap = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showActivityRecapCalendarSheet = true
+        },
+        onOpenPresensiKategori = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showActivityCategoryManagerSheet = true
         }
     )
 }

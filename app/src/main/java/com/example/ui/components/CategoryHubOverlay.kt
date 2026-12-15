@@ -57,6 +57,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.model.ActivityAttendanceHelper
+import com.example.data.model.ActivityAttendanceRecord
+import com.example.data.model.ActivityCategory
 import com.example.data.model.ChildStudent
 import com.example.data.model.VisitSessionSwap
 import com.example.data.model.ChristianWorshipRecord
@@ -220,7 +223,14 @@ fun CategoryHubOverlay(
     onOpenPelanggaranTindakLanjut: () -> Unit = {},
     onOpenPelanggaranPedoman: () -> Unit = {},
     onOpenPelanggaranRekap: () -> Unit = {},
-    onOpenPelanggaranStudentDetail: (ChildStudent) -> Unit = {}
+    onOpenPelanggaranStudentDetail: (ChildStudent) -> Unit = {},
+    activityCategories: List<ActivityCategory> = emptyList(),
+    activityAttendanceRecords: List<ActivityAttendanceRecord> = emptyList(),
+    canManageActivityCategories: Boolean = false,
+    onOpenInputPresensiKegiatan: (categoryId: Long?, dateKey: String, autoScanner: Boolean) -> Unit = { _, _, _ -> },
+    onOpenPresensiHariIni: () -> Unit = {},
+    onOpenPresensiRekap: () -> Unit = {},
+    onOpenPresensiKategori: () -> Unit = {}
 ) {
     var lastCategory by remember { mutableStateOf(category) }
     var jadwalSearchQuery by remember(category) { mutableStateOf("") }
@@ -262,6 +272,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.KRISTEN -> listOf(Color(0xFF3730A3), Color(0xFF0369A1))
             DashboardCategoryHub.HINDU -> listOf(Color(0xFF9A3412), Color(0xFFD97706))
             DashboardCategoryHub.PELANGGARAN -> listOf(Color(0xFF991B1B), Color(0xFFD97706))
+            DashboardCategoryHub.PRESENSI_KEGIATAN -> listOf(Color(0xFF0F766E), Color(0xFF0284C7))
         }
 
         val heroTitle = when (current) {
@@ -279,6 +290,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.KRISTEN -> if (isEn) "Christian Faith & Worship" else "Pembinaan Agama Kristen"
             DashboardCategoryHub.HINDU -> if (isEn) "Hindu Dharma & Puja" else "Pembinaan Agama Hindu"
             DashboardCategoryHub.PELANGGARAN -> if (isEn) "Violations & Positive Discipline" else "Catatan Pelanggaran & Disiplin"
+            DashboardCategoryHub.PRESENSI_KEGIATAN -> if (isEn) "Student Activity Attendance" else "Presensi Kegiatan Siswa"
         }
 
         val heroSubtitle = when (current) {
@@ -392,6 +404,16 @@ fun CategoryHubOverlay(
                     "${stats.activeCases} Kasus Aktif • ${stats.overdueSlaCount} Lewat SLA • $ruleCount Pasal"
                 }
             }
+            DashboardCategoryHub.PRESENSI_KEGIATAN -> {
+                val todayKey = ActivityAttendanceHelper.todayDateKey()
+                val todaySummary = ActivityAttendanceHelper.computeDailySummary(activityAttendanceRecords, todayKey)
+                val activeCatCount = activityCategories.count { !it.isDeleted && it.isActive }
+                if (isEn) {
+                    "${todaySummary.hadirCount}/${todaySummary.totalCount} Present Today • $activeCatCount Active Categories"
+                } else {
+                    "${todaySummary.hadirCount}/${todaySummary.totalCount} Hadir Hari Ini • $activeCatCount Kategori Aktif"
+                }
+            }
         }
 
         val heroImage = when (current) {
@@ -409,6 +431,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.KRISTEN -> R.drawable.img_menu_kristen
             DashboardCategoryHub.HINDU -> R.drawable.img_menu_hindu
             DashboardCategoryHub.PELANGGARAN -> R.drawable.img_menu_tindakan
+            DashboardCategoryHub.PRESENSI_KEGIATAN -> R.drawable.img_menu_presensi_kegiatan_1797351041124
         }
 
         val contextPillText = schoolProfile.shortName
@@ -503,7 +526,7 @@ fun CategoryHubOverlay(
 
                             // Tombol Aksi Cepat Lingkaran di Kanan Atas
                             val quickActionIcon = when (current) {
-                                DashboardCategoryHub.KUNJUNGAN, DashboardCategoryHub.PUASA, DashboardCategoryHub.HAID, DashboardCategoryHub.MENGAJI, DashboardCategoryHub.SHOLAT -> Icons.Default.QrCodeScanner
+                                DashboardCategoryHub.KUNJUNGAN, DashboardCategoryHub.PUASA, DashboardCategoryHub.HAID, DashboardCategoryHub.MENGAJI, DashboardCategoryHub.SHOLAT, DashboardCategoryHub.PRESENSI_KEGIATAN -> Icons.Default.QrCodeScanner
                                 else -> Icons.Default.Add
                             }
                             val quickActionDesc = when (current) {
@@ -525,6 +548,7 @@ fun CategoryHubOverlay(
                                 DashboardCategoryHub.KRISTEN -> if (isEn) "Log Christian Worship" else "Catat Ibadah Kristen"
                                 DashboardCategoryHub.HINDU -> if (isEn) "Log Hindu Worship" else "Catat Tri Sandhyā / Ibadah"
                                 DashboardCategoryHub.PELANGGARAN -> if (isEn) "Log Violation Case" else "Catat Pelanggaran Baru"
+                                DashboardCategoryHub.PRESENSI_KEGIATAN -> if (isEn) "Scan Activity QR" else "Scan QR Presensi Kegiatan"
                             }
                             Surface(
                                 shape = CircleShape,
@@ -552,6 +576,11 @@ fun CategoryHubOverlay(
                                             DashboardCategoryHub.KRISTEN -> onOpenInputChristianWorship(0, ChristianWorshipRecord.TYPE_DOA_PAGI, null)
                                             DashboardCategoryHub.HINDU -> onOpenInputHinduWorship(0, HinduWorshipRecord.TYPE_TRI_SANDHYA_PAGI, null)
                                             DashboardCategoryHub.PELANGGARAN -> onOpenInputPelanggaran(null, null)
+                                            DashboardCategoryHub.PRESENSI_KEGIATAN -> onOpenInputPresensiKegiatan(
+                                                null,
+                                                ActivityAttendanceHelper.todayDateKey(),
+                                                true
+                                            )
                                         }
                                     }
                                     .testTag("btn_quick_action_category_hub")
@@ -826,6 +855,16 @@ fun CategoryHubOverlay(
                                     onOpenPedoman = onOpenPelanggaranPedoman,
                                     onOpenRekapPdf = onOpenPelanggaranRekap,
                                     onOpenStudentDetail = onOpenPelanggaranStudentDetail
+                                )
+                                DashboardCategoryHub.PRESENSI_KEGIATAN -> presensiKegiatanCategoryItems(
+                                    isEn = isEn,
+                                    categories = activityCategories,
+                                    records = activityAttendanceRecords,
+                                    canManageCategories = canManageActivityCategories,
+                                    onOpenInputPresensiKegiatan = onOpenInputPresensiKegiatan,
+                                    onOpenPresensiHariIni = onOpenPresensiHariIni,
+                                    onOpenPresensiRekap = onOpenPresensiRekap,
+                                    onOpenPresensiKategori = onOpenPresensiKategori
                                 )
                             }
                         }

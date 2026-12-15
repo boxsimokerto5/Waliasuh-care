@@ -88,6 +88,10 @@ import com.example.data.model.VisitSession
 import com.example.data.model.VisitSessionSwap
 import com.example.data.model.WaliGalleryLocalSave
 import com.example.data.model.WaliGalleryPost
+import com.example.data.dao.ActivityAttendanceDao
+import com.example.data.dao.ActivityCategoryDao
+import com.example.data.model.ActivityAttendanceRecord
+import com.example.data.model.ActivityCategory
 import com.example.data.model.WaliScheduleEntry
 import com.example.data.model.WaliShiftCode
 
@@ -134,7 +138,9 @@ class HealthRepository(
     private val hinduWorshipDao: HinduWorshipDao? = null,
     private val hinduWorshipLocalSaveDao: HinduWorshipLocalSaveDao? = null,
     private val hinduScriptureDao: HinduScriptureDao? = null,
-    private val pelanggaranRuleDao: PelanggaranRuleDao? = null
+    private val pelanggaranRuleDao: PelanggaranRuleDao? = null,
+    private val activityCategoryDao: ActivityCategoryDao? = null,
+    private val activityAttendanceDao: ActivityAttendanceDao? = null
 ) {
     val allStudents: Flow<List<ChildStudent>> = studentDao.getAllStudents()
     val allRecords: Flow<List<MedicalRecord>> = recordDao.getAllRecords()
@@ -211,6 +217,10 @@ class HealthRepository(
         hinduScriptureDao?.getAllBookmarks() ?: emptyFlow()
     val allHinduScriptureNotes: Flow<List<HinduScriptureNote>> =
         hinduScriptureDao?.getAllNotes() ?: emptyFlow()
+    val allActivityCategories: Flow<List<ActivityCategory>> =
+        activityCategoryDao?.getAllCategories() ?: emptyFlow()
+    val allActivityAttendanceRecords: Flow<List<ActivityAttendanceRecord>> =
+        activityAttendanceDao?.getAllRecords() ?: emptyFlow()
 
     suspend fun insertWaliAccount(account: WaliAccount): Long =
         waliAccountDao.insert(account)
@@ -1335,5 +1345,56 @@ class HealthRepository(
 
     suspend fun deleteHinduNote(note: HinduScriptureNote) {
         hinduScriptureDao?.deleteNote(note)
+    }
+
+    // --- Modul Presensi Kegiatan (Kategori & Kehadiran Kegiatan) ---
+    suspend fun insertActivityCategory(category: ActivityCategory): Long =
+        activityCategoryDao?.insert(category) ?: 0L
+
+    suspend fun insertAllActivityCategories(categories: List<ActivityCategory>) {
+        activityCategoryDao?.insertAll(categories)
+    }
+
+    suspend fun updateActivityCategory(category: ActivityCategory) {
+        activityCategoryDao?.update(category)
+    }
+
+    suspend fun getAllActivityCategoriesList(): List<ActivityCategory> =
+        activityCategoryDao?.getAllCategoriesList() ?: emptyList()
+
+    suspend fun getActivityCategoriesBySchoolList(schoolId: String): List<ActivityCategory> =
+        activityCategoryDao?.getCategoriesBySchoolList(schoolId) ?: emptyList()
+
+    suspend fun deleteActivityCategoryById(id: Long) {
+        activityCategoryDao?.deleteById(id)
+    }
+
+    suspend fun deleteActivityCategoriesBySchool(schoolId: String) {
+        activityCategoryDao?.deleteBySchool(schoolId)
+    }
+
+    suspend fun insertActivityAttendanceRecord(record: ActivityAttendanceRecord): Long =
+        activityAttendanceDao?.insert(record) ?: 0L
+
+    suspend fun insertAllActivityAttendanceRecords(records: List<ActivityAttendanceRecord>) {
+        activityAttendanceDao?.insertAll(records)
+    }
+
+    suspend fun updateActivityAttendanceRecord(record: ActivityAttendanceRecord) {
+        activityAttendanceDao?.update(record)
+    }
+
+    suspend fun getAllActivityAttendanceRecordsList(): List<ActivityAttendanceRecord> =
+        activityAttendanceDao?.getAllRecordsList() ?: emptyList()
+
+    suspend fun getActivityAttendanceRecordsBySchoolList(schoolId: String): List<ActivityAttendanceRecord> =
+        activityAttendanceDao?.getRecordsBySchoolList(schoolId) ?: emptyList()
+
+    suspend fun deleteActivityAttendanceRecordById(id: Long) {
+        activityAttendanceDao?.deleteById(id)
+    }
+
+    suspend fun deleteActivityAttendanceRecordsBySchool(schoolId: String) {
+        activityAttendanceDao?.deleteBySchool(schoolId)
     }
 }

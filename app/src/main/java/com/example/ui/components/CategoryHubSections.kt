@@ -91,6 +91,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import com.example.R
+import com.example.data.model.ActivityAttendanceHelper
+import com.example.data.model.ActivityAttendanceRecord
+import com.example.data.model.ActivityCategory
 import com.example.data.model.ChildStudent
 import com.example.data.model.FastingJenjangHelper
 import com.example.data.model.FastingRecord
@@ -519,6 +522,322 @@ internal fun LazyListScope.puasaCategoryItems(
         }
     }
 }
+
+internal fun LazyListScope.presensiKegiatanCategoryItems(
+    isEn: Boolean,
+    categories: List<ActivityCategory>,
+    records: List<ActivityAttendanceRecord>,
+    canManageCategories: Boolean,
+    onOpenInputPresensiKegiatan: (categoryId: Long?, dateKey: String, autoScanner: Boolean) -> Unit,
+    onOpenPresensiHariIni: () -> Unit,
+    onOpenPresensiRekap: () -> Unit,
+    onOpenPresensiKategori: () -> Unit
+) {
+    val todayKey = ActivityAttendanceHelper.todayDateKey()
+    val todaySummary = ActivityAttendanceHelper.computeDailySummary(records, todayKey)
+    val activeCats = categories.filter { !it.isDeleted && it.isActive }.sortedBy { it.sortOrder }
+    val issueCount = todaySummary.izinCount + todaySummary.sakitCount + todaySummary.alfaCount
+
+    item(key = "hub_presensi_kpis") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            HubStatTile(
+                value = "${todaySummary.totalCount}",
+                label = if (isEn) "Logged" else "Tercatat",
+                bg = Color(0xFFF0FDFA),
+                fg = Color(0xFF0F766E),
+                modifier = Modifier.weight(1f)
+            )
+            HubStatTile(
+                value = if (todaySummary.totalCount > 0) "${todaySummary.hadirPercent}%" else "0%",
+                label = if (isEn) "Present %" else "Hadir %",
+                bg = Color(0xFFECFDF5),
+                fg = Color(0xFF047857),
+                modifier = Modifier.weight(1f)
+            )
+            HubStatTile(
+                value = "${activeCats.size}",
+                label = if (isEn) "Categories" else "Kategori Aktif",
+                bg = Color(0xFFEFF6FF),
+                fg = Color(0xFF1D4ED8),
+                modifier = Modifier.weight(1f)
+            )
+            HubStatTile(
+                value = "$issueCount",
+                label = if (isEn) "Excused/Sick" else "Izin/Sakit/Alfa",
+                bg = if (issueCount > 0) Color(0xFFFEF3C7) else Color(0xFFF1F5F9),
+                fg = if (issueCount > 0) Color(0xFFB45309) else Color(0xFF475569),
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    item(key = "hub_presensi_grid") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CartoonMenuCard(
+                    title = if (isEn) "Input Attendance" else "Input Presensi",
+                    subtitle = if (isEn) "Checklist & Scan QR" else "Checklist & Scan QR",
+                    imageRes = R.drawable.img_menu_presensi_kegiatan_1797351041124,
+                    badgeText = if (isEn) "Input / QR" else "Input / QR",
+                    badgeBg = Color(0xFFCCFBF1),
+                    badgeColor = Color(0xFF0F766E),
+                    bgGradient = listOf(Color(0xFFF0FDFA), Color(0xFFCCFBF1).copy(alpha = 0.6f)),
+                    borderColor = Color(0xFF99F6E4),
+                    onClick = { onOpenInputPresensiKegiatan(null, todayKey, false) },
+                    testTag = "tile_presensi_input",
+                    modifier = Modifier.weight(1f)
+                )
+                CartoonMenuCard(
+                    title = if (isEn) "Today's Attendance" else "Presensi Hari Ini",
+                    subtitle = if (isEn) "Live status & quick edit" else "Rekap & Ubah Cepat",
+                    imageRes = R.drawable.img_menu_checklist_puasa,
+                    badgeText = if (todaySummary.totalCount > 0) {
+                        "${todaySummary.hadirCount}/${todaySummary.totalCount}"
+                    } else {
+                        if (isEn) "Today" else "Hari Ini"
+                    },
+                    badgeBg = Color(0xFFD1FAE5),
+                    badgeColor = Color(0xFF047857),
+                    bgGradient = listOf(Color(0xFFECFDF5), Color(0xFFD1FAE5).copy(alpha = 0.6f)),
+                    borderColor = Color(0xFFA7F3D0),
+                    onClick = onOpenPresensiHariIni,
+                    testTag = "tile_presensi_hari_ini",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CartoonMenuCard(
+                    title = if (isEn) "Recap & Calendar" else "Rekap & Kalender",
+                    subtitle = if (isEn) "Scroll dates, stats & PDF" else "Kalender Tanggal & PDF",
+                    imageRes = R.drawable.img_menu_daftar_puasa,
+                    badgeText = if (isEn) "Calendar" else "Kalender",
+                    badgeBg = Color(0xFFDBEAFE),
+                    badgeColor = Color(0xFF1D4ED8),
+                    bgGradient = listOf(Color(0xFFEFF6FF), Color(0xFFDBEAFE).copy(alpha = 0.6f)),
+                    borderColor = Color(0xFFBFDBFE),
+                    onClick = onOpenPresensiRekap,
+                    testTag = "tile_presensi_rekap",
+                    modifier = Modifier.weight(1f)
+                )
+                CartoonMenuCard(
+                    title = if (isEn) "Activity Categories" else "Kategori Kegiatan",
+                    subtitle = if (canManageCategories) {
+                        if (isEn) "Add or edit categories" else "Tambah & Kelola Jenis"
+                    } else {
+                        if (isEn) "School Admin & Main Admin" else "Khusus Admin Sekolah"
+                    },
+                    imageRes = R.drawable.img_menu_jurnal_aturan,
+                    badgeText = if (canManageCategories) {
+                        "${activeCats.size} ${if (isEn) "Active" else "Aktif"}"
+                    } else {
+                        if (isEn) "Admin Only" else "Admin Only"
+                    },
+                    badgeBg = if (canManageCategories) Color(0xFFEDE9FE) else Color(0xFFF1F5F9),
+                    badgeColor = if (canManageCategories) Color(0xFF5B21B6) else Color(0xFF475569),
+                    bgGradient = listOf(Color(0xFFF5F3FF), Color(0xFFEDE9FE).copy(alpha = 0.6f)),
+                    borderColor = Color(0xFFDDD6FE),
+                    onClick = onOpenPresensiKategori,
+                    testTag = "tile_presensi_kategori",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+
+    item(key = "hub_presensi_today_header") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isEn) {
+                    "Today's Logged Activities (${todaySummary.categoriesHeld.size})"
+                } else {
+                    "Kegiatan Tercatat Hari Ini (${todaySummary.categoriesHeld.size})"
+                },
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (todaySummary.totalCount > 0) {
+                Text(
+                    text = if (isEn) "View All" else "Lihat Semua",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF0F766E),
+                    modifier = Modifier
+                        .clickable(onClick = onOpenPresensiHariIni)
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+
+    if (todaySummary.categoriesHeld.isEmpty()) {
+        item(key = "hub_presensi_empty") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (isEn) {
+                            "No activity attendance recorded yet today."
+                        } else {
+                            "Belum ada presensi kegiatan tercatat hari ini."
+                        },
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (isEn) {
+                            "Choose an activity and mark students in one tap or scan their student QR card."
+                        } else {
+                            "Pilih jenis kegiatan lalu tandai kehadiran siswa sekali ketuk atau scan QR kartu anak asuh."
+                        },
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { onOpenInputPresensiKegiatan(null, todayKey, true) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                            modifier = Modifier.testTag("btn_hub_presensi_scan_empty")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.QrCodeScanner,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isEn) "Scan QR Check-in" else "Scan QR Kartu Anak", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { onOpenInputPresensiKegiatan(null, todayKey, false) },
+                            modifier = Modifier.testTag("btn_hub_presensi_manual_empty")
+                        ) {
+                            Text(if (isEn) "Manual Input" else "Input Manual", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        items(todaySummary.categoriesHeld, key = { "hub_presensi_cat_${it.categoryId}_${it.categoryName}" }) { catSummary ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenPresensiHariIni)
+                    .testTag("card_hub_presensi_cat_${catSummary.categoryId}"),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = catSummary.categoryName,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val sessionSubtitle = buildString {
+                                if (catSummary.sessionTitles.isNotEmpty()) {
+                                    append(catSummary.sessionTitles.joinToString(", "))
+                                }
+                                if (catSummary.recorders.isNotEmpty()) {
+                                    if (isNotEmpty()) append(" • ")
+                                    append(catSummary.recorders.take(2).joinToString(", "))
+                                }
+                            }
+                            if (sessionSubtitle.isNotBlank()) {
+                                Text(
+                                    text = sessionSubtitle,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFFCCFBF1)
+                        ) {
+                            Text(
+                                text = "${catSummary.hadirPercent}% Hadir",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF0F766E),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "H: ${catSummary.hadirCount}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF059669)
+                        )
+                        Text(
+                            text = "I: ${catSummary.izinCount}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0284C7)
+                        )
+                        Text(
+                            text = "S: ${catSummary.sakitCount}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFD97706)
+                        )
+                        Text(
+                            text = "A: ${catSummary.alfaCount}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFDC2626)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 internal fun LazyListScope.haidCategoryItems(
     isEn: Boolean,

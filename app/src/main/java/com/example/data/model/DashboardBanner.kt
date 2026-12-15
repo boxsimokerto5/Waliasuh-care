@@ -182,6 +182,15 @@ enum class DashboardBannerFeatureTarget(
         groupId = "Pelanggaran",
         groupEn = "Violations"
     ),
+
+    // Presensi Kegiatan Siswa
+    FEATURE_PRESENSI_KEGIATAN_HUB(
+        key = "FEATURE_PRESENSI_KEGIATAN_HUB",
+        labelId = "Menu Presensi Kegiatan Siswa",
+        labelEn = "Student Activity Attendance Hub",
+        groupId = "Presensi Kegiatan",
+        groupEn = "Activities"
+    ),
     FEATURE_INPUT_MENGAJI(
         key = "FEATURE_INPUT_MENGAJI",
         labelId = "Input Setoran Mengaji",

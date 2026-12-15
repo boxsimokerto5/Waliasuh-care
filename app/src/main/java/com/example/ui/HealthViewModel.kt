@@ -6,6 +6,11 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.database.AppDatabase
+import com.example.data.model.ActivityAttendanceHelper
+import com.example.data.model.ActivityAttendanceRecord
+import com.example.data.model.ActivityAttendanceStatus
+import com.example.data.model.ActivityCategory
+import com.example.data.model.ActivityTargetScope
 import com.example.data.model.BibleBookmark
 import com.example.data.model.BibleCatalog
 import com.example.data.model.BibleNote
@@ -294,7 +299,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             db.hinduWorshipDao(),
             db.hinduWorshipLocalSaveDao(),
             db.hinduScriptureDao(),
-            db.pelanggaranRuleDao()
+            db.pelanggaranRuleDao(),
+            db.activityCategoryDao(),
+            db.activityAttendanceDao()
         )
     }
 
@@ -850,6 +857,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                                 activeCode,
                                 repository
                             )
+                            PocketBaseSyncManager.syncActivityAttendanceOnlineQuietly(
+                                getApplication(),
+                                activeCode,
+                                repository
+                            )
                         }
                         if (_currentUserRole.value == UserRole.WALI) {
                             PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
@@ -1174,10 +1186,23 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                                         repository
                                     )
                                 }
+                            } else if (trigger == "activity_categories" || trigger == "activity_attendance_records") {
+                                if (role == UserRole.WALI || role == UserRole.ADMIN) {
+                                    PocketBaseSyncManager.syncActivityAttendanceOnlineQuietly(
+                                        getApplication(),
+                                        activeCode,
+                                        repository
+                                    )
+                                }
                             } else {
                                 runUnifiedSchoolCloudSync(activeCode)
                                 if (role == UserRole.WALI || role == UserRole.ADMIN) {
                                     PocketBaseSyncManager.syncPelanggaranOnlineQuietly(
+                                        getApplication(),
+                                        activeCode,
+                                        repository
+                                    )
+                                    PocketBaseSyncManager.syncActivityAttendanceOnlineQuietly(
                                         getApplication(),
                                         activeCode,
                                         repository
@@ -13373,6 +13398,370 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 PocketBaseSyncManager.uploadSinglePelanggaranRecord(getApplication(), updatedRecord)
                 PocketBaseSyncManager.uploadSinglePelanggaranLog(getApplication(), pLog)
             }
+        }
+    }
+
+    // =====================================================================
+    // MODUL PRESENSI KEGIATAN (KATEGORI ADMIN + INPUT + REKAP KALENDER)
+    // =====================================================================
+
+    val activityCategories: StateFlow<List<ActivityCategory>> = combine(
+        repository.allActivityCategories,
+        _schoolProfile
+    ) { allCats, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        allCats
+            .filter { !it.isDeleted && it.schoolId.equals(tenant, ignoreCase = true) }
+            .sortedWith(
+                compareBy<ActivityCategory> { !it.isActive }
+                    .thenBy { it.sortOrder }
+                    .thenBy { it.name.lowercase() }
+            )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val activeActivityCategories: StateFlow<List<ActivityCategory>> = combine(
+        activityCategories
+    ) { arr ->
+        arr[0].filter { it.isActive }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val activityAttendanceRecords: StateFlow<List<ActivityAttendanceRecord>> = combine(
+        repository.allActivityAttendanceRecords,
+        _schoolProfile
+    ) { allRecs, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        allRecs
+            .filter { !it.isDeleted && it.schoolId.equals(tenant, ignoreCase = true) }
+            .sortedWith(
+                compareByDescending<ActivityAttendanceRecord> { it.dateKey }
+                    .thenByDescending { it.updatedAt }
+                    .thenBy { it.studentName.lowercase() }
+            )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun canManageActivityCategories(): Boolean {
+        val role = _currentUserRole.value
+        return role == UserRole.ADMIN ||
+            role == UserRole.SUPERADMIN ||
+            isAnakAdminSekolah.value ||
+            isAnakSuperAdmin.value
+    }
+
+    fun ensureActivityCategoriesSeeded(schoolId: String = _schoolProfile.value.tenantCode) {
+        val tenant = schoolId.trim().ifBlank { "SRT1-KDR" }
+        viewModelScope.launch {
+            val existing = repository.getActivityCategoriesBySchoolList(tenant)
+            if (existing.isEmpty()) {
+                val now = System.currentTimeMillis()
+                val seeded = ActivityAttendanceHelper.defaultCategoriesForSchool(
+                    schoolId = tenant,
+                    actorName = _waliName.value.trim().ifBlank { "Admin Sekolah" },
+                    nowMillis = now
+                ).map { cat ->
+                    cat.copy(
+                        id = com.example.data.remote.pocketbase.PbActivityCategoryDto.deterministicId(
+                            tenant,
+                            cat.name
+                        )
+                    )
+                }
+                repository.insertAllActivityCategories(seeded)
+                if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                    PocketBaseSyncManager.uploadActivityCategories(getApplication(), seeded)
+                }
+            }
+        }
+    }
+
+    fun saveActivityCategory(
+        existing: ActivityCategory?,
+        name: String,
+        description: String,
+        targetScope: ActivityTargetScope,
+        accentHex: String,
+        isActive: Boolean = true,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        if (!canManageActivityCategories()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin or Main Admin can add or edit activity categories."
+                else "Hanya Admin Sekolah dan Admin Utama yang dapat menambahkan atau mengubah kategori kegiatan."
+            )
+            return
+        }
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) {
+            onResult(
+                false,
+                if (isEn) "Category name is required." else "Nama kategori kegiatan wajib diisi."
+            )
+            return
+        }
+        val cleanDesc = description.trim()
+        val cleanHex = accentHex.trim().ifBlank { "#0F766E" }
+
+        viewModelScope.launch {
+            val tenant = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+            val currentAll = repository.getActivityCategoriesBySchoolList(tenant)
+            val duplicate = currentAll.firstOrNull {
+                !it.isDeleted &&
+                    it.name.trim().equals(cleanName, ignoreCase = true) &&
+                    it.id != (existing?.id ?: -1L)
+            }
+            if (duplicate != null) {
+                onResult(
+                    false,
+                    if (isEn) "Category \"$cleanName\" already exists."
+                    else "Kategori \"$cleanName\" sudah ada. Gunakan nama lain atau edit kategori tersebut."
+                )
+                return@launch
+            }
+            val now = System.currentTimeMillis()
+            val actorName = _waliName.value.trim().ifBlank { "Admin Sekolah" }
+            val nextSort = existing?.sortOrder
+                ?: ((currentAll.filter { !it.isDeleted }.maxOfOrNull { it.sortOrder } ?: 0) + 1)
+            val targetId = existing?.id?.takeIf { it > 0L }
+                ?: com.example.data.remote.pocketbase.PbActivityCategoryDto.deterministicId(tenant, cleanName)
+            val saved = ActivityCategory(
+                id = targetId,
+                schoolId = tenant,
+                name = cleanName,
+                description = cleanDesc,
+                targetScope = targetScope.code,
+                accentHex = cleanHex,
+                sortOrder = nextSort,
+                isActive = isActive,
+                isDefault = existing?.isDefault ?: false,
+                createdBy = existing?.createdBy?.ifBlank { actorName } ?: actorName,
+                updatedBy = actorName,
+                isDeleted = false,
+                createdAt = existing?.createdAt?.takeIf { it > 0L } ?: now,
+                updatedAt = maxOf(now, (existing?.updatedAt ?: 0L) + 1L)
+            )
+            repository.insertActivityCategory(saved)
+            onResult(
+                true,
+                if (existing != null) {
+                    if (isEn) "Category \"$cleanName\" updated." else "Kategori \"$cleanName\" diperbarui."
+                } else {
+                    if (isEn) "Category \"$cleanName\" added." else "Kategori kegiatan \"$cleanName\" ditambahkan."
+                }
+            )
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSingleActivityCategory(getApplication(), saved)
+            }
+        }
+    }
+
+    fun toggleActivityCategoryActive(
+        category: ActivityCategory,
+        isActive: Boolean,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        if (!canManageActivityCategories()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin or Main Admin can change categories."
+                else "Hanya Admin Sekolah dan Admin Utama yang dapat mengubah status kategori."
+            )
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val actorName = _waliName.value.trim().ifBlank { "Admin Sekolah" }
+            val updated = category.copy(
+                isActive = isActive,
+                updatedBy = actorName,
+                updatedAt = maxOf(now, category.updatedAt + 1L)
+            )
+            repository.insertActivityCategory(updated)
+            onResult(
+                true,
+                if (isActive) {
+                    if (isEn) "\"${category.name}\" enabled." else "Kategori \"${category.name}\" diaktifkan."
+                } else {
+                    if (isEn) "\"${category.name}\" disabled." else "Kategori \"${category.name}\" dinonaktifkan."
+                }
+            )
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSingleActivityCategory(getApplication(), updated)
+            }
+        }
+    }
+
+    fun deleteActivityCategory(
+        category: ActivityCategory,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        if (!canManageActivityCategories()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin or Main Admin can delete categories."
+                else "Hanya Admin Sekolah dan Admin Utama yang dapat menghapus kategori kegiatan."
+            )
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val actorName = _waliName.value.trim().ifBlank { "Admin Sekolah" }
+            val deleted = category.copy(
+                isDeleted = true,
+                isActive = false,
+                updatedBy = actorName,
+                updatedAt = maxOf(now, category.updatedAt + 1L)
+            )
+            repository.insertActivityCategory(deleted)
+            onResult(
+                true,
+                if (isEn) "Category \"${category.name}\" removed."
+                else "Kategori \"${category.name}\" dihapus."
+            )
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSingleActivityCategory(getApplication(), deleted)
+            }
+        }
+    }
+
+    fun saveBatchActivityAttendance(
+        category: ActivityCategory,
+        dateKey: String,
+        sessionTitle: String,
+        students: List<ChildStudent>,
+        statusByStudentKey: Map<String, ActivityAttendanceStatus>,
+        notesByStudentKey: Map<String, String> = emptyMap(),
+        inputMethod: String = ActivityAttendanceHelper.METHOD_MANUAL,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        val entriesToSave = students.mapNotNull { st ->
+            val key = ActivityAttendanceHelper.studentMatchKey(st)
+            val stStatus = statusByStudentKey[key] ?: return@mapNotNull null
+            Triple(st, stStatus, notesByStudentKey[key].orEmpty().trim())
+        }
+        if (entriesToSave.isEmpty()) {
+            onResult(
+                false,
+                if (isEn) "Mark at least one student first." else "Pilih status presensi minimal 1 siswa terlebih dahulu."
+            )
+            return
+        }
+
+        viewModelScope.launch {
+            val tenant = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+            val cleanDateKey = dateKey.trim().ifBlank { ActivityAttendanceHelper.todayDateKey() }
+            val dateMillis = ActivityAttendanceHelper.startOfDayMillis(cleanDateKey)
+            val now = System.currentTimeMillis()
+            val actorName = _waliName.value.trim().ifBlank { "Wali Asuh" }
+            val actorUsername = _currentUsername.value.orEmpty().trim()
+            val existingDayCat = repository.getActivityAttendanceRecordsBySchoolList(tenant)
+                .filter { it.categoryId == category.id && it.dateKey == cleanDateKey }
+
+            val savedList = entriesToSave.map { (st, stStatus, noteText) ->
+                val studentKey = ActivityAttendanceHelper.studentMatchKey(st)
+                val existing = existingDayCat.firstOrNull { ActivityAttendanceHelper.matchesStudent(it, st) }
+                val recId = existing?.id?.takeIf { it > 0L }
+                    ?: com.example.data.remote.pocketbase.PbActivityAttendanceRecordDto.deterministicId(
+                        schoolId = tenant,
+                        categoryId = category.id,
+                        dateKey = cleanDateKey,
+                        studentKey = studentKey
+                    )
+                ActivityAttendanceRecord(
+                    id = recId,
+                    schoolId = tenant,
+                    categoryId = category.id,
+                    categoryName = category.name,
+                    dateKey = cleanDateKey,
+                    activityDate = dateMillis,
+                    sessionTitle = sessionTitle.trim(),
+                    studentId = st.id,
+                    studentName = st.name,
+                    studentNik = com.example.util.StudentCsvParser.cleanDigitsOnly(st.nik),
+                    studentNis = st.nis,
+                    studentClass = st.classGrade,
+                    studentDorm = st.dormitory,
+                    studentJenjang = ActivityAttendanceHelper.detectStudentJenjang(st),
+                    studentGender = st.gender.ifBlank { "L" },
+                    status = stStatus.code,
+                    notes = noteText,
+                    inputMethod = inputMethod,
+                    recordedByUsername = actorUsername,
+                    recordedByName = actorName,
+                    isDeleted = false,
+                    createdAt = existing?.createdAt?.takeIf { it > 0L } ?: now,
+                    updatedAt = maxOf(now, (existing?.updatedAt ?: 0L) + 1L)
+                )
+            }
+            repository.insertAllActivityAttendanceRecords(savedList)
+            onResult(
+                true,
+                if (isEn) "${savedList.size} activity attendance records saved."
+                else "${savedList.size} presensi ${category.name} tersimpan."
+            )
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadActivityAttendanceRecords(getApplication(), savedList)
+            }
+        }
+    }
+
+    fun saveSingleActivityAttendance(
+        category: ActivityCategory,
+        dateKey: String,
+        sessionTitle: String,
+        student: ChildStudent,
+        status: ActivityAttendanceStatus,
+        notes: String = "",
+        inputMethod: String = ActivityAttendanceHelper.METHOD_MANUAL,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val key = ActivityAttendanceHelper.studentMatchKey(student)
+        saveBatchActivityAttendance(
+            category = category,
+            dateKey = dateKey,
+            sessionTitle = sessionTitle,
+            students = listOf(student),
+            statusByStudentKey = mapOf(key to status),
+            notesByStudentKey = mapOf(key to notes),
+            inputMethod = inputMethod,
+            onResult = onResult
+        )
+    }
+
+    fun deleteActivityAttendanceRecord(
+        record: ActivityAttendanceRecord,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val deleted = record.copy(
+                isDeleted = true,
+                updatedAt = maxOf(now, record.updatedAt + 1L)
+            )
+            repository.insertActivityAttendanceRecord(deleted)
+            onResult(
+                true,
+                if (isEn) "Attendance record removed." else "Catatan presensi dihapus."
+            )
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                PocketBaseSyncManager.uploadSingleActivityAttendanceRecord(getApplication(), deleted)
+            }
+        }
+    }
+
+    fun syncActivityAttendanceOnlineQuietly() {
+        if (isUnitTestEnvironment() || !PocketBaseConfig.isConfigured(getApplication())) return
+        val activeSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+        viewModelScope.launch {
+            PocketBaseSyncManager.syncActivityAttendanceOnlineQuietly(
+                getApplication(),
+                activeSchool,
+                repository
+            )
         }
     }
 }

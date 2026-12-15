@@ -475,6 +475,8 @@ private fun WaliAsuhCareAppContent(
     val hinduWorshipRecords by viewModel.hinduWorshipRecords.collectAsStateWithLifecycle()
     val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
     val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
+    val activityCategories by viewModel.activityCategories.collectAsStateWithLifecycle()
+    val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
     val waliGalleryPosts by viewModel.waliGalleryPosts.collectAsStateWithLifecycle()
     val deletionLogs by viewModel.deletionLogs.collectAsStateWithLifecycle()
     val unreadDeletionLogsCount by viewModel.unreadDeletionLogsCount.collectAsStateWithLifecycle()
@@ -1332,6 +1334,31 @@ private fun WaliAsuhCareAppContent(
                 onOpenPelanggaranStudentDetail = { student ->
                     TopOnAdManager.onUserActionClick(context)
                     dashboardModalState.pelanggaranStudentForDetail = student
+                },
+                activityCategories = activityCategories,
+                activityAttendanceRecords = activityAttendanceRecords,
+                canManageActivityCategories = currentUserRole == UserRole.ADMIN ||
+                    currentUserRole == UserRole.SUPERADMIN ||
+                    isAnakSuperAdmin ||
+                    isAnakAdminSekolah,
+                onOpenInputPresensiKegiatan = { catId, dateKey, autoScanner ->
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.activityInputPreselectedCategoryId = catId
+                    dashboardModalState.activityInputInitialDateKey = dateKey
+                    dashboardModalState.activityInputAutoOpenScanner = autoScanner
+                    dashboardModalState.showActivityInputSheet = true
+                },
+                onOpenPresensiHariIni = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showActivityTodaySheet = true
+                },
+                onOpenPresensiRekap = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showActivityRecapCalendarSheet = true
+                },
+                onOpenPresensiKategori = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showActivityCategoryManagerSheet = true
                 }
             )
         }

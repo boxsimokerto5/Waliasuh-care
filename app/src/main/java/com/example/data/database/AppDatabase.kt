@@ -58,6 +58,10 @@ import com.example.data.dao.WaliGalleryLocalSaveDao
 import com.example.data.dao.WaliGalleryPostDao
 import com.example.data.dao.WaliScheduleEntryDao
 import com.example.data.dao.WaliShiftCodeDao
+import com.example.data.dao.ActivityAttendanceDao
+import com.example.data.dao.ActivityCategoryDao
+import com.example.data.model.ActivityAttendanceRecord
+import com.example.data.model.ActivityCategory
 import com.example.data.model.BibleBookmark
 import com.example.data.model.BibleNote
 import com.example.data.model.ChatMediaLocalSave
@@ -143,9 +147,11 @@ import com.example.data.model.WaliShiftCode
         HinduWorshipRecord::class,
         HinduWorshipLocalSave::class,
         HinduScriptureBookmark::class,
-        HinduScriptureNote::class
+        HinduScriptureNote::class,
+        ActivityCategory::class,
+        ActivityAttendanceRecord::class
     ],
-    version = 50,
+    version = 51,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -192,6 +198,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun hinduWorshipDao(): HinduWorshipDao
     abstract fun hinduWorshipLocalSaveDao(): HinduWorshipLocalSaveDao
     abstract fun hinduScriptureDao(): HinduScriptureDao
+    abstract fun activityCategoryDao(): ActivityCategoryDao
+    abstract fun activityAttendanceDao(): ActivityAttendanceDao
 
     companion object {
         @Volatile
@@ -1477,6 +1485,60 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_50_51 = object : androidx.room.migration.Migration(50, 51) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS activity_categories (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        schoolId TEXT NOT NULL DEFAULT 'SRT1-KDR',
+                        name TEXT NOT NULL DEFAULT '',
+                        description TEXT NOT NULL DEFAULT '',
+                        targetScope TEXT NOT NULL DEFAULT 'ALL',
+                        accentHex TEXT NOT NULL DEFAULT '#0F766E',
+                        sortOrder INTEGER NOT NULL DEFAULT 1,
+                        isActive INTEGER NOT NULL DEFAULT 1,
+                        isDefault INTEGER NOT NULL DEFAULT 0,
+                        createdBy TEXT NOT NULL DEFAULT 'Admin Sekolah',
+                        updatedBy TEXT NOT NULL DEFAULT 'Admin Sekolah',
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS activity_attendance_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        schoolId TEXT NOT NULL DEFAULT 'SRT1-KDR',
+                        categoryId INTEGER NOT NULL DEFAULT 0,
+                        categoryName TEXT NOT NULL DEFAULT '',
+                        dateKey TEXT NOT NULL DEFAULT '',
+                        activityDate INTEGER NOT NULL DEFAULT 0,
+                        sessionTitle TEXT NOT NULL DEFAULT '',
+                        studentId INTEGER NOT NULL DEFAULT 0,
+                        studentName TEXT NOT NULL DEFAULT '',
+                        studentNik TEXT NOT NULL DEFAULT '',
+                        studentNis TEXT NOT NULL DEFAULT '',
+                        studentClass TEXT NOT NULL DEFAULT '',
+                        studentDorm TEXT NOT NULL DEFAULT '',
+                        studentJenjang TEXT NOT NULL DEFAULT '',
+                        studentGender TEXT NOT NULL DEFAULT 'L',
+                        status TEXT NOT NULL DEFAULT 'HADIR',
+                        notes TEXT NOT NULL DEFAULT '',
+                        inputMethod TEXT NOT NULL DEFAULT 'MANUAL',
+                        recordedByUsername TEXT NOT NULL DEFAULT '',
+                        recordedByName TEXT NOT NULL DEFAULT 'Wali Asuh',
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val appContext = context.applicationContext
@@ -1527,7 +1589,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_46_47,
                         MIGRATION_47_48,
                         MIGRATION_48_49,
-                        MIGRATION_49_50
+                        MIGRATION_49_50,
+                        MIGRATION_50_51
                     )
                     .addCallback(DatabaseCallback(appContext))
                     .fallbackToDestructiveMigration()

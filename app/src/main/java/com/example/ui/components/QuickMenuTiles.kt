@@ -145,6 +145,13 @@ fun dashboardIconUiMeta(key: DashboardIconKey, isEn: Boolean): DashboardIconUiMe
             tileBg = Color(0xFFFFF1F2),
             tileBorder = Color(0xFFFECDD3)
         )
+        DashboardIconKey.PRESENSI_KEGIATAN -> DashboardIconUiMeta(
+            key = key,
+            title = if (isEn) "Activities" else "Presensi Kegiatan",
+            imageRes = R.drawable.img_menu_presensi_kegiatan_1797351041124,
+            tileBg = Color(0xFFF0FDFA),
+            tileBorder = Color(0xFF99F6E4)
+        )
         DashboardIconKey.JADWAL_WALI -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Duty Roster" else "Jadwal",
@@ -292,6 +299,7 @@ fun QuickMenuTiles(
     konselingTotalCount: Int = 0,
     pelanggaranActiveCount: Int = 0,
     pelanggaranUrgentSlaCount: Int = 0,
+    presensiTodayCount: Int = 0,
     unreadInfoPentingCount: Int = 0,
     bibleSavedCount: Int = 0,
     sharedJournalCount: Int = 0,
@@ -492,6 +500,19 @@ fun QuickMenuTiles(
                     badgeBg = pelanggaranBadgeBg,
                     testTag = "category_pelanggaran",
                     onClick = { onOpenCategoryHub(DashboardCategoryHub.PELANGGARAN) }
+                )
+            }
+            DashboardIconKey.PRESENSI_KEGIATAN -> {
+                val presensiBadge = when {
+                    presensiTodayCount > 0 -> "$presensiTodayCount ${if (isEn) "Today" else "Hari Ini"}"
+                    else -> if (isEn) "Activity" else "Kegiatan"
+                }
+                GridTileSpec(
+                    meta = meta,
+                    badgeText = presensiBadge,
+                    badgeBg = Color(0xFF0F766E),
+                    testTag = "category_presensi_kegiatan",
+                    onClick = { onOpenCategoryHub(DashboardCategoryHub.PRESENSI_KEGIATAN) }
                 )
             }
             DashboardIconKey.JADWAL_WALI -> {

@@ -281,6 +281,7 @@ fun AdminScreen(
     val isAnakSuperAdmin by viewModel.isAnakSuperAdmin.collectAsStateWithLifecycle()
     val kesepakatanCategories by viewModel.kesepakatanCategories.collectAsStateWithLifecycle()
     val canManageKesepakatanBersama by viewModel.canManageKesepakatanBersama.collectAsStateWithLifecycle()
+    val activityCategories by viewModel.activityCategories.collectAsStateWithLifecycle()
     val isUploadingStudentPhoto by viewModel.isUploadingStudentPhoto.collectAsStateWithLifecycle()
 
     var showInfoPentingSheet by remember { mutableStateOf(false) }
@@ -319,9 +320,16 @@ fun AdminScreen(
     var showAdminClaimHinduSheet by remember { mutableStateOf(false) }
     var showKelolaPasalPelanggaranSheet by remember { mutableStateOf(false) }
     var showKesepakatanBersamaSheet by remember { mutableStateOf(false) }
+    var showKelolaKategoriKegiatanSheet by remember { mutableStateOf(false) }
     LaunchedEffect(showKesepakatanBersamaSheet) {
         if (showKesepakatanBersamaSheet) {
             viewModel.syncKesepakatanBersamaOnlineQuietly()
+        }
+    }
+    LaunchedEffect(showKelolaKategoriKegiatanSheet, schoolProfile.tenantCode) {
+        if (showKelolaKategoriKegiatanSheet) {
+            viewModel.ensureActivityCategoriesSeeded(schoolProfile.tenantCode)
+            viewModel.syncActivityAttendanceOnlineQuietly()
         }
     }
     var showSecurityMaintenanceSheet by remember { mutableStateOf(false) }
@@ -1122,12 +1130,14 @@ fun AdminScreen(
                             hinduCount = hinduSchoolStudents.size,
                             pelanggaranRulesCount = activePelanggaranRuleSpecs.size,
                             kesepakatanCount = kesepakatanCategories.size,
+                            activityCategoriesCount = activityCategories.count { !it.isDeleted && it.isActive },
                             isEn = isEn,
                             onSelectTab = { tabIdx -> activeAdminPage = tabIdx },
                             onOpenClaimChristian = { showAdminClaimChristianSheet = true },
                             onOpenClaimHindu = { showAdminClaimHinduSheet = true },
                             onOpenKelolaPasalPelanggaran = { showKelolaPasalPelanggaranSheet = true },
                             onOpenKesepakatanBersama = { showKesepakatanBersamaSheet = true },
+                            onOpenKelolaKategoriKegiatan = { showKelolaKategoriKegiatanSheet = true },
                             onOpenSchoolProfile = { showEditSchoolDialog = true },
                             onOpenCsvBackupSheet = { showCsvBackupSheet = true },
                             onOpenSecuritySheet = { showSecurityMaintenanceSheet = true }
@@ -5484,6 +5494,36 @@ fun AdminScreen(
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             }
+        )
+    }
+
+    if (showKelolaKategoriKegiatanSheet) {
+        com.example.ui.dialogs.ActivityCategoryManagerSheet(
+            categories = activityCategories,
+            canManageCategories = true,
+            onSaveCategory = { existing, name, description, targetScope, accentHex, isActive ->
+                viewModel.saveActivityCategory(
+                    existing = existing,
+                    name = name,
+                    description = description,
+                    targetScope = targetScope,
+                    accentHex = accentHex,
+                    isActive = isActive
+                ) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onToggleActive = { category, active ->
+                viewModel.toggleActivityCategoryActive(category, active) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDeleteCategory = { category ->
+                viewModel.deleteActivityCategory(category) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { showKelolaKategoriKegiatanSheet = false }
         )
     }
 

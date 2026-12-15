@@ -10,6 +10,8 @@ import android.os.Build
 import android.provider.OpenableColumns
 import android.util.Log
 import java.io.File
+import com.example.data.model.ActivityAttendanceRecord
+import com.example.data.model.ActivityCategory
 import com.example.data.model.BibleBookmark
 import com.example.data.model.BibleNote
 import com.example.data.model.ChildStudent
@@ -7028,6 +7030,248 @@ object PocketBaseSyncManager {
             syncPelanggaranRulesMerged(service, cleanSchoolId, filter, repository)
             syncPelanggaranRecordsMerged(service, cleanSchoolId, filter, repository)
             syncPelanggaranLogsMerged(service, cleanSchoolId, filter, repository)
+        }
+    }
+
+    // --- Modul Presensi Kegiatan (Kategori & Kehadiran Kegiatan) ---
+    suspend fun uploadSingleActivityCategory(context: Context, category: ActivityCategory): Boolean =
+        withContext(Dispatchers.IO) {
+            if (!PocketBaseConfig.isConfigured(context)) return@withContext false
+            try {
+                val service = PocketBaseClient.getService(context) ?: return@withContext false
+                val probe = service.listActivityCategories(page = 1, perPage = 1, filter = buildSchoolFilter(category.schoolId))
+                if (probe.code() == 404) {
+                    val mirrorDto = PbActivityCategoryDto.toMirrorJournalDto(category)
+                    return@withContext upsertSingleDto(service, "shared_journal_notes", mirrorDto.id!!, mirrorDto)
+                }
+                val dto = PbActivityCategoryDto.fromDomain(category)
+                upsertSingleDto(service, "activity_categories", dto.id!!, dto)
+            } catch (e: Exception) {
+                Log.e(TAG, "Silent error uploadSingleActivityCategory ke PocketBase", e)
+                false
+            }
+        }
+
+    suspend fun uploadActivityCategories(context: Context, categories: List<ActivityCategory>): Boolean =
+        withContext(Dispatchers.IO) {
+            if (categories.isEmpty() || !PocketBaseConfig.isConfigured(context)) return@withContext false
+            try {
+                val service = PocketBaseClient.getService(context) ?: return@withContext false
+                val schoolId = categories.first().schoolId
+                val probe = service.listActivityCategories(page = 1, perPage = 1, filter = buildSchoolFilter(schoolId))
+                if (probe.code() == 404) {
+                    val pairs = categories.map { item ->
+                        val dto = PbActivityCategoryDto.toMirrorJournalDto(item)
+                        dto.id!! to dto
+                    }
+                    upsertBatchOrFallback(service, "shared_journal_notes", pairs)
+                } else {
+                    val pairs = categories.map { item ->
+                        val dto = PbActivityCategoryDto.fromDomain(item)
+                        dto.id!! to dto
+                    }
+                    upsertBatchOrFallback(service, "activity_categories", pairs)
+                }
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "Silent error uploadActivityCategories ke PocketBase", e)
+                false
+            }
+        }
+
+    suspend fun uploadSingleActivityAttendanceRecord(
+        context: Context,
+        record: ActivityAttendanceRecord
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!PocketBaseConfig.isConfigured(context)) return@withContext false
+        try {
+            val service = PocketBaseClient.getService(context) ?: return@withContext false
+            val probe = service.listActivityAttendanceRecords(page = 1, perPage = 1, filter = buildSchoolFilter(record.schoolId))
+            if (probe.code() == 404) {
+                val mirrorDto = PbActivityAttendanceRecordDto.toMirrorJournalDto(record)
+                return@withContext upsertSingleDto(service, "shared_journal_notes", mirrorDto.id!!, mirrorDto)
+            }
+            val dto = PbActivityAttendanceRecordDto.fromDomain(record)
+            upsertSingleDto(service, "activity_attendance_records", dto.id!!, dto)
+        } catch (e: Exception) {
+            Log.e(TAG, "Silent error uploadSingleActivityAttendanceRecord ke PocketBase", e)
+            false
+        }
+    }
+
+    suspend fun uploadActivityAttendanceRecords(
+        context: Context,
+        records: List<ActivityAttendanceRecord>
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (records.isEmpty() || !PocketBaseConfig.isConfigured(context)) return@withContext false
+        try {
+            val service = PocketBaseClient.getService(context) ?: return@withContext false
+            val schoolId = records.first().schoolId
+            val probe = service.listActivityAttendanceRecords(page = 1, perPage = 1, filter = buildSchoolFilter(schoolId))
+            if (probe.code() == 404) {
+                val pairs = records.map { item ->
+                    val dto = PbActivityAttendanceRecordDto.toMirrorJournalDto(item)
+                    dto.id!! to dto
+                }
+                upsertBatchOrFallback(service, "shared_journal_notes", pairs)
+            } else {
+                val pairs = records.map { item ->
+                    val dto = PbActivityAttendanceRecordDto.fromDomain(item)
+                    dto.id!! to dto
+                }
+                upsertBatchOrFallback(service, "activity_attendance_records", pairs)
+            }
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Silent error uploadActivityAttendanceRecords ke PocketBase", e)
+            false
+        }
+    }
+
+    private suspend fun syncActivityCategoriesMerged(
+        service: PocketBaseService,
+        schoolId: String,
+        filter: String,
+        repository: HealthRepository
+    ) {
+        val localAll = repository.getActivityCategoriesBySchoolList(schoolId)
+        val firstResp = service.listActivityCategories(page = 1, perPage = 500, filter = filter)
+        val useMirrorFallback = firstResp.code() == 404
+
+        val remoteList: List<ActivityCategory> = if (useMirrorFallback) {
+            val notes = fetchAllPages { page ->
+                service.listSharedJournalNotes(page = page, perPage = 500, filter = filter)
+            }.getOrNull() ?: return
+            notes.mapNotNull { PbActivityCategoryDto.fromMirrorJournalDto(it, schoolId) }
+        } else {
+            if (!firstResp.isSuccessful) return
+            val allDtos = mutableListOf<PbActivityCategoryDto>()
+            val firstBody = firstResp.body() ?: return
+            allDtos.addAll(firstBody.items)
+            if (firstBody.totalPages > 1) {
+                var page = 2
+                while (page <= firstBody.totalPages) {
+                    val pageResp = service.listActivityCategories(page = page, perPage = 500, filter = filter)
+                    if (!pageResp.isSuccessful) break
+                    val pageBody = pageResp.body() ?: break
+                    allDtos.addAll(pageBody.items)
+                    if (pageBody.items.isEmpty()) break
+                    page++
+                }
+            }
+            allDtos.map { it.toDomainModel(schoolId) }
+        }
+
+        val localById = localAll.associateBy { it.id }
+        val remoteById = remoteList.associateBy { it.id }
+
+        val toInsertLocal = remoteList.filter { rem ->
+            val loc = localById[rem.id]
+            loc == null || rem.updatedAt >= loc.updatedAt
+        }
+        if (toInsertLocal.isNotEmpty()) {
+            repository.insertAllActivityCategories(toInsertLocal)
+        }
+
+        val toPushRemote = localAll.filter { loc ->
+            val rem = remoteById[loc.id]
+            rem == null || loc.updatedAt > rem.updatedAt
+        }
+        if (toPushRemote.isNotEmpty()) {
+            if (useMirrorFallback) {
+                val pairs = toPushRemote.map { item ->
+                    val dto = PbActivityCategoryDto.toMirrorJournalDto(item)
+                    dto.id!! to dto
+                }
+                upsertBatchOrFallback(service, "shared_journal_notes", pairs)
+            } else {
+                val pairs = toPushRemote.map { item ->
+                    val dto = PbActivityCategoryDto.fromDomain(item)
+                    dto.id!! to dto
+                }
+                upsertBatchOrFallback(service, "activity_categories", pairs)
+            }
+        }
+    }
+
+    private suspend fun syncActivityAttendanceRecordsMerged(
+        service: PocketBaseService,
+        schoolId: String,
+        filter: String,
+        repository: HealthRepository
+    ) {
+        val localAll = repository.getActivityAttendanceRecordsBySchoolList(schoolId)
+        val firstResp = service.listActivityAttendanceRecords(page = 1, perPage = 500, filter = filter)
+        val useMirrorFallback = firstResp.code() == 404
+
+        val remoteList: List<ActivityAttendanceRecord> = if (useMirrorFallback) {
+            val notes = fetchAllPages { page ->
+                service.listSharedJournalNotes(page = page, perPage = 500, filter = filter)
+            }.getOrNull() ?: return
+            notes.mapNotNull { PbActivityAttendanceRecordDto.fromMirrorJournalDto(it, schoolId) }
+        } else {
+            if (!firstResp.isSuccessful) return
+            val allDtos = mutableListOf<PbActivityAttendanceRecordDto>()
+            val firstBody = firstResp.body() ?: return
+            allDtos.addAll(firstBody.items)
+            if (firstBody.totalPages > 1) {
+                var page = 2
+                while (page <= firstBody.totalPages) {
+                    val pageResp = service.listActivityAttendanceRecords(page = page, perPage = 500, filter = filter)
+                    if (!pageResp.isSuccessful) break
+                    val pageBody = pageResp.body() ?: break
+                    allDtos.addAll(pageBody.items)
+                    if (pageBody.items.isEmpty()) break
+                    page++
+                }
+            }
+            allDtos.map { it.toDomainModel(schoolId) }
+        }
+
+        val localById = localAll.associateBy { it.id }
+        val remoteById = remoteList.associateBy { it.id }
+
+        val toInsertLocal = remoteList.filter { rem ->
+            val loc = localById[rem.id]
+            loc == null || rem.updatedAt >= loc.updatedAt
+        }
+        if (toInsertLocal.isNotEmpty()) {
+            repository.insertAllActivityAttendanceRecords(toInsertLocal)
+        }
+
+        val toPushRemote = localAll.filter { loc ->
+            val rem = remoteById[loc.id]
+            rem == null || loc.updatedAt > rem.updatedAt
+        }
+        if (toPushRemote.isNotEmpty()) {
+            if (useMirrorFallback) {
+                val pairs = toPushRemote.map { item ->
+                    val dto = PbActivityAttendanceRecordDto.toMirrorJournalDto(item)
+                    dto.id!! to dto
+                }
+                upsertBatchOrFallback(service, "shared_journal_notes", pairs)
+            } else {
+                val pairs = toPushRemote.map { item ->
+                    val dto = PbActivityAttendanceRecordDto.fromDomain(item)
+                    dto.id!! to dto
+                }
+                upsertBatchOrFallback(service, "activity_attendance_records", pairs)
+            }
+        }
+    }
+
+    suspend fun syncActivityAttendanceOnlineQuietly(
+        context: Context,
+        schoolId: String,
+        repository: HealthRepository
+    ) = withContext(Dispatchers.IO) {
+        if (!PocketBaseConfig.isConfigured(context)) return@withContext
+        val service = PocketBaseClient.getService(context) ?: return@withContext
+        val cleanSchoolId = schoolId.trim().ifBlank { "SRT1-KDR" }
+        val filter = buildSchoolFilter(cleanSchoolId)
+        runCatching {
+            syncActivityCategoriesMerged(service, cleanSchoolId, filter, repository)
+            syncActivityAttendanceRecordsMerged(service, cleanSchoolId, filter, repository)
         }
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
+import com.example.data.model.ActivityAttendanceHelper
 import com.example.data.model.ChildStudent
 import com.example.data.model.KonselingHelper
 import com.example.data.model.KonselingRecord
@@ -31,6 +32,7 @@ enum class DashboardCategoryHub {
     TABUNGAN,
     KONSELING,
     PELANGGARAN,
+    PRESENSI_KEGIATAN,
     JADWAL_WALI,
     SHOLAT,
     KRISTEN,
@@ -179,6 +181,19 @@ class DashboardModalState {
     var pelanggaranStudentForDetail by mutableStateOf<ChildStudent?>(null)
     var pelanggaranReadyPdf by mutableStateOf<File?>(null)
     var pelanggaranReadyPdfTitle by mutableStateOf("")
+
+    // Modul Presensi Kegiatan Siswa (Kategori Kegiatan, Input + Scan QR, Hari Ini & Rekap Kalender)
+    var showActivityInputSheet by mutableStateOf(false)
+    var activityInputPreselectedCategoryId by mutableStateOf<Long?>(null)
+    var activityInputInitialDateKey by mutableStateOf(ActivityAttendanceHelper.todayDateKey())
+    var activityInputAutoOpenScanner by mutableStateOf(false)
+    var showActivityTodaySheet by mutableStateOf(false)
+    var showActivityRecapCalendarSheet by mutableStateOf(false)
+    var showActivityCategoryManagerSheet by mutableStateOf(false)
+    var activitySelectedDateKey by mutableStateOf(ActivityAttendanceHelper.todayDateKey())
+    var activitySelectedMonthKey by mutableStateOf(ActivityAttendanceHelper.currentMonthKey())
+    var activityReadyPdf by mutableStateOf<File?>(null)
+    var activityReadyPdfTitle by mutableStateOf("")
 }
 
 @Composable

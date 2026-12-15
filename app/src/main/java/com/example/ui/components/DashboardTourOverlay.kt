@@ -97,6 +97,7 @@ enum class TourTargetId {
     ICON_TABUNGAN,
     ICON_KONSELING,
     ICON_PELANGGARAN,
+    ICON_PRESENSI_KEGIATAN,
     ICON_JADWAL_WALI,
     ICON_INFO_PENTING,
     ICON_JURNAL_ATURAN,
@@ -120,6 +121,7 @@ fun DashboardIconKey.toTourTargetId(): TourTargetId = when (this) {
     DashboardIconKey.TABUNGAN -> TourTargetId.ICON_TABUNGAN
     DashboardIconKey.KONSELING -> TourTargetId.ICON_KONSELING
     DashboardIconKey.PELANGGARAN -> TourTargetId.ICON_PELANGGARAN
+    DashboardIconKey.PRESENSI_KEGIATAN -> TourTargetId.ICON_PRESENSI_KEGIATAN
     DashboardIconKey.JADWAL_WALI -> TourTargetId.ICON_JADWAL_WALI
     DashboardIconKey.KLAIM_ANAK_ASUH -> TourTargetId.ICON_KLAIM_ANAK_ASUH
     DashboardIconKey.INFO_PENTING -> TourTargetId.ICON_INFO_PENTING
@@ -419,6 +421,19 @@ fun buildDashboardTourSteps(isEn: Boolean): List<DashboardTourStep> {
             accentColor = Color(0xFFB91C1C),
             iconRes = R.drawable.img_menu_tindakan,
             dashboardIconKey = DashboardIconKey.PELANGGARAN
+        ),
+        DashboardTourStep(
+            targetId = TourTargetId.ICON_PRESENSI_KEGIATAN,
+            chapter = if (isEn) "Activities" else "Presensi Kegiatan",
+            title = if (isEn) "Student Activity Attendance" else "Presensi Kegiatan Siswa",
+            description = if (isEn) {
+                "Log attendance per activity via manual checklist or QR scan, check today's live attendance, and browse the monthly calendar recap."
+            } else {
+                "Input presensi per kegiatan secara manual maupun scan QR kartu anak, pantau presensi hari ini, dan cek rekap kalender bulanan."
+            },
+            accentColor = Color(0xFF0F766E),
+            iconRes = R.drawable.img_menu_presensi_kegiatan_1797351041124,
+            dashboardIconKey = DashboardIconKey.PRESENSI_KEGIATAN
         ),
         DashboardTourStep(
             targetId = TourTargetId.ICON_HINDU,
