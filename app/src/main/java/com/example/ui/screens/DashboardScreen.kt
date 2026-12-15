@@ -200,6 +200,7 @@ import com.example.ui.dialogs.SundayChurchScheduleSheet
 import com.example.ui.dialogs.TabunganHistoryLogsSheet
 import com.example.ui.dialogs.TabunganStudentDetailSheet
 import com.example.ui.dialogs.TabunganStudentListSheet
+import com.example.ui.dialogs.TreatmentPlanDetailBottomSheet
 import com.example.ui.dialogs.WaliGallerySheet
 import com.example.ui.theme.LavenderHeaderDarkEnd
 import com.example.ui.theme.LavenderHeaderDarkMid
@@ -501,6 +502,7 @@ fun DashboardScreen(
     var recordToRefer by remember { mutableStateOf<MedicalRecord?>(null) }
     var recordToDiagnose by remember { mutableStateOf<MedicalRecord?>(null) }
     var recordPlanToEdit by remember { mutableStateOf<MedicalRecord?>(null) }
+    var selectedPlanForDetail by remember { mutableStateOf<MedicalRecord?>(null) }
     var recordTreatmentToEdit by remember { mutableStateOf<MedicalRecord?>(null) }
     var selectedInpatientRecordForDetail by remember { mutableStateOf<MedicalRecord?>(null) }
     var inpatientPickerForFaskes by remember { mutableStateOf<Pair<String, List<MedicalRecord>>?>(null) }
@@ -1195,31 +1197,12 @@ fun DashboardScreen(
                     }
                 } else {
                     itemsIndexed(displayedPlans, key = { _, record -> record.id }) { index, record ->
-                        DashboardSickChildItem(
-                            number = index + 1,
+                        CompactPlanCardItem(
                             record = record,
-                            onTreatHere = {
+                            number = index + 1,
+                            onClick = {
                                 TopOnAdManager.onUserActionClick(context)
-                                val uksFaskes = schoolProfile.primaryFaskesName.ifBlank { "UKS Sekolah" }
-                                recordToDiagnose = record.copy(
-                                    faskes = if (record.faskes.contains("UKS", ignoreCase = true)) record.faskes else uksFaskes
-                                )
-                            },
-                            onDepart = {
-                                TopOnAdManager.onUserActionClick(context)
-                                recordToRefer = record
-                            },
-                            onDiagnose = {
-                                TopOnAdManager.onUserActionClick(context)
-                                recordToDiagnose = record
-                            },
-                            onEdit = {
-                                TopOnAdManager.onUserActionClick(context)
-                                recordPlanToEdit = record
-                            },
-                            onDelete = {
-                                TopOnAdManager.onUserActionClick(context)
-                                viewModel.deleteRecord(record)
+                                selectedPlanForDetail = record
                             }
                         )
                     }
@@ -1294,6 +1277,8 @@ fun DashboardScreen(
         onClearSelectedTodayShiftMessage = { selectedTodayShiftMessageId = null },
         recordPlanToEdit = recordPlanToEdit,
         onSetRecordPlanToEdit = { recordPlanToEdit = it },
+        selectedPlanForDetail = selectedPlanForDetail,
+        onSetSelectedPlanForDetail = { selectedPlanForDetail = it },
         recordToRefer = recordToRefer,
         onSetRecordToRefer = { recordToRefer = it },
         recordToDiagnose = recordToDiagnose,
@@ -2129,6 +2114,8 @@ private fun DashboardMedicalAndShiftModalsHost(
     onClearSelectedTodayShiftMessage: () -> Unit,
     recordPlanToEdit: MedicalRecord?,
     onSetRecordPlanToEdit: (MedicalRecord?) -> Unit,
+    selectedPlanForDetail: MedicalRecord?,
+    onSetSelectedPlanForDetail: (MedicalRecord?) -> Unit,
     recordToRefer: MedicalRecord?,
     onSetRecordToRefer: (MedicalRecord?) -> Unit,
     recordToDiagnose: MedicalRecord?,
@@ -2162,6 +2149,43 @@ private fun DashboardMedicalAndShiftModalsHost(
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.createTreatmentPlan(student, faskes, complaint, planDate, time, escort, notes)
                 modalState.showCreateDialog = false
+            }
+        )
+    }
+
+    selectedPlanForDetail?.let { detailRecord ->
+        TreatmentPlanDetailBottomSheet(
+            record = detailRecord,
+            onDismiss = { onSetSelectedPlanForDetail(null) },
+            onTreatHere = {
+                TopOnAdManager.onUserActionClick(context)
+                onSetSelectedPlanForDetail(null)
+                val uksFaskes = schoolProfile.primaryFaskesName.ifBlank { "UKS Sekolah" }
+                onSetRecordToDiagnose(
+                    detailRecord.copy(
+                        faskes = if (detailRecord.faskes.contains("UKS", ignoreCase = true)) detailRecord.faskes else uksFaskes
+                    )
+                )
+            },
+            onDepart = {
+                TopOnAdManager.onUserActionClick(context)
+                onSetSelectedPlanForDetail(null)
+                onSetRecordToRefer(detailRecord)
+            },
+            onDiagnose = {
+                TopOnAdManager.onUserActionClick(context)
+                onSetSelectedPlanForDetail(null)
+                onSetRecordToDiagnose(detailRecord)
+            },
+            onEdit = {
+                TopOnAdManager.onUserActionClick(context)
+                onSetSelectedPlanForDetail(null)
+                onSetRecordPlanToEdit(detailRecord)
+            },
+            onDelete = {
+                TopOnAdManager.onUserActionClick(context)
+                onSetSelectedPlanForDetail(null)
+                viewModel.deleteRecord(detailRecord)
             }
         )
     }
@@ -2954,7 +2978,9 @@ private fun DashboardJournalAndCalendarModalsHost(
             },
             onDismiss = {
                 modalState.showKesepakatanBersamaSheet = false
-            }
+            },
+            schoolProfile = schoolProfile,
+            signerName = waliName
         )
     }
 

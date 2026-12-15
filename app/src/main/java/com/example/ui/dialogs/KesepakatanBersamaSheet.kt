@@ -45,6 +45,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
@@ -98,6 +100,7 @@ import com.example.data.model.KesepakatanBersamaHelper
 import com.example.data.model.KesepakatanCategory
 import com.example.data.model.KesepakatanClause
 import com.example.data.model.KesepakatanClauseRevision
+import com.example.data.model.SchoolProfile
 import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
 import com.example.ui.components.PopupGradientHeader
 import com.example.ui.components.PopupHeaderPalettes
@@ -122,7 +125,9 @@ fun KesepakatanBersamaSheet(
     onDeleteCategory: (category: KesepakatanCategory, onResult: (Boolean, String) -> Unit) -> Unit,
     onSaveClause: (category: KesepakatanCategory, existing: KesepakatanClause?, numberLabel: String, title: String, content: String, onResult: (Boolean, String) -> Unit) -> Unit,
     onDeleteClause: (category: KesepakatanCategory, clauseId: String, onResult: (Boolean, String) -> Unit) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    schoolProfile: SchoolProfile = SchoolProfile(),
+    signerName: String = ""
 ) {
     val isEn = LocalAppStrings.current.isEnglish
     val context = LocalContext.current
@@ -142,6 +147,15 @@ fun KesepakatanBersamaSheet(
     var clauseToEdit by remember { mutableStateOf<KesepakatanClause?>(null) }
     var clauseToDelete by remember { mutableStateOf<KesepakatanClause?>(null) }
     var selectedClauseIdForHistory by remember { mutableStateOf<String?>(null) }
+    var showPdfExportDialog by remember { mutableStateOf(false) }
+
+    val effectiveSchoolProfile = remember(schoolProfile, schoolName) {
+        if (schoolProfile.schoolName.isBlank() && schoolName.isNotBlank()) {
+            schoolProfile.copy(schoolName = schoolName)
+        } else {
+            schoolProfile
+        }
+    }
 
     val selectedCategory = remember(categories, selectedCategoryId) {
         selectedCategoryId?.let { id -> categories.firstOrNull { it.id == id } }
@@ -307,6 +321,21 @@ fun KesepakatanBersamaSheet(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+
+                        if (categories.isNotEmpty()) {
+                            IconButton(
+                                onClick = { showPdfExportDialog = true },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("btn_kesepakatan_export_pdf")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PictureAsPdf,
+                                    contentDescription = if (isEn) "Print PDF Recap" else "Cetak Rekap PDF",
+                                    tint = Color.White
+                                )
+                            }
                         }
 
                         if (selectedCategory != null && selectedCategory.clauses.isNotEmpty()) {
@@ -490,6 +519,9 @@ fun KesepakatanBersamaSheet(
                         onCreateFirstCategory = {
                             categoryToEdit = null
                             showCategoryEditor = true
+                        },
+                        onPrintRecapPdf = {
+                            showPdfExportDialog = true
                         }
                     )
                 } else {
@@ -676,6 +708,20 @@ fun KesepakatanBersamaSheet(
                 }
             )
         }
+
+        if (showPdfExportDialog) {
+            KesepakatanPdfExportDialog(
+                categories = categories,
+                selectedCategory = selectedCategory,
+                schoolProfile = effectiveSchoolProfile,
+                signerName = signerName,
+                isEn = isEn,
+                onShowMessage = { msg ->
+                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                },
+                onDismiss = { showPdfExportDialog = false }
+            )
+        }
     }
 }
 
@@ -692,7 +738,8 @@ private fun KesepakatanCategoryListView(
     onOpenCategory: (KesepakatanCategory) -> Unit,
     onEditCategory: (KesepakatanCategory) -> Unit,
     onDeleteCategory: (KesepakatanCategory) -> Unit,
-    onCreateFirstCategory: () -> Unit
+    onCreateFirstCategory: () -> Unit,
+    onPrintRecapPdf: () -> Unit
 ) {
     val _unused = bottomPadding
     LazyColumn(
@@ -741,6 +788,83 @@ private fun KesepakatanCategoryListView(
                     .fillMaxWidth()
                     .testTag("input_kesepakatan_search_category")
             )
+        }
+
+        if (totalCategoriesCount > 0) {
+            item(key = "kesepakatan_pdf_recap_bar") {
+                Surface(
+                    onClick = onPrintRecapPdf,
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isDark) Color(0xFF2B2148) else LavenderTintLight,
+                    border = BorderStroke(1.dp, if (isDark) Color(0xFF4C3A7A) else LavenderBorderLight),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("btn_kesepakatan_print_recap_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(LavenderMid.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PictureAsPdf,
+                                contentDescription = null,
+                                tint = LavenderMid,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isEn) "Print Joint Agreements Recap (PDF)" else "Cetak Rekap Kesepakatan (PDF)",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color(0xFFE9D5FF) else LavenderDeep
+                            )
+                            Text(
+                                text = if (isEn) {
+                                    "Save, print, or share official PDF documentation"
+                                } else {
+                                    "Dokumentasikan seluruh pasal berkop sekolah untuk arsip"
+                                },
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = LavenderMid
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Print,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (isEn) "PDF" else "Cetak",
+                                    color = Color.White,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if (categories.isEmpty()) {

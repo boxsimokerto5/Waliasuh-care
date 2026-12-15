@@ -5519,7 +5519,9 @@ fun AdminScreen(
             },
             onDismiss = {
                 showKesepakatanBersamaSheet = false
-            }
+            },
+            schoolProfile = schoolProfile,
+            signerName = waliName
         )
     }
 
