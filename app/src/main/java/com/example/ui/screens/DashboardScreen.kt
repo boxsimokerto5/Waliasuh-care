@@ -281,7 +281,6 @@ fun DashboardScreen(
     val activityCategories by viewModel.activityCategories.collectAsStateWithLifecycle()
     val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
     val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
-    val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
     val incomingTandemBundles by viewModel.incomingTandemRequestBundles.collectAsStateWithLifecycle()
     val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
     val schoolScheduleEntries by viewModel.schoolScheduleEntries.collectAsStateWithLifecycle()
@@ -1754,6 +1753,7 @@ private fun DashboardInlineCategoryHubHost(
     val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
     val activityCategories by viewModel.activityCategories.collectAsStateWithLifecycle()
     val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
+    val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
     val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
     val schoolScheduleEntries by viewModel.schoolScheduleEntries.collectAsStateWithLifecycle()
     val myFosterStudentIds = remember(myFosterStudents) { myFosterStudents.map { it.id }.toSet() }

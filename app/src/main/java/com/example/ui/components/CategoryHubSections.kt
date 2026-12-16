@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -83,6 +84,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -135,6 +137,8 @@ import com.example.ui.UserRole
 import com.example.ui.dialogs.SchedulePinChip
 import com.example.ui.dialogs.openJadwalExternalUrl
 import com.example.ui.dialogs.parseJadwalShiftColor
+import com.example.ui.theme.LavenderHeaderDarkMid
+import com.example.ui.theme.LavenderHeaderDarkStart
 import com.example.ui.theme.WaliPrimary
 import com.example.util.DateUtils
 import com.example.util.StudentClassifier
@@ -3378,7 +3382,10 @@ internal fun LazyListScope.jadwalDailyRosterItems(
     onEditCell: (WaliScheduleEntry, Int) -> Unit,
     onOpenImportMatriks: (() -> Unit)? = null,
     shiftHandoverDraftCount: Int = 0,
-    onOpenSerahTerimaShift: (() -> Unit)? = null
+    onOpenSerahTerimaShift: (() -> Unit)? = null,
+    showPersonalAssignmentBanner: Boolean = false,
+    currentUsername: String? = null,
+    currentWaliName: String = ""
 ) {
     val canEditAnyCell = canManageSchedule || canPinScheduleTasks
     val effectiveCodes = shiftCodes.ifEmpty { WaliScheduleHelper.defaultShiftCodes(schoolProfile.tenantCode) }
@@ -3472,6 +3479,24 @@ internal fun LazyListScope.jadwalDailyRosterItems(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    if (showPersonalAssignmentBanner) {
+        val myEntry = monthEntries.firstOrNull {
+            WaliScheduleHelper.matchesWaliEntry(it, currentUsername, currentWaliName)
+        }
+        if (myEntry != null) {
+            item(key = "jadwal_quick_personal_banner") {
+                SlimLavenderPersonalDutyCard(
+                    isEn = isEn,
+                    myEntry = myEntry,
+                    safeDay = safeDay,
+                    daysInMonth = daysInMonth,
+                    shiftMap = shiftMap,
+                    onOpenPersonal = onOpenPersonal
+                )
             }
         }
     }
@@ -3695,6 +3720,299 @@ internal fun LazyListScope.jadwalDailyRosterItems(
 
 private fun rememberLikeMap(dayCodesJson: String?): Map<Int, String> =
     WaliScheduleHelper.parseDayCodes(dayCodesJson)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SlimLavenderPersonalDutyCard(
+    isEn: Boolean,
+    myEntry: WaliScheduleEntry,
+    safeDay: Int,
+    daysInMonth: Int,
+    shiftMap: Map<String, WaliShiftCode>,
+    onOpenPersonal: (WaliScheduleEntry) -> Unit
+) {
+    val myCodes = rememberLikeMap(myEntry.dayCodesJson)
+    val myPins = WaliScheduleHelper.parseDayPins(myEntry.dayPinsJson)[safeDay].orEmpty()
+    val myLeave = WaliScheduleHelper.parseDayLeaves(myEntry.dayLeaveJson)[safeDay]
+    val myCode = myCodes[safeDay]?.let { WaliScheduleHelper.normalizeCode(it) }.orEmpty()
+    val myShift = shiftMap[myCode]
+    val nextDay = if (safeDay < daysInMonth) safeDay + 1 else null
+    val tomorrowCode = nextDay?.let { myCodes[it]?.let { raw -> WaliScheduleHelper.normalizeCode(raw) } }.orEmpty()
+    val tomorrowShift = shiftMap[tomorrowCode]
+
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val gradientColors = if (isDark) {
+        listOf(LavenderHeaderDarkStart, LavenderHeaderDarkMid, Color(0xFF5B21B6))
+    } else {
+        listOf(Color(0xFF6D28D9), Color(0xFF7C3AED), Color(0xFF9F7AEA))
+    }
+    val borderColor = if (isDark) {
+        Color(0xFFA78BFA).copy(alpha = 0.45f)
+    } else {
+        Color(0xFFDDD6FE).copy(alpha = 0.85f)
+    }
+
+    Card(
+        onClick = { onOpenPersonal(myEntry) },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("card_jadwal_quick_personal_banner")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(colors = gradientColors))
+        ) {
+            // Subtle decorative lavender glow orb on top-right
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 24.dp, y = (-26).dp)
+                    .size(96.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.11f))
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                // Row 1: Header pill + Shift code / Leave badge
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.White.copy(alpha = 0.18f),
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = Color(0xFFFEF08A),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = if (isEn) {
+                                    "Today's Duty • ${myEntry.waliName}"
+                                } else {
+                                    "Tugas Hari Ini • ${myEntry.waliName}"
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    if (myCode.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = parseJadwalShiftColor(myShift?.colorHex ?: "#5B21B6"),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = "${if (isEn) "Code" else "Kode"}: $myCode",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp)
+                            )
+                        }
+                    } else if (myLeave != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFE11D48),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = myLeave.status,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Row 2: Shift Title + Hours Badge
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val dutyTitle = when {
+                        myShift != null -> "${myShift.name} (${myShift.code})"
+                        myCode.isNotBlank() -> myCode
+                        myLeave != null -> "${myLeave.status} (${if (isEn) "Day $safeDay" else "Tgl $safeDay"})"
+                        else -> if (isEn) "Unassigned on Day $safeDay" else "Belum Ada Jadwal Tgl $safeDay"
+                    }
+                    Text(
+                        text = dutyTitle,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    if (myShift != null && myShift.timeRange.isNotBlank() && myShift.timeRange != "-") {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color.Black.copy(alpha = 0.22f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccessTime,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFEF08A),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = "${myShift.timeRange} (${myShift.workHours}${if (isEn) "h" else "j"})",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFFEF08A),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Row 3: Pos Penugasan & Pin Tugas chips (when present)
+                val hasZone = myShift?.zoneLabel?.isNotBlank() == true
+                if (hasZone || myPins.isNotEmpty() || (myLeave != null && myLeave.note.isNotBlank())) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (hasZone) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color.White.copy(alpha = 0.16f),
+                                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.32f))
+                            ) {
+                                Text(
+                                    text = if (isEn) "Post: ${myShift?.zoneLabel}" else "Pos: ${myShift?.zoneLabel}",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        if (myLeave != null && myLeave.note.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFFFFF1F2),
+                                border = BorderStroke(0.75.dp, Color(0xFFFDA4AF))
+                            ) {
+                                Text(
+                                    text = "${myLeave.status}: ${myLeave.note}",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF9F1239),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        myPins.forEach { pin ->
+                            SchedulePinChip(pin = pin)
+                        }
+                    }
+                }
+
+                // Row 4 (optional): Concise SOP notes (max 2 lines to stay slim)
+                if (myShift?.sopNotes?.isNotBlank() == true) {
+                    Text(
+                        text = myShift.sopNotes,
+                        fontSize = 11.sp,
+                        lineHeight = 14.5.sp,
+                        color = Color(0xFFF5F3FF).copy(alpha = 0.94f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Row 5: Slim footer with Tomorrow preview + Personal Schedule hint pill
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.Black.copy(alpha = 0.18f),
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        val footerInfoText = if (nextDay != null && tomorrowCode.isNotBlank()) {
+                            val tLabel = tomorrowShift?.name ?: tomorrowCode
+                            if (isEn) "Tomorrow ($nextDay): $tLabel ($tomorrowCode)" else "Besok (Tgl $nextDay): $tLabel ($tomorrowCode)"
+                        } else {
+                            if (isEn) "Tap for full monthly schedule" else "Ketuk untuk jadwal bulanan"
+                        }
+                        Text(
+                            text = footerInfoText,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.94f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(9.dp),
+                        color = Color.White.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)),
+                        modifier = Modifier.testTag("btn_jadwal_quick_personal_schedule")
+                    ) {
+                        Text(
+                            text = if (isEn) "My Schedule →" else "Jadwal Personal →",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

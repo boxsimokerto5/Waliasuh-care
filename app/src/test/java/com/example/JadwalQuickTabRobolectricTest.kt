@@ -564,4 +564,115 @@ class JadwalQuickTabRobolectricTest {
             .performScrollToNode(hasTestTag("card_jadwal_group_PAGI"))
         composeTestRule.onNodeWithTag("card_jadwal_group_PAGI").assertIsDisplayed()
     }
+
+    @Test
+    fun `jadwal quick screen displays slim lavender personal duty banner and opens personal schedule on tap`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = HealthViewModel(app)
+        val schoolId = "SCH-SLIM-LAV"
+        val monthKey = "2026-11"
+        val shiftCodes = WaliScheduleHelper.defaultShiftCodes(schoolId)
+        val entries = listOf(
+            WaliScheduleEntry(
+                id = 501L,
+                schoolId = schoolId,
+                monthKey = monthKey,
+                waliUsername = "eko_wali",
+                waliName = "Eko Wahyudi",
+                sortOrder = 1,
+                dayCodesJson = WaliScheduleHelper.serializeDayCodes(mapOf(16 to "P1", 17 to "S3A")),
+                dayPinsJson = WaliScheduleHelper.serializeDayPins(
+                    mapOf(16 to listOf(PinnedTaskItem("Standby di Kantin SMA")))
+                )
+            )
+        )
+        val profile = SchoolProfile(schoolName = "SR Kediri", shortName = "SRK", tenantCode = schoolId)
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                MyApplicationTheme {
+                    val modalState = rememberDashboardModalState().apply {
+                        jadwalSelectedMonthKey = monthKey
+                        jadwalSelectedDay = 16
+                    }
+                    JadwalQuickScreen(
+                        viewModel = vm,
+                        schoolProfile = profile,
+                        shiftCodes = shiftCodes,
+                        scheduleEntries = entries,
+                        canManageSchedule = false,
+                        waliAccounts = emptyList(),
+                        currentUsername = "eko_wali",
+                        currentWaliName = "Eko Wahyudi",
+                        modalState = modalState
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("card_jadwal_quick_personal_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Tugas Hari Ini • Eko Wahyudi").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Kode: P1").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Standby di Kantin SMA").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_jadwal_quick_personal_schedule").assertIsDisplayed()
+
+        // Switching to day 17 updates the personal banner to S3A
+        composeTestRule.onNodeWithTag("btn_jadwal_next_day").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Kode: S3A").assertIsDisplayed()
+
+        // Tapping the banner opens JadwalPersonalSheet
+        composeTestRule.onNodeWithTag("card_jadwal_quick_personal_banner").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("sheet_jadwal_personal").assertIsDisplayed()
+    }
+
+    @Test
+    fun `jadwal quick screen hides slim lavender personal duty banner when user has no schedule entry`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = HealthViewModel(app)
+        val schoolId = "SCH-SLIM-NONE"
+        val monthKey = "2026-11"
+        val shiftCodes = WaliScheduleHelper.defaultShiftCodes(schoolId)
+        val entries = listOf(
+            WaliScheduleEntry(
+                id = 601L,
+                schoolId = schoolId,
+                monthKey = monthKey,
+                waliUsername = "other_wali",
+                waliName = "Wali Lain",
+                sortOrder = 1,
+                dayCodesJson = WaliScheduleHelper.serializeDayCodes(mapOf(16 to "P1"))
+            )
+        )
+        val profile = SchoolProfile(schoolName = "SR Kediri", shortName = "SRK", tenantCode = schoolId)
+        val strings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                MyApplicationTheme {
+                    val modalState = rememberDashboardModalState().apply {
+                        jadwalSelectedMonthKey = monthKey
+                        jadwalSelectedDay = 16
+                    }
+                    JadwalQuickScreen(
+                        viewModel = vm,
+                        schoolProfile = profile,
+                        shiftCodes = shiftCodes,
+                        scheduleEntries = entries,
+                        canManageSchedule = true,
+                        waliAccounts = emptyList(),
+                        currentUsername = "admin_sekolah",
+                        currentWaliName = "Admin Sekolah",
+                        modalState = modalState
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("card_jadwal_quick_personal_banner").assertDoesNotExist()
+    }
 }

@@ -138,7 +138,10 @@ fun JadwalQuickScreen(
                 onOpenSerahTerimaShift = {
                     TopOnAdManager.onUserActionClick(context)
                     modalState.showSerahTerimaShiftSheet = true
-                }
+                },
+                showPersonalAssignmentBanner = true,
+                currentUsername = currentUsername,
+                currentWaliName = currentWaliName
             )
         }
     }
