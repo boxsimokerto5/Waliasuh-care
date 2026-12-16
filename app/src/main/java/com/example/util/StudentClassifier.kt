@@ -59,6 +59,30 @@ object StudentClassifier {
         return "L"
     }
 
+    fun hasExplicitGenderSignal(
+        rawGender: String,
+        rawRoom: String = "",
+        rawDorm: String = ""
+    ): Boolean {
+        if (isFemaleGenderText(rawGender) || isMaleGenderText(rawGender)) return true
+        val r = rawRoom.trim().lowercase()
+        val d = rawDorm.trim().lowercase()
+        return r.startsWith("pp") ||
+            r.startsWith("ap") ||
+            r.startsWith("pi") ||
+            r.startsWith("pl") ||
+            r.startsWith("al") ||
+            r.contains("putri") ||
+            r.contains("putra") ||
+            d.contains("putri") ||
+            d.contains("putra") ||
+            d.contains("perempuan") ||
+            d.contains("laki") ||
+            d.contains("banat") ||
+            d.contains("banin") ||
+            d.contains("nisa")
+    }
+
     fun isFemaleStudent(student: ChildStudent): Boolean {
         val d = student.dormitory.trim().lowercase()
         val r = student.roomNumber.trim().lowercase()

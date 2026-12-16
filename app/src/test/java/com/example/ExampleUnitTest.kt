@@ -157,4 +157,23 @@ class ExampleUnitTest {
     assertEquals("081234567890", parsed[0].parentPhone)
     assertEquals("6281234567890", com.example.util.StudentCsvParser.formatWhatsAppDigits(parsed[0].parentPhone))
   }
+
+  @Test
+  fun testParseCsvDetailed_flagsUnclearGenderAndMapsValidDormitories() {
+    val csv = """
+      No,Nama,Kelas,Jenjang,Alamat,Jenis Kelamin,NIK,NO KK,TEMPAT LAHIR,TANGGAL LAHIR,NAMA IBU,NISN,KECAMATAN,NO HP ORANG TUA
+      1,Budi Santoso,VII-1,SMP,Kediri,L,3506010101120001,3506010101120009,Kediri,01-01-2013,Siti,0123456781,Semen,081234567801
+      2,Aisyah Putri,VII-2,SMP,Kediri,P,3506010101120002,3506010101120009,Kediri,02-01-2013,Aminah,0123456782,Semen,081234567802
+      3,Siti TanpaJK,VII-2,SMP,Kediri,,3506010101120003,3506010101120009,Kediri,03-01-2013,Fatimah,0123456783,Semen,081234567803
+    """.trimIndent()
+
+    val detailed = com.example.util.StudentCsvParser.parseCsvDetailed(csv, "SRT1-KDR")
+    assertEquals(3, detailed.students.size)
+    assertEquals("Asrama Putra", detailed.students[0].dormitory)
+    assertEquals("Asrama Putri", detailed.students[1].dormitory)
+    assertEquals("Asrama Putra", detailed.students[2].dormitory)
+    assertEquals(listOf("Siti TanpaJK"), detailed.unclearGenderStudents)
+    assertEquals(setOf(2), detailed.unclearGenderIndices)
+    assertFalse(detailed.hasExplicitDormColumn)
+  }
 }

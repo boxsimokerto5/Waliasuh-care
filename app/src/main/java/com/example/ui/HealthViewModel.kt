@@ -6234,9 +6234,21 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 } else null
 
                 if (matchedExisting != null) {
+                    val isImportedGenericDorm = imported.dormitory == "Asrama Putra" || imported.dormitory == "Asrama Putri"
+                    val existingHasCustomDorm = matchedExisting.dormitory.isNotBlank() &&
+                        matchedExisting.dormitory != "Asrama Putra" &&
+                        matchedExisting.dormitory != "Asrama Putri"
+                    val sameGenderGroup = com.example.util.StudentClassifier.isFemaleStudent(matchedExisting) ==
+                        (imported.gender == "P")
+                    val resolvedDormitory = if (isImportedGenericDorm && existingHasCustomDorm && sameGenderGroup) {
+                        matchedExisting.dormitory
+                    } else {
+                        imported.dormitory
+                    }
                     imported.copy(
                         id = matchedExisting.id,
                         schoolId = targetSchoolId,
+                        dormitory = resolvedDormitory,
                         nis = imported.nis.ifBlank { matchedExisting.nis },
                         nik = imported.nik.ifBlank { com.example.util.StudentCsvParser.cleanDigitsOnly(matchedExisting.nik) },
                         noKk = imported.noKk.ifBlank { com.example.util.StudentCsvParser.cleanDigitsOnly(matchedExisting.noKk) },

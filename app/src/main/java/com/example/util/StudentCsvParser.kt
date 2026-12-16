@@ -8,6 +8,14 @@ import java.util.Calendar
 
 object StudentCsvParser {
 
+    data class StudentCsvParseResult(
+        val students: List<ChildStudent>,
+        val unclearGenderStudents: List<String> = emptyList(),
+        val unclearGenderIndices: Set<Int> = emptySet(),
+        val hasExplicitDormColumn: Boolean = false,
+        val hasExplicitRoomColumn: Boolean = false
+    )
+
     const val STANDARD_HEADER =
         "No,Nama,Kelas,Jenjang,Alamat,Jenis Kelamin,NIK,NO KK,TEMPAT LAHIR,TANGGAL LAHIR,NAMA IBU,NISN,KECAMATAN,NO HP ORANG TUA"
 
@@ -292,13 +300,17 @@ object StudentCsvParser {
      * format 10 kolom lama atau urutan kolom kustom yang memiliki header.
      */
     fun parseCsv(text: String, currentSchoolId: String = "SRT1-KDR"): List<ChildStudent> {
+        return parseCsvDetailed(text, currentSchoolId).students
+    }
+
+    fun parseCsvDetailed(text: String, currentSchoolId: String = "SRT1-KDR"): StudentCsvParseResult {
         val normalized = text
             .replace("\r\n", "\n")
             .replace('\r', '\n')
         val rawLines = normalized.lines()
             .map { cleanText(it) }
             .filter { it.isNotBlank() }
-        if (rawLines.isEmpty()) return emptyList()
+        if (rawLines.isEmpty()) return StudentCsvParseResult(emptyList())
 
         val delimiter = detectDelimiter(rawLines)
 
@@ -306,7 +318,7 @@ object StudentCsvParser {
         val tokenizedLines = rawLines
             .map { parseCsvLine(it, delimiter) }
             .filter { tokens -> tokens.any { it.isNotBlank() } }
-        if (tokenizedLines.isEmpty()) return emptyList()
+        if (tokenizedLines.isEmpty()) return StudentCsvParseResult(emptyList())
 
         // Cari baris header terbaik pada 15 baris non-kosong pertama (melewati baris judul/banner sekolah)
         var headerRowIndex = -1
@@ -480,6 +492,8 @@ object StudentCsvParser {
 
         val startIdx = if (headerRowIndex != -1) headerRowIndex + 1 else 0
         val result = mutableListOf<ChildStudent>()
+        val unclearGenderStudents = mutableListOf<String>()
+        val unclearGenderIndices = mutableSetOf<Int>()
 
         for (i in startIdx until tokenizedLines.size) {
             val tokens = tokenizedLines[i]
@@ -507,6 +521,10 @@ object StudentCsvParser {
 
             val gender = StudentClassifier.detectGenderCode(rawGender, rawRoom, rawDorm)
             val isFemale = gender == "P"
+            if (!StudentClassifier.hasExplicitGenderSignal(rawGender, rawRoom, rawDorm)) {
+                unclearGenderStudents.add(name)
+                unclearGenderIndices.add(result.size)
+            }
 
             val dormitory = when {
                 rawDorm.isNotBlank() -> rawDorm
@@ -571,7 +589,13 @@ object StudentCsvParser {
                 )
             )
         }
-        return result
+        return StudentCsvParseResult(
+            students = result,
+            unclearGenderStudents = unclearGenderStudents,
+            unclearGenderIndices = unclearGenderIndices,
+            hasExplicitDormColumn = idxDorm != -1,
+            hasExplicitRoomColumn = idxRoom != -1
+        )
     }
 
     fun escapeCsvField(raw: String?): String {

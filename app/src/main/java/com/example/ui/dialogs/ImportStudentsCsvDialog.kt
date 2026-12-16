@@ -34,12 +34,14 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -88,7 +90,8 @@ fun ImportStudentsCsvDialog(
     var csvText by remember { mutableStateOf("") }
     var uploadedFileName by remember { mutableStateOf<String?>(null) }
     var replaceExisting by remember { mutableStateOf(false) }
-    var parsedStudents by remember { mutableStateOf<List<ChildStudent>>(emptyList()) }
+    var parseResult by remember { mutableStateOf(StudentCsvParser.StudentCsvParseResult(emptyList())) }
+    val parsedStudents = parseResult.students
     var parseError by remember { mutableStateOf<String?>(null) }
 
     val studentTemplateCsv = StudentCsvParser.STANDARD_TEMPLATE_CSV
@@ -129,14 +132,14 @@ fun ImportStudentsCsvDialog(
                 if (!content.isNullOrBlank()) {
                     csvText = content
                     uploadedFileName = uri.lastPathSegment ?: "file_siswa.csv"
-                    parsedStudents = StudentCsvParser.parseCsv(content, currentSchoolId)
+                    parseResult = StudentCsvParser.parseCsvDetailed(content, currentSchoolId)
                     parseError = null
                     Toast.makeText(
                         context,
                         if (isEn) {
-                            "CSV file loaded: ${parsedStudents.size} students detected!"
+                            "CSV file loaded: ${parseResult.students.size} students detected!"
                         } else {
-                            "File CSV berhasil dimuat: ${parsedStudents.size} siswa terdeteksi!"
+                            "File CSV berhasil dimuat: ${parseResult.students.size} siswa terdeteksi!"
                         },
                         Toast.LENGTH_SHORT
                     ).show()
@@ -323,9 +326,9 @@ fun ImportStudentsCsvDialog(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (isEn) {
-                                    "Standard Student CSV Template (13 Complete Columns)"
+                                    "Standard Student CSV Template (14 Columns)"
                                 } else {
-                                    "Template CSV Siswa Standar (13 Kolom Lengkap)"
+                                    "Template CSV Siswa Standar (14 Kolom)"
                                 },
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -334,9 +337,9 @@ fun ImportStudentsCsvDialog(
                         }
                         Text(
                             text = if (isEn) {
-                                "Official 13-column format: No, Nama, Kelas, Jenjang, Alamat, Jenis Kelamin, NIK, NO KK, TEMPAT LAHIR, TANGGAL LAHIR, NAMA IBU, NISN, KECAMATAN. Fully compatible with older 10/12-column files."
+                                "Format: No, Nama, Kelas, Jenjang, Alamat, Jenis Kelamin, NIK, NO KK, TEMPAT LAHIR, TANGGAL LAHIR, NAMA IBU, NISN, KECAMATAN, NO HP ORANG TUA. Gender (L/P) automatically maps to Asrama Putra / Asrama Putri."
                             } else {
-                                "Format resmi 13 kolom: No, Nama, Kelas, Jenjang, Alamat, Jenis Kelamin, NIK, NO KK, TEMPAT LAHIR, TANGGAL LAHIR, NAMA IBU, NISN, KECAMATAN. Tetap kompatibel dengan file lama 10/12 kolom."
+                                "Format: No, Nama, Kelas, Jenjang, Alamat, Jenis Kelamin, NIK, NO KK, TEMPAT LAHIR, TANGGAL LAHIR, NAMA IBU, NISN, KECAMATAN, NO HP ORANG TUA. Kolom Jenis Kelamin (L/P) otomatis masuk Asrama Putra (L) atau Asrama Putri (P)."
                             },
                             fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -505,7 +508,7 @@ fun ImportStudentsCsvDialog(
                         onValueChange = {
                             csvText = it
                             try {
-                                parsedStudents = StudentCsvParser.parseCsv(it, currentSchoolId)
+                                parseResult = StudentCsvParser.parseCsvDetailed(it, currentSchoolId)
                                 parseError = null
                             } catch (e: Exception) {
                                 parseError = e.message
@@ -592,7 +595,58 @@ fun ImportStudentsCsvDialog(
                             color = Color(0xFF166534)
                         )
 
-                        parsedStudents.take(3).forEach { sample ->
+                        if (parseResult.unclearGenderStudents.isNotEmpty()) {
+                            val unclearNames = parseResult.unclearGenderStudents
+                            val previewNames = unclearNames.take(4).joinToString(", ") +
+                                if (unclearNames.size > 4) {
+                                    if (isEn) ", +${unclearNames.size - 4} more" else ", +${unclearNames.size - 4} lainnya"
+                                } else ""
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFFFFFBEB))
+                                    .border(1.dp, Color(0xFFF59E0B), RoundedCornerShape(8.dp))
+                                    .padding(10.dp)
+                                    .testTag("csv_unclear_gender_warning"),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = Color(0xFFD97706),
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .padding(top = 1.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = if (isEn) {
+                                            "${unclearNames.size} student(s) have blank/unclear Gender (L/P)"
+                                        } else {
+                                            "${unclearNames.size} siswa belum punya Jenis Kelamin (L/P) yang jelas"
+                                        },
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF92400E)
+                                    )
+                                    Text(
+                                        text = if (isEn) {
+                                            "Temporarily placed in Asrama Putra: $previewNames. Fill in Gender (L/P) if any are female."
+                                        } else {
+                                            "Sementara masuk ke Asrama Putra: $previewNames. Lengkapi kolom Jenis Kelamin (L/P) jika ada siswi perempuan."
+                                        },
+                                        fontSize = 10.5.sp,
+                                        color = Color(0xFFB45309)
+                                    )
+                                }
+                            }
+                        }
+
+                        parsedStudents.take(3).forEachIndexed { idx, sample ->
+                            val isFemaleSample = StudentClassifier.isFemaleStudent(sample)
+                            val isUnclearGender = idx in parseResult.unclearGenderIndices
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp),
@@ -603,7 +657,7 @@ fun ImportStudentsCsvDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -617,7 +671,6 @@ fun ImportStudentsCsvDialog(
                                             color = Color(0xFF1E293B),
                                             modifier = Modifier.weight(1f)
                                         )
-                                        val isFemaleSample = StudentClassifier.isFemaleStudent(sample)
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(4.dp))
@@ -630,6 +683,47 @@ fun ImportStudentsCsvDialog(
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = if (isFemaleSample) Color(0xFF9D174D) else Color(0xFF1E40AF)
                                             )
+                                        }
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(if (isFemaleSample) Color(0xFFFCE7F3) else Color(0xFFDBEAFE))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Home,
+                                                contentDescription = null,
+                                                tint = if (isFemaleSample) Color(0xFF9D174D) else Color(0xFF1E40AF),
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Text(
+                                                text = "${sample.dormitory} (${sample.gender})",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isFemaleSample) Color(0xFF9D174D) else Color(0xFF1E40AF)
+                                            )
+                                        }
+                                        if (isUnclearGender) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(Color(0xFFFEF3C7))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (isEn) "Gender blank → default L" else "JK kosong → default L",
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = Color(0xFF92400E)
+                                                )
+                                            }
                                         }
                                     }
                                     Text(
