@@ -176,4 +176,45 @@ class ExampleUnitTest {
     assertEquals(setOf(2), detailed.unclearGenderIndices)
     assertFalse(detailed.hasExplicitDormColumn)
   }
+
+  @Test
+  fun testParseWaliCsv_handlesExcelSemicolonAndMixedDelimitersCleanly() {
+    val semicolonCsv = """
+      sep=;
+      Nama Lengkap;Asrama;No WhatsApp;Username;Password
+      Abd.Rahman;Asrama Putra;085851305078;abdrahman;C3rdasBersama
+      Agung Subastian;Asrama Putra;085233083642;agungsub;C3rdasBersama
+      Sari Dewi;Asrama Putri;'081234567891;saridevi;Sari#7294
+    """.trimIndent()
+
+    val res = com.example.util.StudentCsvParser.parseWaliCsv(semicolonCsv, "SRT-BWY")
+    assertEquals(';', res.detectedDelimiter)
+    assertEquals(3, res.accounts.size)
+    assertTrue(res.suspiciousNames.isEmpty())
+
+    assertEquals("Abd.Rahman", res.accounts[0].name)
+    assertEquals("Asrama Putra", res.accounts[0].dormitory)
+    assertEquals("085851305078", res.accounts[0].phone)
+    assertEquals("abdrahman", res.accounts[0].username)
+    assertEquals("C3rdasBersama", res.accounts[0].password)
+
+    assertEquals("Sari Dewi", res.accounts[2].name)
+    assertEquals("Asrama Putri", res.accounts[2].dormitory)
+    assertEquals("081234567891", res.accounts[2].phone)
+
+    // Mixed comma header + semicolon data rows
+    val mixedCsv = """
+      Nama Lengkap,Asrama,No WhatsApp,Username,Password
+      Abd.Rahman;Asrama Putra;085851305078;abdrahman;Pass#123
+      Ustadzah Rina;;081999888777;;
+    """.trimIndent()
+    val mixedRes = com.example.util.StudentCsvParser.parseWaliCsv(mixedCsv, "SRT-BWY")
+    assertEquals(2, mixedRes.accounts.size)
+    assertEquals("Abd.Rahman", mixedRes.accounts[0].name)
+    assertEquals("abdrahman", mixedRes.accounts[0].username)
+    assertEquals("Ustadzah Rina", mixedRes.accounts[1].name)
+    assertEquals("ustadzahrina", mixedRes.accounts[1].username)
+    assertEquals(setOf(1), mixedRes.missingDormIndices)
+    assertEquals(setOf(1), mixedRes.generatedPasswordIndices)
+  }
 }

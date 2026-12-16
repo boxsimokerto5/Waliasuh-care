@@ -32,9 +32,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -65,7 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.WaliAccount
 import com.example.ui.theme.WaliPrimary
-import com.example.util.PasswordGenerator
+import com.example.util.StudentCsvParser
 import com.example.util.i18n.LocalAppStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,113 +83,21 @@ fun ImportWaliCsvDialog(
     var csvText by remember { mutableStateOf("") }
     var uploadedFileName by remember { mutableStateOf<String?>(null) }
     var replaceExisting by remember { mutableStateOf(false) }
-    var parsedAccounts by remember { mutableStateOf<List<WaliAccount>>(emptyList()) }
+    var parseResult by remember { mutableStateOf(StudentCsvParser.WaliCsvParseResult(emptyList())) }
+    val parsedAccounts = parseResult.accounts
     var parseError by remember { mutableStateOf<String?>(null) }
 
-    val waliTemplateCsv = """
-        Nama Lengkap,Asrama,No WhatsApp,Username,Password
-        Sari Devi,Asrama Putri,081234567891,saridevi,Sari#7294
-        Budi Santoso,Asrama Putra,081234567892,budisantoso,Budi#3815
-        Ahmad Fauzi,Asrama Putra,081234567893,ahmadfauzi,Fauzi#9162
-        Dewi Lestari,Asrama Putri,081234567894,dewilestari,Dewi#4921
-    """.trimIndent()
+    val waliTemplateCsv = StudentCsvParser.WALI_STANDARD_TEMPLATE_CSV
 
-    fun parseCsvLine(line: String): List<String> {
-        val tokens = mutableListOf<String>()
-        val sb = StringBuilder()
-        var inQuotes = false
-        var i = 0
-        while (i < line.length) {
-            val c = line[i]
-            if (c == '"') {
-                if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
-                    sb.append('"')
-                    i++
-                } else {
-                    inQuotes = !inQuotes
-                }
-            } else if (c == ',' && !inQuotes) {
-                tokens.add(sb.toString().trim())
-                sb.clear()
-            } else {
-                sb.append(c)
-            }
-            i++
-        }
-        tokens.add(sb.toString().trim())
-        return tokens
-    }
-
-    fun parseCsv(text: String): List<WaliAccount> {
-        val cleanText = text.removePrefix("\uFEFF").trim()
-        val lines = cleanText.lines().map { it.trim() }.filter { it.isNotBlank() }
-        if (lines.isEmpty()) return emptyList()
-
-        val result = mutableListOf<WaliAccount>()
-        val startIdx = if (lines.first().contains("Nama", ignoreCase = true) || lines.first().contains("Username", ignoreCase = true)) 1 else 0
-
-        for (i in startIdx until lines.size) {
-            val line = lines[i]
-            val tokens = parseCsvLine(line)
-            if (tokens.isNotEmpty()) {
-                val name = tokens.getOrNull(0) ?: ""
-                if (name.isBlank() || name.equals("Nama", ignoreCase = true)) continue
-
-                val dorm = tokens.getOrNull(1)?.ifBlank { "Asrama Putra" } ?: "Asrama Putra"
-                val phone = tokens.getOrNull(2) ?: ""
-                val customUser = tokens.getOrNull(3)
-                val customPass = tokens.getOrNull(4)
-                val rawRole = tokens.getOrNull(5).orEmpty().trim()
-                val parsedRole = when {
-                    rawRole.equals(WaliAccount.ROLE_GURU_NGAJI, ignoreCase = true) ||
-                        rawRole.contains("ngaji", ignoreCase = true) -> WaliAccount.ROLE_GURU_NGAJI
-                    rawRole.equals(WaliAccount.ROLE_PETUGAS_KESEHATAN, ignoreCase = true) ||
-                        rawRole.contains("kesehatan", ignoreCase = true) ||
-                        rawRole.contains("medis", ignoreCase = true) ||
-                        rawRole.equals("uks", ignoreCase = true) -> WaliAccount.ROLE_PETUGAS_KESEHATAN
-                    rawRole.equals(WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN, ignoreCase = true) ||
-                        rawRole.contains("penyematan", ignoreCase = true) -> WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN
-                    rawRole.equals(WaliAccount.ROLE_WALI_ANAK_ADMIN, ignoreCase = true) ||
-                        rawRole.contains("anak admin", ignoreCase = true) -> WaliAccount.ROLE_WALI_ANAK_ADMIN
-                    else -> WaliAccount.ROLE_WALI
-                }
-
-                val username = if (!customUser.isNullOrBlank()) {
-                    customUser
-                } else {
-                    name.lowercase().replace(" ", "").filter { it.isLetterOrDigit() }.ifBlank { "wali${i + 1}" }
-                }
-
-                val password = if (!customPass.isNullOrBlank()) {
-                    customPass
-                } else {
-                    PasswordGenerator.generateRandomPassword()
-                }
-
-                result.add(
-                    WaliAccount(
-                        name = name,
-                        username = username,
-                        password = password,
-                        dormitory = dorm,
-                        phone = phone,
-                        schoolId = currentSchoolId,
-                        role = parsedRole
-                    )
-                )
-            }
-        }
-        return result
-    }
-
-    // Launcher simpan file template CSV ke perangkat
+    // Launcher simpan file template CSV ke perangkat (UTF-8 + BOM agar rapi di Excel)
     val createTemplateLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri: Uri? ->
         if (uri != null) {
             try {
                 context.contentResolver.openOutputStream(uri)?.use { os ->
-                    os.write(waliTemplateCsv.toByteArray(Charsets.UTF_8))
+                    val contentWithBom = "\uFEFF$waliTemplateCsv"
+                    os.write(contentWithBom.toByteArray(Charsets.UTF_8))
                 }
                 Toast.makeText(
                     context,
@@ -204,24 +114,25 @@ fun ImportWaliCsvDialog(
         }
     }
 
-    // Launcher pilih file CSV dari perangkat
+    // Launcher pilih file CSV dari perangkat (aman UTF-8 & Windows-1252 Excel)
     val pickCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
             try {
-                val content = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val content = rawBytes?.let { StudentCsvParser.decodeCsvBytes(it) }
                 if (!content.isNullOrBlank()) {
                     csvText = content
                     uploadedFileName = uri.lastPathSegment ?: "file_wali.csv"
-                    parsedAccounts = parseCsv(content)
+                    parseResult = StudentCsvParser.parseWaliCsv(content, currentSchoolId)
                     parseError = null
                     Toast.makeText(
                         context,
                         if (isEn) {
-                            "CSV file loaded: ${parsedAccounts.size} accounts detected!"
+                            "CSV file loaded: ${parseResult.accounts.size} accounts detected!"
                         } else {
-                            "File CSV berhasil dimuat: ${parsedAccounts.size} akun terdeteksi!"
+                            "File CSV berhasil dimuat: ${parseResult.accounts.size} akun terdeteksi!"
                         },
                         Toast.LENGTH_SHORT
                     ).show()
@@ -415,9 +326,9 @@ fun ImportWaliCsvDialog(
                         }
                         Text(
                             text = if (isEn) {
-                                "Column format: Nama Lengkap, Asrama (Asrama Putra/Asrama Putri), No WhatsApp, Username (optional), Password (optional)."
+                                "Columns: Nama Lengkap, Asrama (Asrama Putra/Asrama Putri), No WhatsApp, Username (optional), Password (optional), Peran (optional). Supports comma (,), Excel semicolon (;), and Tab."
                             } else {
-                                "Format kolom: Nama Lengkap, Asrama (Putra/Putri), No WhatsApp, Username (opsional), Password (opsional)."
+                                "Format kolom: Nama Lengkap, Asrama (Asrama Putra/Asrama Putri), No WhatsApp, Username (opsional), Password (opsional), Peran (opsional). Mendukung pemisah koma (,), titik koma Excel (;), maupun Tab."
                             },
                             fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -581,7 +492,7 @@ fun ImportWaliCsvDialog(
                         onValueChange = {
                             csvText = it
                             try {
-                                parsedAccounts = parseCsv(it)
+                                parseResult = StudentCsvParser.parseWaliCsv(it, currentSchoolId)
                                 parseError = null
                             } catch (e: Exception) {
                                 parseError = e.message
@@ -598,23 +509,214 @@ fun ImportWaliCsvDialog(
                 }
 
                 if (parsedAccounts.isNotEmpty()) {
-                    Box(
+                    val countPutra = parsedAccounts.count { it.dormitory.contains("putra", ignoreCase = true) }
+                    val countPutri = parsedAccounts.count { it.dormitory.contains("putri", ignoreCase = true) }
+                    val delimiterLabel = when (parseResult.detectedDelimiter) {
+                        ';' -> if (isEn) "Semicolon (;)" else "Titik koma (;)"
+                        '\t' -> "Tab"
+                        else -> if (isEn) "Comma (,)" else "Koma (,)"
+                    }
+
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFDCFCE7))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFF0FDF4))
+                            .border(1.dp, Color(0xFF86EFAC), RoundedCornerShape(10.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isEn) {
+                                    "✅ ${parsedAccounts.size} Wali Asuh Accounts Ready"
+                                } else {
+                                    "✅ ${parsedAccounts.size} Akun Wali Siap Diimpor"
+                                },
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF15803D)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFFDBEAFE))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "Putra: $countPutra",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1E40AF)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFFFCE7F3))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "Putri: $countPutri",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF9D174D)
+                                    )
+                                }
+                            }
+                        }
+
                         Text(
                             text = if (isEn) {
-                                "✅ Detected ${parsedAccounts.size} Wali Asuh accounts ready to import for ID $currentSchoolId"
+                                "Detected separator: $delimiterLabel • School ID: $currentSchoolId"
                             } else {
-                                "✅ Terdeteksi ${parsedAccounts.size} akun wali asuh siap diimpor untuk ID $currentSchoolId"
+                                "Pemisah terdeteksi: $delimiterLabel • ID Sekolah: $currentSchoolId"
                             },
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF15803D)
+                            color = Color(0xFF166534)
                         )
+
+                        if (parseResult.missingDormIndices.isNotEmpty() || parseResult.suspiciousNames.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFFFFFBEB))
+                                    .border(1.dp, Color(0xFFF59E0B), RoundedCornerShape(8.dp))
+                                    .padding(10.dp)
+                                    .testTag("wali_csv_warning"),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = Color(0xFFD97706),
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .padding(top = 1.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (parseResult.suspiciousNames.isNotEmpty()) {
+                                        Text(
+                                            text = if (isEn) {
+                                                "${parseResult.suspiciousNames.size} row(s) may have unsplit columns — please check the preview below."
+                                            } else {
+                                                "${parseResult.suspiciousNames.size} baris terdeteksi belum terpecah rapi — periksa preview di bawah."
+                                            },
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF92400E)
+                                        )
+                                    }
+                                    if (parseResult.missingDormIndices.isNotEmpty()) {
+                                        Text(
+                                            text = if (isEn) {
+                                                "${parseResult.missingDormIndices.size} account(s) have blank Dormitory, defaulted to Asrama Putra."
+                                            } else {
+                                                "${parseResult.missingDormIndices.size} akun kolom Asrama-nya kosong (sementara masuk Asrama Putra)."
+                                            },
+                                            fontSize = 10.5.sp,
+                                            color = Color(0xFFB45309)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        parsedAccounts.take(3).forEachIndexed { idx, sample ->
+                            val isPutri = sample.dormitory.contains("putri", ignoreCase = true)
+                            val isAutoPass = idx in parseResult.generatedPasswordIndices
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("wali_preview_card_$idx"),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = sample.name,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF1E293B),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(
+                                                    when {
+                                                        isPutri -> Color(0xFFFCE7F3)
+                                                        sample.dormitory.equals("Umum", ignoreCase = true) -> Color(0xFFF3E8FF)
+                                                        else -> Color(0xFFDBEAFE)
+                                                    }
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Home,
+                                                contentDescription = null,
+                                                tint = when {
+                                                    isPutri -> Color(0xFF9D174D)
+                                                    sample.dormitory.equals("Umum", ignoreCase = true) -> Color(0xFF6B21A8)
+                                                    else -> Color(0xFF1E40AF)
+                                                },
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Text(
+                                                text = sample.dormitory,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = when {
+                                                    isPutri -> Color(0xFF9D174D)
+                                                    sample.dormitory.equals("Umum", ignoreCase = true) -> Color(0xFF6B21A8)
+                                                    else -> Color(0xFF1E40AF)
+                                                }
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = if (isEn) {
+                                            "Username: ${sample.username} • Password: ${sample.password}${if (isAutoPass) " (auto)" else ""}"
+                                        } else {
+                                            "Username: ${sample.username} • Password: ${sample.password}${if (isAutoPass) " (acak)" else ""}"
+                                        },
+                                        fontSize = 10.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = Color(0xFF334155)
+                                    )
+                                    Text(
+                                        text = if (isEn) {
+                                            "WhatsApp: ${sample.phone.ifBlank { "-" }} • Role: ${sample.roleLabel(true)}"
+                                        } else {
+                                            "No. WA: ${sample.phone.ifBlank { "-" }} • Peran: ${sample.roleLabel(false)}"
+                                        },
+                                        fontSize = 10.sp,
+                                        color = Color(0xFF475569)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

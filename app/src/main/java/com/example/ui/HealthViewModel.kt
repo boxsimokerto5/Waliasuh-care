@@ -6324,15 +6324,31 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 repository.deleteWaliAccountsBySchool(targetSchoolId)
             }
             val existingAccounts = if (replace) emptyList() else repository.getWaliAccountsBySchoolList(targetSchoolId)
+            val existingByUsername = existingAccounts
+                .filter { it.username.isNotBlank() }
+                .associateBy { it.username.trim().lowercase() }
+            val existingByName = existingAccounts
+                .groupBy { it.name.trim().lowercase() }
             var utamaSlotsUsed = existingAccounts.count { it.isAnakAdminSekolah() }
             var pinSlotsUsed = existingAccounts.count { it.isAnakAdminPenyematan() }
             val stampedAccounts = accountList.map { acc ->
-                val assignedId = if (acc.id > 0L) acc.id else PocketBaseSyncManager.generateCloudSafeId()
+                val matchedExisting = if (!replace) {
+                    (acc.username.trim().takeIf { it.isNotBlank() }?.lowercase()?.let { existingByUsername[it] })
+                        ?: existingByName[acc.name.trim().lowercase()]?.firstOrNull()
+                } else null
+
+                val assignedId = when {
+                    matchedExisting != null -> matchedExisting.id
+                    acc.id > 0L -> acc.id
+                    else -> PocketBaseSyncManager.generateCloudSafeId()
+                }
                 val normalizedRole = when {
                     acc.role.trim().equals(WaliAccount.ROLE_GURU_NGAJI, ignoreCase = true) -> WaliAccount.ROLE_GURU_NGAJI
                     acc.role.trim().equals(WaliAccount.ROLE_PETUGAS_KESEHATAN, ignoreCase = true) -> WaliAccount.ROLE_PETUGAS_KESEHATAN
                     acc.role.trim().equals(WaliAccount.ROLE_WALI_ANAK_ADMIN, ignoreCase = true) -> {
-                        if (utamaSlotsUsed < WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL) {
+                        if (matchedExisting?.isAnakAdminSekolah() == true) {
+                            WaliAccount.ROLE_WALI_ANAK_ADMIN
+                        } else if (utamaSlotsUsed < WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL) {
                             utamaSlotsUsed++
                             WaliAccount.ROLE_WALI_ANAK_ADMIN
                         } else {
@@ -6340,7 +6356,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
                     acc.role.trim().equals(WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN, ignoreCase = true) -> {
-                        if (pinSlotsUsed < WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL) {
+                        if (matchedExisting?.isAnakAdminPenyematan() == true) {
+                            WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN
+                        } else if (pinSlotsUsed < WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL) {
                             pinSlotsUsed++
                             WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN
                         } else {
@@ -6349,7 +6367,23 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     else -> WaliAccount.ROLE_WALI
                 }
-                acc.copy(id = assignedId, schoolId = targetSchoolId, role = normalizedRole)
+                if (matchedExisting != null) {
+                    acc.copy(
+                        id = assignedId,
+                        schoolId = targetSchoolId,
+                        role = normalizedRole,
+                        phone = acc.phone.ifBlank { matchedExisting.phone },
+                        createdAt = matchedExisting.createdAt,
+                        photoUrl = matchedExisting.photoUrl,
+                        photoFallbackUrl = matchedExisting.photoFallbackUrl,
+                        titlePosition = matchedExisting.titlePosition,
+                        employeeCode = matchedExisting.employeeCode,
+                        bio = matchedExisting.bio,
+                        profileUpdatedAt = matchedExisting.profileUpdatedAt
+                    )
+                } else {
+                    acc.copy(id = assignedId, schoolId = targetSchoolId, role = normalizedRole)
+                }
             }
             repository.insertAllWaliAccounts(stampedAccounts)
             onComplete(stampedAccounts.size)

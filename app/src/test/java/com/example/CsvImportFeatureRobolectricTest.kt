@@ -128,4 +128,84 @@ class CsvImportFeatureRobolectricTest {
         assertEquals("P", siti.gender)
         assertEquals("Asrama Putri", siti.dormitory)
     }
+
+    @Test
+    fun `ImportWaliCsvDialog parses semicolon Excel CSV without stacking and renders preview cards`() {
+        val semicolonCsv = """
+            Nama Lengkap;Asrama;No WhatsApp;Username;Password
+            Abd.Rahman;Asrama Putra;085851305078;abdrahman;C3rdasBersama
+            Sari Dewi;Asrama Putri;081234567891;saridevi;Sari#7294
+        """.trimIndent()
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalAppStrings provides AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+            ) {
+                com.example.ui.dialogs.ImportWaliCsvDialog(
+                    currentSchoolId = "SRT-BWY",
+                    schoolName = "SRT 1 Kab. Banyuwangi",
+                    onDismiss = {},
+                    onImportConfirm = { _, _ -> }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("csv_wali_input").performTextReplacement(semicolonCsv)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("wali_preview_card_0").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Abd.Rahman").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Username: abdrahman • Password: C3rdasBersama").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sari Dewi").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Pemisah terdeteksi: Titik koma (;) • ID Sekolah: SRT-BWY").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `saveImportedWaliAccounts updates existing account by username and preserves profile metadata`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(app)
+        db.waliAccountDao().deleteAll()
+
+        val existingId = 999001L
+        db.waliAccountDao().insert(
+            com.example.data.model.WaliAccount(
+                id = existingId,
+                name = "Abd.Rahman",
+                username = "abdrahman",
+                password = "OldPassword",
+                dormitory = "Asrama Putra",
+                phone = "085851305078",
+                schoolId = "SRT-BWY",
+                photoUrl = "https://example.com/photo.jpg",
+                bio = "Koordinator Putra"
+            )
+        )
+
+        val reimportCsv = """
+            Nama Lengkap;Asrama;No WhatsApp;Username;Password
+            Abd. Rahman;Asrama Putra;085851305078;abdrahman;NewPass#2026
+            Sari Dewi;Asrama Putri;081234567891;saridevi;Sari#7294
+        """.trimIndent()
+        val parsed = StudentCsvParser.parseWaliCsv(reimportCsv, "SRT-BWY").accounts
+
+        val vm = HealthViewModel(app)
+        var doneCount = 0
+        vm.saveImportedWaliAccounts(parsed, replace = false, schoolId = "SRT-BWY") { doneCount = it }
+        var ticks = 0
+        while (doneCount == 0 && ticks < 20) {
+            ShadowLooper.idleMainLooper()
+            delay(50)
+            ticks++
+        }
+        ShadowLooper.idleMainLooper()
+
+        val saved = db.waliAccountDao().getAccountsBySchoolList("SRT-BWY")
+        assertEquals(2, saved.size)
+        val rahman = saved.first { it.username == "abdrahman" }
+        assertEquals(existingId, rahman.id)
+        assertEquals("Abd. Rahman", rahman.name)
+        assertEquals("NewPass#2026", rahman.password)
+        assertEquals("https://example.com/photo.jpg", rahman.photoUrl)
+        assertEquals("Koordinator Putra", rahman.bio)
+    }
 }

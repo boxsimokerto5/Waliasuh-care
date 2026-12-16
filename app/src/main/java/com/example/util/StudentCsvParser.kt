@@ -16,8 +16,27 @@ object StudentCsvParser {
         val hasExplicitRoomColumn: Boolean = false
     )
 
+    data class WaliCsvParseResult(
+        val accounts: List<WaliAccount>,
+        val detectedDelimiter: Char = ',',
+        val missingDormIndices: Set<Int> = emptySet(),
+        val generatedPasswordIndices: Set<Int> = emptySet(),
+        val suspiciousNames: List<String> = emptyList()
+    )
+
     const val STANDARD_HEADER =
         "No,Nama,Kelas,Jenjang,Alamat,Jenis Kelamin,NIK,NO KK,TEMPAT LAHIR,TANGGAL LAHIR,NAMA IBU,NISN,KECAMATAN,NO HP ORANG TUA"
+
+    const val WALI_STANDARD_HEADER =
+        "Nama Lengkap,Asrama,No WhatsApp,Username,Password"
+
+    val WALI_STANDARD_TEMPLATE_CSV: String = """
+        $WALI_STANDARD_HEADER
+        Sari Devi,Asrama Putri,081234567891,saridevi,Sari#7294
+        Budi Santoso,Asrama Putra,081234567892,budisantoso,Budi#3815
+        Ahmad Fauzi,Asrama Putra,081234567893,ahmadfauzi,Fauzi#9162
+        Dewi Lestari,Asrama Putri,081234567894,dewilestari,Dewi#4921
+    """.trimIndent()
 
     val STANDARD_TEMPLATE_CSV: String = """
         $STANDARD_HEADER
@@ -149,11 +168,12 @@ object StudentCsvParser {
     }
 
     /**
-     * Deteksi delimiter utama CSV (koma ',' atau titik koma ';' untuk locale Excel Indonesia).
+     * Deteksi delimiter utama CSV (koma ',', titik koma ';', atau tab '\t').
      */
     fun detectDelimiter(sampleLines: List<String>): Char {
         var commaScore = 0
         var semicolonScore = 0
+        var tabScore = 0
         sampleLines.take(15).forEach { line ->
             var inQuotes = false
             line.forEach { ch ->
@@ -161,10 +181,15 @@ object StudentCsvParser {
                     '"' -> inQuotes = !inQuotes
                     ',' -> if (!inQuotes) commaScore++
                     ';' -> if (!inQuotes) semicolonScore++
+                    '\t' -> if (!inQuotes) tabScore++
                 }
             }
         }
-        return if (semicolonScore > commaScore) ';' else ','
+        return when {
+            tabScore > semicolonScore && tabScore > commaScore -> '\t'
+            semicolonScore > commaScore -> ';'
+            else -> ','
+        }
     }
 
     /**
@@ -655,5 +680,252 @@ object StudentCsvParser {
             sb.appendLine(row)
         }
         return sb.toString().trimEnd()
+    }
+
+    private fun parseLineWithFallbackDelimiter(line: String, primaryDelimiter: Char): List<String> {
+        val primaryTokens = parseCsvLine(line, primaryDelimiter)
+        if (primaryTokens.size > 1) return primaryTokens
+
+        val fallbackOrder = listOf(';', ',', '\t').filter { it != primaryDelimiter }
+        for (candidate in fallbackOrder) {
+            if (line.contains(candidate)) {
+                val candidateTokens = parseCsvLine(line, candidate)
+                if (candidateTokens.size > 1) return candidateTokens
+            }
+        }
+        return primaryTokens
+    }
+
+    private fun scoreWaliHeaderRow(tokens: List<String>): Int {
+        var score = 0
+        var hasNameOrUser = false
+        tokens.forEach { raw ->
+            val col = cleanText(raw).lowercase().replace("_", " ").replace("-", " ").trim()
+            if (col.isBlank()) return@forEach
+            val matched = when {
+                col == "no" || col == "no." || col == "nomor" -> true
+                col == "nama" || col.contains("nama lengkap") || col.contains("nama wali") || col.contains("wali asuh") || col == "name" -> {
+                    hasNameOrUser = true
+                    true
+                }
+                col.contains("asrama") || col.contains("dorm") || col == "unit" -> true
+                col.contains("wa") || col.contains("whatsapp") || col.contains("hp") || col.contains("telp") || col.contains("telepon") || col.contains("phone") || col.contains("kontak") -> true
+                col.contains("username") || col == "user" || col == "akun" -> {
+                    hasNameOrUser = true
+                    true
+                }
+                col.contains("password") || col == "pass" || col.contains("sandi") || col == "pin" -> true
+                col.contains("peran") || col == "role" || col.contains("jabatan") -> true
+                else -> false
+            }
+            if (matched) score++
+        }
+        return if (hasNameOrUser && score >= 2) score else 0
+    }
+
+    /**
+     * Mem-parsing CSV akun Wali Asuh secara aman terhadap pemisah koma (','), titik koma (';' Excel Indonesia),
+     * maupun tab ('\t'), termasuk baris campuran delimiter, BOM UTF-8, baris sep=;, dan urutan kolom header.
+     */
+    fun parseWaliCsv(text: String, currentSchoolId: String = "SRT1-KDR"): WaliCsvParseResult {
+        val normalized = text
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+        var explicitExcelDelimiter: Char? = null
+        val rawLines = normalized.lines()
+            .map { cleanText(it) }
+            .filter { line ->
+                if (line.isBlank()) return@filter false
+                if (line.equals("sep=;", ignoreCase = true)) {
+                    explicitExcelDelimiter = ';'
+                    return@filter false
+                }
+                if (line.equals("sep=,", ignoreCase = true)) {
+                    explicitExcelDelimiter = ','
+                    return@filter false
+                }
+                if (line.equals("sep=\t", ignoreCase = true) || line.equals("sep=\\t", ignoreCase = true)) {
+                    explicitExcelDelimiter = '\t'
+                    return@filter false
+                }
+                true
+            }
+        if (rawLines.isEmpty()) return WaliCsvParseResult(emptyList())
+
+        val detectedDelimiter = explicitExcelDelimiter ?: detectDelimiter(rawLines)
+        val tokenizedLines = rawLines
+            .map { parseLineWithFallbackDelimiter(it, detectedDelimiter) }
+            .filter { tokens -> tokens.any { it.isNotBlank() } }
+        if (tokenizedLines.isEmpty()) return WaliCsvParseResult(emptyList())
+
+        var headerRowIndex = -1
+        var bestScore = 0
+        val searchLimit = minOf(tokenizedLines.size, 10)
+        for (idx in 0 until searchLimit) {
+            val s = scoreWaliHeaderRow(tokenizedLines[idx])
+            if (s > bestScore) {
+                bestScore = s
+                headerRowIndex = idx
+            }
+        }
+
+        var idxNo = -1
+        var idxName = -1
+        var idxDorm = -1
+        var idxPhone = -1
+        var idxUsername = -1
+        var idxPassword = -1
+        var idxRole = -1
+
+        if (headerRowIndex != -1) {
+            tokenizedLines[headerRowIndex].forEachIndexed { idx, rawToken ->
+                val col = cleanText(rawToken).lowercase()
+                    .replace("_", " ")
+                    .replace("-", " ")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                when {
+                    col == "no" || col == "no." || col == "nomor" || col == "urut" ->
+                        if (idxNo == -1) idxNo = idx
+                    col == "nama" || col.contains("nama lengkap") || col.contains("nama wali") || col.contains("wali asuh") || col == "name" ->
+                        if (idxName == -1) idxName = idx
+                    col.contains("asrama") || col.contains("dorm") || col == "unit" ->
+                        if (idxDorm == -1) idxDorm = idx
+                    col.contains("wa") || col.contains("whatsapp") || col.contains("hp") || col.contains("telp") || col.contains("telepon") || col.contains("phone") || col.contains("kontak") ->
+                        if (idxPhone == -1) idxPhone = idx
+                    col.contains("username") || col == "user" || col == "akun" ->
+                        if (idxUsername == -1) idxUsername = idx
+                    col.contains("password") || col == "pass" || col.contains("sandi") || col == "pin" ->
+                        if (idxPassword == -1) idxPassword = idx
+                    col.contains("peran") || col == "role" || col.contains("jabatan") || col.contains("tugas") ->
+                        if (idxRole == -1) idxRole = idx
+                }
+            }
+            if (idxName == -1) idxName = 0
+        } else {
+            val sample = tokenizedLines.first()
+            val firstIsRowNumber = sample.size >= 4 &&
+                cleanText(sample.getOrNull(0)).toIntOrNull()?.let { it in 1..999 } == true
+            if (firstIsRowNumber) {
+                idxNo = 0
+                idxName = 1
+                idxDorm = 2
+                idxPhone = 3
+                idxUsername = 4
+                idxPassword = 5
+                idxRole = 6
+            } else {
+                idxName = 0
+                idxDorm = 1
+                idxPhone = 2
+                idxUsername = 3
+                idxPassword = 4
+                idxRole = 5
+            }
+        }
+
+        val startIdx = if (headerRowIndex != -1) headerRowIndex + 1 else 0
+        val result = mutableListOf<WaliAccount>()
+        val missingDormIndices = mutableSetOf<Int>()
+        val generatedPasswordIndices = mutableSetOf<Int>()
+        val suspiciousNames = mutableListOf<String>()
+        val usedUsernames = mutableSetOf<String>()
+
+        for (i in startIdx until tokenizedLines.size) {
+            val tokens = tokenizedLines[i]
+            if (tokens.isEmpty()) continue
+
+            val name = cleanText(tokens.getOrNull(idxName))
+            if (
+                name.isBlank() ||
+                name.equals("Nama", ignoreCase = true) ||
+                name.equals("Nama Lengkap", ignoreCase = true) ||
+                name.equals("Nama Wali", ignoreCase = true)
+            ) {
+                continue
+            }
+
+            val rawDorm = cleanText(tokens.getOrNull(idxDorm))
+            val dormLower = rawDorm.lowercase()
+            val dorm = when {
+                rawDorm.isBlank() -> {
+                    missingDormIndices.add(result.size)
+                    "Asrama Putra"
+                }
+                dormLower in setOf("p", "pi", "putri", "perempuan", "wanita", "asrama putri") -> "Asrama Putri"
+                dormLower in setOf("l", "pa", "putra", "laki", "laki-laki", "pria", "asrama putra") -> "Asrama Putra"
+                dormLower == "umum" || dormLower == "semua" -> "Umum"
+                else -> rawDorm
+            }
+
+            val phone = cleanPhoneNumber(tokens.getOrNull(idxPhone))
+            val rawUser = cleanText(tokens.getOrNull(idxUsername)).replace(Regex("\\s+"), "")
+            val rawPass = cleanText(tokens.getOrNull(idxPassword))
+            val rawRole = cleanText(tokens.getOrNull(idxRole))
+
+            val parsedRole = when {
+                rawRole.equals(WaliAccount.ROLE_GURU_NGAJI, ignoreCase = true) ||
+                    rawRole.contains("ngaji", ignoreCase = true) ||
+                    rawRole.contains("tahfidz", ignoreCase = true) -> WaliAccount.ROLE_GURU_NGAJI
+                rawRole.equals(WaliAccount.ROLE_PETUGAS_KESEHATAN, ignoreCase = true) ||
+                    rawRole.contains("kesehatan", ignoreCase = true) ||
+                    rawRole.contains("medis", ignoreCase = true) ||
+                    rawRole.equals("uks", ignoreCase = true) -> WaliAccount.ROLE_PETUGAS_KESEHATAN
+                rawRole.equals(WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN, ignoreCase = true) ||
+                    rawRole.contains("penyematan", ignoreCase = true) -> WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN
+                rawRole.equals(WaliAccount.ROLE_WALI_ANAK_ADMIN, ignoreCase = true) ||
+                    rawRole.contains("anak admin", ignoreCase = true) -> WaliAccount.ROLE_WALI_ANAK_ADMIN
+                else -> WaliAccount.ROLE_WALI
+            }
+
+            val username = if (rawUser.isNotBlank()) {
+                rawUser
+            } else {
+                val baseSlug = name.lowercase()
+                    .replace(" ", "")
+                    .filter { it.isLetterOrDigit() }
+                    .take(24)
+                    .ifBlank { "wali${result.size + 1}" }
+                var candidate = baseSlug
+                var suffix = 2
+                while (!usedUsernames.add(candidate.lowercase())) {
+                    candidate = "$baseSlug$suffix"
+                    suffix++
+                }
+                candidate
+            }
+            usedUsernames.add(username.lowercase())
+
+            val password = if (rawPass.isNotBlank()) {
+                rawPass
+            } else {
+                generatedPasswordIndices.add(result.size)
+                PasswordGenerator.generateRandomPassword()
+            }
+
+            if (name.contains(';') || name.contains('\t') || username.length > 40) {
+                suspiciousNames.add(name)
+            }
+
+            result.add(
+                WaliAccount(
+                    name = name,
+                    username = username,
+                    password = password,
+                    dormitory = dorm,
+                    phone = phone,
+                    schoolId = currentSchoolId,
+                    role = parsedRole
+                )
+            )
+        }
+
+        return WaliCsvParseResult(
+            accounts = result,
+            detectedDelimiter = detectedDelimiter,
+            missingDormIndices = missingDormIndices,
+            generatedPasswordIndices = generatedPasswordIndices,
+            suspiciousNames = suspiciousNames
+        )
     }
 }
