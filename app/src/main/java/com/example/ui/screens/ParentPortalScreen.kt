@@ -165,6 +165,7 @@ import com.example.data.model.WaliGalleryLocalSave
 import com.example.data.model.WaliGalleryPost
 import com.example.ui.HealthViewModel
 import com.example.ui.components.ParentGreetingHeroCard
+import com.example.ui.theme.WaliPrimary
 import com.example.ui.components.ParentMenuPdfHeaderCard
 import com.example.ui.components.ParentMenuTileSpec
 import com.example.ui.components.ParentPdfReadyDialog
@@ -610,12 +611,12 @@ fun ParentPortalScreen(
         modifier = Modifier
             .fillMaxSize()
             .testTag("parent_portal_screen"),
-        containerColor = Color(0xFFF6F7FB),
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF3730A3),
+                    containerColor = WaliPrimary,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White,
                     actionIconContentColor = Color.White
@@ -764,7 +765,7 @@ fun ParentPortalScreen(
                                     Icon(
                                         imageVector = Icons.Default.Language,
                                         contentDescription = null,
-                                        tint = Color(0xFF3730A3)
+                                        tint = WaliPrimary
                                     )
                                 },
                                 onClick = {
@@ -790,7 +791,7 @@ fun ParentPortalScreen(
                                     Icon(
                                         imageVector = Icons.Default.LockReset,
                                         contentDescription = null,
-                                        tint = Color(0xFF3730A3)
+                                        tint = WaliPrimary
                                     )
                                 },
                                 onClick = {
@@ -883,9 +884,9 @@ fun ParentPortalScreen(
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color(0xFF3730A3),
-                                selectedTextColor = Color(0xFF3730A3),
-                                indicatorColor = Color(0xFFE0E7FF),
+                                selectedIconColor = WaliPrimary,
+                                selectedTextColor = WaliPrimary,
+                                indicatorColor = Color(0xFFEDE9FE),
                                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
@@ -1708,8 +1709,9 @@ private fun ParentOverviewContent(
                         id = "profile",
                         title = if (isEn) "Child Profile" else "Profil Anak",
                         imageRes = R.drawable.img_menu_anak_asuh,
-                        accentColor = Color(0xFF4338CA),
-                        softBg = Color(0xFFEEF2FF),
+                        accentColor = WaliPrimary,
+                        softBg = Color(0xFFF5EEFF),
+                        borderColor = Color(0xFFDDD6FE),
                         testTag = "card_parent_summary_profile",
                         onClick = { onOpenTab(ParentPortalTab.PROFILE) }
                     )
@@ -1721,10 +1723,11 @@ private fun ParentOverviewContent(
                         id = "kristen",
                         title = if (isEn) "Christian" else "Agama Kristen",
                         imageRes = R.drawable.img_menu_kristen,
-                        accentColor = Color(0xFF4338CA),
-                        softBg = Color(0xFFEEF2FF),
+                        accentColor = Color(0xFF6D28D9),
+                        softBg = Color(0xFFF3EEFD),
+                        borderColor = Color(0xFFDDD6FE),
                         badgeText = if (christianWorshipRecords.isNotEmpty()) "${christianWorshipRecords.size}" else if (isEn) "Active" else "Aktif",
-                        badgeColor = Color(0xFF4338CA),
+                        badgeColor = Color(0xFF7C3AED),
                         testTag = "card_parent_summary_kristen",
                         onClick = { onOpenTab(ParentPortalTab.KRISTEN) }
                     )
@@ -1736,6 +1739,7 @@ private fun ParentOverviewContent(
                         imageRes = R.drawable.img_menu_bible,
                         accentColor = Color(0xFFB45309),
                         softBg = Color(0xFFFFFBEB),
+                        borderColor = Color(0xFFFDE68A),
                         badgeText = if (isEn) "66 Books" else "66 Kitab",
                         badgeColor = Color(0xFFB45309),
                         testTag = "card_parent_summary_bible",
@@ -1751,6 +1755,7 @@ private fun ParentOverviewContent(
                         imageRes = R.drawable.img_menu_hindu,
                         accentColor = Color(0xFFC2410C),
                         softBg = Color(0xFFFFF7ED),
+                        borderColor = Color(0xFFFED7AA),
                         badgeText = if (hinduWorshipRecords.isNotEmpty()) "${hinduWorshipRecords.size}" else if (isEn) "Active" else "Aktif",
                         badgeColor = Color(0xFFC2410C),
                         testTag = "card_parent_summary_hindu",
@@ -1764,6 +1769,7 @@ private fun ParentOverviewContent(
                         imageRes = R.drawable.img_menu_hindu_scripture,
                         accentColor = Color(0xFFB45309),
                         softBg = Color(0xFFFFFBEB),
+                        borderColor = Color(0xFFFDE68A),
                         badgeText = if (isEn) "18 Ch." else "18 Bab",
                         badgeColor = Color(0xFFB45309),
                         testTag = "card_parent_summary_hindu_scripture",
@@ -1780,7 +1786,8 @@ private fun ParentOverviewContent(
                         title = if (isEn) "5 Prayers" else "Pantauan Sholat",
                         imageRes = R.drawable.img_menu_sholat,
                         accentColor = Color(0xFF0F766E),
-                        softBg = Color(0xFFF0FDFA),
+                        softBg = Color(0xFFECFDF5),
+                        borderColor = Color(0xFFA7F3D0),
                         badgeText = if (todayPrayerCount > 0) "$todayPrayerCount/5" else if (sholatRecords.isNotEmpty()) "${sholatRecords.size}" else null,
                         badgeColor = Color(0xFF0D9488),
                         testTag = "card_parent_summary_sholat",
@@ -1796,6 +1803,7 @@ private fun ParentOverviewContent(
                         imageRes = R.drawable.img_menu_mengaji,
                         accentColor = Color(0xFF047857),
                         softBg = Color(0xFFECFDF5),
+                        borderColor = Color(0xFFA7F3D0),
                         badgeText = if (mengajiRecords.isNotEmpty()) "${mengajiRecords.size}" else null,
                         badgeColor = Color(0xFF059669),
                         testTag = "card_parent_summary_mengaji",
@@ -1811,6 +1819,7 @@ private fun ParentOverviewContent(
                         imageRes = R.drawable.img_menu_alquran,
                         accentColor = Color(0xFFB7791F),
                         softBg = Color(0xFFFFFBEB),
+                        borderColor = Color(0xFFFDE68A),
                         badgeText = "114 Surah",
                         badgeColor = Color(0xFFB7791F),
                         testTag = "card_parent_summary_alquran",
@@ -1825,7 +1834,8 @@ private fun ParentOverviewContent(
                         title = if (isEn) "Health" else "Kesehatan",
                         imageRes = R.drawable.img_menu_rekam_medis,
                         accentColor = Color(0xFF0284C7),
-                        softBg = Color(0xFFF0F9FF),
+                        softBg = Color(0xFFEDF2FF),
+                        borderColor = Color(0xFFC7D2FE),
                         badgeText = if (medicalRecords.isNotEmpty()) "${medicalRecords.size}" else null,
                         badgeColor = Color(0xFF0284C7),
                         testTag = "card_parent_summary_medical",
@@ -1839,10 +1849,11 @@ private fun ParentOverviewContent(
                         id = "fasting",
                         title = if (isEn) "Fasting" else "Puasa",
                         imageRes = R.drawable.img_menu_input_puasa,
-                        accentColor = Color(0xFF0F766E),
-                        softBg = Color(0xFFF0FDFA),
+                        accentColor = Color(0xFFB45309),
+                        softBg = Color(0xFFFFFBE6),
+                        borderColor = Color(0xFFFDE68A),
                         badgeText = if (fastingRecords.isNotEmpty()) "${fastingRecords.size}" else null,
-                        badgeColor = Color(0xFF0F766E),
+                        badgeColor = Color(0xFFD97706),
                         testTag = "card_parent_summary_fasting",
                         onClick = { onOpenTab(ParentPortalTab.FASTING) }
                     )
@@ -1856,7 +1867,8 @@ private fun ParentOverviewContent(
                         title = if (isEn) "Haid Cycle" else "Haid & Suci",
                         imageRes = R.drawable.img_menu_daftar_haid,
                         accentColor = Color(0xFFDB2777),
-                        softBg = Color(0xFFFDF2F8),
+                        softBg = Color(0xFFFFF0F6),
+                        borderColor = Color(0xFFFBCFE8),
                         badgeText = if (activeHaid != null) "H-${activeHaid.durationDays}" else if (haidRecords.isNotEmpty()) "${haidRecords.size}" else null,
                         badgeColor = Color(0xFFDB2777),
                         testTag = "card_parent_summary_haid",
@@ -1872,6 +1884,7 @@ private fun ParentOverviewContent(
                         imageRes = R.drawable.img_menu_tabungan,
                         accentColor = Color(0xFFD97706),
                         softBg = Color(0xFFFFFBEB),
+                        borderColor = Color(0xFFFDE68A),
                         badgeText = if (tabunganTransactions.isNotEmpty()) "${tabunganTransactions.size}" else null,
                         badgeColor = Color(0xFFD97706),
                         testTag = "card_parent_summary_tabungan",
@@ -1892,8 +1905,9 @@ private fun ParentOverviewContent(
                     id = "visit",
                     title = if (isEn) "Visits" else "Kunjungan",
                     imageRes = R.drawable.img_menu_kunjungan,
-                    accentColor = Color(0xFF0F766E),
-                    softBg = Color(0xFFF0FDFA),
+                    accentColor = Color(0xFF2563EB),
+                    softBg = Color(0xFFEFF6FF),
+                    borderColor = Color(0xFFBFDBFE),
                     badgeText = when {
                         unconfirmedVisitCount > 0 -> if (isEn) "$unconfirmedVisitCount Schedule" else "$unconfirmedVisitCount Jadwal"
                         nextVisitConf?.isHadir == true -> if (isEn) "QR Ready" else "QR Siap"
@@ -1918,15 +1932,16 @@ private fun ParentOverviewContent(
                 ParentMenuTileSpec(
                     id = "gallery",
                     title = if (isEn) "Wali Gallery" else "Galeri Wali Asuh",
-                    imageRes = R.drawable.img_menu_kunjungan,
-                    accentColor = Color(0xFF0F766E),
-                    softBg = Color(0xFFF0FDFA),
+                    imageRes = R.drawable.img_menu_galeri_wali_1797421210195,
+                    accentColor = WaliPrimary,
+                    softBg = Color(0xFFF5F3FF),
+                    borderColor = Color(0xFFDDD6FE),
                     badgeText = when {
                         unsavedGalleryCount > 0 -> "$unsavedGalleryCount ${if (isEn) "New" else "Baru"}"
                         galleryPosts.isNotEmpty() -> "${galleryPosts.size}"
                         else -> null
                     },
-                    badgeColor = if (unsavedGalleryCount > 0) Color(0xFFDC2626) else Color(0xFF0F766E),
+                    badgeColor = if (unsavedGalleryCount > 0) Color(0xFFDC2626) else WaliPrimary,
                     testTag = "card_parent_summary_gallery",
                     onClick = { onOpenTab(ParentPortalTab.GALLERY) }
                 )
@@ -1936,10 +1951,11 @@ private fun ParentOverviewContent(
                     id = "harapan",
                     title = if (isEn) "Character Hopes" else "Harapan Karakter",
                     imageRes = R.drawable.img_menu_konseling,
-                    accentColor = Color(0xFF047857),
-                    softBg = Color(0xFFECFDF5),
+                    accentColor = Color(0xFF7C3AED),
+                    softBg = Color(0xFFF5F3FF),
+                    borderColor = Color(0xFFDDD6FE),
                     badgeText = if (expectations.isNotEmpty()) "${expectations.size}" else null,
-                    badgeColor = Color(0xFF059669),
+                    badgeColor = Color(0xFF7C3AED),
                     testTag = "card_parent_summary_harapan",
                     onClick = { onOpenTab(ParentPortalTab.HARAPAN) }
                 )
@@ -1949,8 +1965,9 @@ private fun ParentOverviewContent(
                     id = "messages",
                     title = if (isEn) "Chat Wali" else "Pesan Wali",
                     imageRes = R.drawable.img_menu_orang_tua,
-                    accentColor = Color(0xFF4F46E5),
-                    softBg = Color(0xFFEEF2FF),
+                    accentColor = Color(0xFFEA580C),
+                    softBg = Color(0xFFFFF2EA),
+                    borderColor = Color(0xFFFED7AA),
                     badgeText = if (unreadMessageCount > 0) "$unreadMessageCount" else null,
                     badgeColor = Color(0xFFDC2626),
                     testTag = "card_parent_summary_messages",
@@ -2109,14 +2126,14 @@ private fun ParentOverviewContent(
                             if (nextVisitIncomingSwap != null) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFFEEF2FF),
-                                    border = BorderStroke(1.dp, Color(0xFFA5B4FC))
+                                    color = Color(0xFFF3EEFD),
+                                    border = BorderStroke(1.dp, Color(0xFFDDD6FE))
                                 ) {
                                     Text(
                                         text = if (isEn) "Rescheduled" else "Jadwal Dipindah",
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF4338CA),
+                                        color = Color(0xFF6D28D9),
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
@@ -2224,9 +2241,9 @@ private fun ParentOverviewContent(
                     } else {
                         "Unduh ringkasan lengkap ibadah, kesehatan, puasa & tabungan dalam 1 PDF"
                     },
-                    accentColor = Color(0xFF0F766E),
-                    containerColor = Color(0xFFF0FDFA),
-                    borderColor = Color(0xFF99F6E4),
+                    accentColor = Color(0xFF6D28D9),
+                    containerColor = Color(0xFFF5F0FF),
+                    borderColor = Color(0xFFDDD6FE),
                     isEn = isEn,
                     onDownloadPdf = onDownloadComprehensivePdf,
                     pdfButtonTestTag = "btn_parent_home_comprehensive_pdf",
@@ -2479,7 +2496,7 @@ private fun ParentProfileContent(
                         .fillMaxWidth()
                         .background(
                             Brush.linearGradient(
-                                colors = listOf(Color(0xFF312E81), Color(0xFF4338CA), Color(0xFF6D28D9))
+                                colors = listOf(Color(0xFF5B21B6), Color(0xFF7C3AED), Color(0xFF9362F8))
                             )
                         )
                         .padding(18.dp)
@@ -2562,9 +2579,9 @@ private fun ParentProfileContent(
                     } else {
                         "Unduh biodata resmi, info kesehatan dasar & ringkasan kegiatan ananda"
                     },
-                    accentColor = Color(0xFF4338CA),
-                    containerColor = Color(0xFFEEF2FF),
-                    borderColor = Color(0xFFC7D2FE),
+                    accentColor = Color(0xFF6D28D9),
+                    containerColor = Color(0xFFF5F0FF),
+                    borderColor = Color(0xFFDDD6FE),
                     isEn = isEn,
                     onDownloadPdf = onDownloadComprehensivePdf,
                     pdfButtonTestTag = "btn_parent_profile_pdf",
@@ -2578,7 +2595,7 @@ private fun ParentProfileContent(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, Color(0xFFC7D2FE))
+                border = BorderStroke(1.dp, Color(0xFFDDD6FE))
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -2588,7 +2605,7 @@ private fun ParentProfileContent(
                         text = if (isEn) "Student Identity & Boarding" else "Identitas & Asrama Ananda",
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF4338CA)
+                        color = Color(0xFF6D28D9)
                     )
                     ParentProfileRow(if (isEn) "Full Name" else "Nama Lengkap", student?.name ?: link?.studentName ?: "-")
                     ParentProfileRow("NIS / NISN", (student?.nis ?: link?.studentNis).orEmpty().ifBlank { "-" })
@@ -2967,7 +2984,7 @@ private fun ParentProfileContent(
                         Button(
                             onClick = onOpenWaliChat,
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3730A3)),
+                            colors = ButtonDefaults.buttonColors(containerColor = WaliPrimary),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -2992,7 +3009,7 @@ private fun ParentProfileContent(
                         .testTag("card_parent_account_security"),
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, Color(0xFFC7D2FE))
+                    border = BorderStroke(1.dp, Color(0xFFDDD6FE))
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -3002,7 +3019,7 @@ private fun ParentProfileContent(
                             text = if (isEn) "Portal Account & Security" else "Akun & Keamanan Portal",
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF3730A3)
+                            color = Color(0xFF6D28D9)
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -3019,14 +3036,14 @@ private fun ParentProfileContent(
                                 fontSize = 12.5.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF3730A3)
+                                color = Color(0xFF6D28D9)
                             )
                         }
                         if (onOpenChangePassword != null) {
                             OutlinedButton(
                                 onClick = onOpenChangePassword,
                                 shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, Color(0xFF3730A3)),
+                                border = BorderStroke(1.dp, WaliPrimary),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
@@ -3035,13 +3052,13 @@ private fun ParentProfileContent(
                                 Icon(
                                     imageVector = Icons.Default.LockReset,
                                     contentDescription = null,
-                                    tint = Color(0xFF3730A3),
+                                    tint = WaliPrimary,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = if (isEn) "Change Portal Password" else "Ganti Password Portal",
-                                    color = Color(0xFF3730A3),
+                                    color = WaliPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -4588,7 +4605,7 @@ private fun ParentChatContent(
                             }
                         },
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, Color(0xFF4338CA)),
+                        border = BorderStroke(1.dp, WaliPrimary),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -4597,7 +4614,7 @@ private fun ParentChatContent(
                         Icon(
                             imageVector = Icons.Default.PictureAsPdf,
                             contentDescription = if (isEn) "Download chat transcript PDF" else "Unduh PDF transkrip pesan",
-                            tint = Color(0xFF4338CA),
+                            tint = WaliPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -4605,7 +4622,7 @@ private fun ParentChatContent(
                             text = "PDF",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF4338CA)
+                            color = WaliPrimary
                         )
                     }
                 }
@@ -4630,8 +4647,8 @@ private fun ParentChatContent(
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Color(0xFF4338CA).copy(alpha = 0.14f),
-                    selectedLabelColor = Color(0xFF4338CA)
+                    selectedContainerColor = WaliPrimary.copy(alpha = 0.14f),
+                    selectedLabelColor = Color(0xFF6D28D9)
                 ),
                 modifier = Modifier.testTag("btn_parent_chat_pdf_filter_month")
             )
@@ -4646,8 +4663,8 @@ private fun ParentChatContent(
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Color(0xFF4338CA).copy(alpha = 0.14f),
-                    selectedLabelColor = Color(0xFF4338CA)
+                    selectedContainerColor = WaliPrimary.copy(alpha = 0.14f),
+                    selectedLabelColor = Color(0xFF6D28D9)
                 ),
                 modifier = Modifier.testTag("btn_parent_chat_pdf_filter_all")
             )
@@ -4671,7 +4688,7 @@ private fun ParentChatContent(
             myRole = "PARENT",
             isEn = isEn,
             lang = s.language,
-            ownBubbleColor = Color(0xFF4338CA),
+            ownBubbleColor = WaliPrimary,
             listState = listState,
             onDeleteMessage = onDeleteMessage,
             localSavesByMessageId = localSavesByMessageId,

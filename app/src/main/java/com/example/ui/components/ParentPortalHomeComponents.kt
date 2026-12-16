@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,6 +58,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -93,6 +95,7 @@ import com.example.data.model.SholatWaktu
 import com.example.data.model.TabunganHelper
 import com.example.data.model.TabunganTransaction
 import com.example.data.model.WaliAccount
+import com.example.ui.theme.WaliPrimary
 import com.example.util.DateUtils
 import com.example.util.i18n.AppLanguage
 
@@ -102,8 +105,9 @@ data class ParentMenuTileSpec(
     @DrawableRes val imageRes: Int,
     val accentColor: Color,
     val softBg: Color,
+    val borderColor: Color = Color(0xFFE9D5FF),
     val badgeText: String? = null,
-    val badgeColor: Color = Color(0xFF0F766E),
+    val badgeColor: Color = WaliPrimary,
     val testTag: String,
     val onClick: () -> Unit
 )
@@ -166,9 +170,9 @@ fun ParentGreetingHeroCard(
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            Color(0xFF1E3A8A),
-                            Color(0xFF3730A3),
-                            Color(0xFF5B21B6)
+                            Color(0xFF5B21B6),
+                            Color(0xFF7C3AED),
+                            Color(0xFF9362F8)
                         )
                     )
                 )
@@ -180,7 +184,7 @@ fun ParentGreetingHeroCard(
                     .align(Alignment.TopEnd)
                     .offset(x = 34.dp, y = (-30).dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
+                    .background(Color.White.copy(alpha = 0.10f))
             )
             Box(
                 modifier = Modifier
@@ -188,7 +192,7 @@ fun ParentGreetingHeroCard(
                     .align(Alignment.BottomStart)
                     .offset(x = (-24).dp, y = 26.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF38BDF8).copy(alpha = 0.12f))
+                    .background(Color(0xFFE9D5FF).copy(alpha = 0.20f))
             )
 
             Column(
@@ -229,7 +233,7 @@ fun ParentGreetingHeroCard(
                         },
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFE0E7FF),
+                        color = Color(0xFFF3E8FF),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -313,7 +317,7 @@ fun ParentGreetingHeroCard(
                             Text(
                                 text = "NIS/NISN: ${student?.nis}",
                                 fontSize = 10.5.sp,
-                                color = Color(0xFFC7D2FE)
+                                color = Color(0xFFEDE9FE)
                             )
                         }
                     }
@@ -393,7 +397,7 @@ fun ParentGreetingHeroCard(
                                             else -> if (isEn) "Foster Caregiver" else "Wali Asuh Pembina"
                                         },
                                         fontSize = 10.sp,
-                                        color = Color(0xFFE0E7FF)
+                                        color = Color(0xFFF3E8FF)
                                     )
                                     if (displayedAcc != null) {
                                         Icon(
@@ -478,7 +482,7 @@ fun ParentGreetingHeroCard(
                                 Icon(
                                     imageVector = Icons.Default.ChatBubbleOutline,
                                     contentDescription = null,
-                                    tint = Color(0xFF3730A3),
+                                    tint = Color(0xFF6D28D9),
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
@@ -489,7 +493,7 @@ fun ParentGreetingHeroCard(
                                     },
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF3730A3)
+                                    color = Color(0xFF6D28D9)
                                 )
                             }
                         }
@@ -507,6 +511,9 @@ fun ParentSuperAppIconGrid(
 ) {
     if (tiles.isEmpty()) return
 
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDarkContainer = surfaceColor.red * 0.299f + surfaceColor.green * 0.587f + surfaceColor.blue * 0.114f < 0.5f
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -519,41 +526,55 @@ fun ParentSuperAppIconGrid(
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Text(
-                text = if (isEn) "${tiles.size} menus" else "${tiles.size} menu",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (isDarkContainer) Color(0xFF282040) else Color(0xFFF3EEFD)
+            ) {
+                Text(
+                    text = if (isEn) "${tiles.size} menus" else "${tiles.size} menu",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDarkContainer) Color(0xFFDDD6FE) else WaliPrimary,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.5.dp)
+                )
+            }
         }
 
-        Surface(
+        ElevatedCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
-            shadowElevation = 2.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            colors = CardDefaults.elevatedCardColors(containerColor = surfaceColor),
+            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
         ) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .border(
+                        width = 1.dp,
+                        color = if (isDarkContainer) Color(0xFFEDE9FE).copy(alpha = 0.24f) else Color(0xFFEDE9FE),
+                        shape = RoundedCornerShape(22.dp)
+                    )
             ) {
-                tiles.chunked(4).forEach { rowTiles ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        rowTiles.forEach { tile ->
-                            ParentIllustratedMenuTile(
-                                tile = tile,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        repeat(4 - rowTiles.size) {
-                            Spacer(modifier = Modifier.weight(1f))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    tiles.chunked(4).forEach { rowTiles ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowTiles.forEach { tile ->
+                                ParentIllustratedMenuTile(
+                                    tile = tile,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(4 - rowTiles.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -567,63 +588,105 @@ private fun ParentIllustratedMenuTile(
     tile: ParentMenuTileSpec,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDarkTile = surfaceColor.red * 0.299f + surfaceColor.green * 0.587f + surfaceColor.blue * 0.114f < 0.5f
+    val cardFill = if (isDarkTile) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF282040),
+                Color(0xFF211A36)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                tile.softBg.copy(alpha = 0.72f),
+                tile.softBg
+            )
+        )
+    }
+    val cardBorderColor = if (isDarkTile) tile.borderColor.copy(alpha = 0.30f) else tile.borderColor
+
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = tile.onClick)
-            .padding(vertical = 3.dp, horizontal = 2.dp)
-            .testTag(tile.testTag),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Box(contentAlignment = Alignment.TopStart) {
-            Surface(
-                modifier = Modifier.size(58.dp),
+            .heightIn(min = 106.dp)
+            .shadow(
+                elevation = if (isDarkTile) 1.dp else 1.5.dp,
                 shape = RoundedCornerShape(16.dp),
-                color = tile.softBg,
-                border = BorderStroke(1.2.dp, tile.accentColor.copy(alpha = 0.28f)),
-                shadowElevation = 1.dp
+                spotColor = tile.borderColor
+            )
+            .clip(RoundedCornerShape(16.dp))
+            .background(cardFill)
+            .border(1.dp, cardBorderColor, RoundedCornerShape(16.dp))
+            .clickable(onClick = tile.onClick)
+            .testTag(tile.testTag)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 7.dp, start = 5.dp, end = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .shadow(2.dp, RoundedCornerShape(14.dp), spotColor = tile.borderColor)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White)
+                    .border(1.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center
             ) {
                 Image(
                     painter = painterResource(id = tile.imageRes),
                     contentDescription = tile.title,
-                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(3.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(11.dp)),
+                    contentScale = ContentScale.Crop
                 )
             }
 
-            if (!tile.badgeText.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(7.dp),
-                    color = tile.badgeColor,
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.offset(x = (-4).dp, y = (-5).dp)
-                ) {
-                    Text(
-                        text = tile.badgeText,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
-                    )
-                }
+            Spacer(modifier = Modifier.height(5.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 28.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = tile.title,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDarkTile) Color(0xFFF5F3FF) else Color(0xFF231942),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    lineHeight = 12.5.sp,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
-        Text(
-            text = tile.title,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 13.5.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (!tile.badgeText.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 5.dp, top = 5.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(tile.badgeColor)
+                    .border(1.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(7.dp))
+                    .padding(horizontal = 5.5.dp, vertical = 1.5.dp)
+            ) {
+                Text(
+                    text = tile.badgeText,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
@@ -698,9 +761,9 @@ fun ParentSwipeableHighlightsSection(
                     },
                     footerAction = if (isEn) "Open Christian Worship" else "Buka Menu Agama Kristen",
                     icon = Icons.Default.Church,
-                    gradientColors = listOf(Color(0xFFEEF2FF), Color(0xFFE0E7FF)),
-                    accentColor = Color(0xFF4338CA),
-                    badgeBg = Color(0xFF3730A3),
+                    gradientColors = listOf(Color(0xFFF5F3FF), Color(0xFFEDE9FE)),
+                    accentColor = Color(0xFF6D28D9),
+                    badgeBg = Color(0xFF7C3AED),
                     onClick = onOpenChristianWorship
                 )
             )
@@ -1001,9 +1064,9 @@ fun ParentSwipeableHighlightsSection(
                 },
                 footerAction = if (isEn) "Open Conversation" else "Buka Percakapan",
                 icon = Icons.Default.ChatBubbleOutline,
-                gradientColors = listOf(Color(0xFFEEF2FF), Color(0xFFE0E7FF)),
-                accentColor = Color(0xFF4338CA),
-                badgeBg = Color(0xFF4F46E5),
+                gradientColors = listOf(Color(0xFFF5F3FF), Color(0xFFEDE9FE)),
+                accentColor = Color(0xFF6D28D9),
+                badgeBg = Color(0xFF7C3AED),
                 onClick = onOpenMessages
             )
         )
@@ -1266,8 +1329,10 @@ fun ParentSwipeableHighlightsSection(
                             ),
                             label = "highlight_dot_width_$idx"
                         )
+                        val surfaceLum = MaterialTheme.colorScheme.surface
+                        val isDarkDots = surfaceLum.red * 0.299f + surfaceLum.green * 0.587f + surfaceLum.blue * 0.114f < 0.5f
                         val dotColor by animateColorAsState(
-                            targetValue = if (isCurrent) Color(0xFF4338CA) else MaterialTheme.colorScheme.outlineVariant,
+                            targetValue = if (isCurrent) WaliPrimary else if (isDarkDots) Color(0xFF3B2E5C) else Color(0xFFE5E0F5),
                             animationSpec = tween(durationMillis = 350),
                             label = "highlight_dot_color_$idx"
                         )
