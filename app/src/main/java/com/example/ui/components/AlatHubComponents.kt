@@ -95,7 +95,7 @@ fun LazyListScope.alatCategoryItems(
             CartoonMenuCard(
                 title = "Cam Scanner",
                 subtitle = if (isEn) "HD Camera, History, JPG & PDF" else "Kamera Scan, Riwayat, JPG HD & PDF",
-                imageRes = R.drawable.img_menu_cam_scanner_1797433111442,
+                imageRes = R.drawable.img_menu_cam_scanner_1797459981161,
                 badgeText = if (totalDocs > 0) {
                     if (isEn) "$totalDocs Scans" else "$totalDocs Riwayat"
                 } else {
@@ -113,7 +113,7 @@ fun LazyListScope.alatCategoryItems(
             CartoonMenuCard(
                 title = if (isEn) "Quick Camera Scan" else "Scan Cepat Kamera",
                 subtitle = if (isEn) "Open edge-crop scanner now" else "Langsung buka kamera scanner",
-                imageRes = R.drawable.img_menu_alat_1797433128013,
+                imageRes = R.drawable.img_menu_alat_1797459980182,
                 badgeText = if (isEn) "Auto Crop" else "Deteksi Tepi",
                 badgeBg = Color(0xFFE0E7FF),
                 badgeColor = Color(0xFF3730A3),
@@ -433,7 +433,7 @@ fun ParentAlatHubOverlay(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Image(
-                                    painter = painterResource(id = R.drawable.img_menu_alat_1797433128013),
+                                    painter = painterResource(id = R.drawable.img_menu_alat_1797459980182),
                                     contentDescription = if (isEn) "Tools" else "Alat",
                                     modifier = Modifier.size(50.dp),
                                     contentScale = ContentScale.Crop

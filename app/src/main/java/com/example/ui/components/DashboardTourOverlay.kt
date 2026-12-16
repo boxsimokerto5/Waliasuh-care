@@ -460,7 +460,7 @@ fun buildDashboardTourSteps(isEn: Boolean): List<DashboardTourStep> {
                 "Pindai dokumen fisik dengan Cam Scanner, lihat riwayat scan, dan bagikan hasil JPG kualitas HD maupun PDF dengan mudah."
             },
             accentColor = Color(0xFF0F766E),
-            iconRes = R.drawable.img_menu_alat_1797433128013,
+            iconRes = R.drawable.img_menu_alat_1797459980182,
             dashboardIconKey = DashboardIconKey.ALAT
         ),
         DashboardTourStep(

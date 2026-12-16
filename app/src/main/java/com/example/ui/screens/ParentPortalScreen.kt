@@ -2044,7 +2044,7 @@ private fun ParentOverviewContent(
                 ParentMenuTileSpec(
                     id = "alat",
                     title = if (isEn) "Tools" else "Alat",
-                    imageRes = R.drawable.img_menu_alat_1797433128013,
+                    imageRes = R.drawable.img_menu_alat_1797459980182,
                     accentColor = Color(0xFF0F766E),
                     softBg = Color(0xFFF0FDFA),
                     borderColor = Color(0xFF99F6E4),

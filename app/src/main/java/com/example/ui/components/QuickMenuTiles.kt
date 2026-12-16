@@ -211,7 +211,7 @@ fun dashboardIconUiMeta(key: DashboardIconKey, isEn: Boolean): DashboardIconUiMe
         DashboardIconKey.ALAT -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Tools" else "Alat",
-            imageRes = R.drawable.img_menu_alat_1797433128013,
+            imageRes = R.drawable.img_menu_alat_1797459980182,
             tileBg = Color(0xFFF0FDFA),
             tileBorder = Color(0xFF99F6E4)
         )

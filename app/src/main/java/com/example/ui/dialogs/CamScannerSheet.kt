@@ -413,7 +413,7 @@ fun CamScannerSheet(
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Image(
-                                                        painter = painterResource(id = R.drawable.img_menu_cam_scanner_1797433111442),
+                                                        painter = painterResource(id = R.drawable.img_menu_cam_scanner_1797459981161),
                                                         contentDescription = "Cam Scanner",
                                                         contentScale = ContentScale.Crop,
                                                         modifier = Modifier.fillMaxSize()

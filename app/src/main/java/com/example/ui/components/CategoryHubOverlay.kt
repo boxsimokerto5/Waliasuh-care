@@ -447,7 +447,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.HINDU -> R.drawable.img_menu_hindu
             DashboardCategoryHub.PELANGGARAN -> R.drawable.img_menu_tindakan
             DashboardCategoryHub.PRESENSI_KEGIATAN -> R.drawable.img_menu_presensi_kegiatan_1797351041124
-            DashboardCategoryHub.ALAT -> R.drawable.img_menu_alat_1797433128013
+            DashboardCategoryHub.ALAT -> R.drawable.img_menu_alat_1797459980182
         }
 
         val contextPillText = schoolProfile.shortName
