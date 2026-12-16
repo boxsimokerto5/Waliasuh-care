@@ -13,6 +13,8 @@ import com.example.data.model.ChildStudent
 import com.example.data.model.MedicalRecord
 import com.example.ui.components.ControlDocumentReadOnlyPreviewCard
 import com.example.ui.components.ControlDocumentScanSection
+import com.example.ui.dialogs.ControlScheduleDetailBottomSheet
+import com.example.ui.screens.CompactControlCardItem
 import com.example.ui.screens.MedicalRecordDetailSheet
 import com.example.util.ControlDocSlot
 import com.example.util.ControlDocumentHelper
@@ -210,5 +212,100 @@ class ControlDocumentRobolectricTest {
         composeTestRule.onNodeWithTag("control_doc_preview_card_0").assertIsDisplayed()
         composeTestRule.onNodeWithTag("btn_download_control_doc_0").assertIsDisplayed()
         composeTestRule.onNodeWithTag("btn_remove_control_doc_0").assertIsDisplayed()
+    }
+
+    @Test
+    fun `control schedule detail sheet displays attached doc preview fullscreen and scanner manager`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val indonesianStrings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val imgFile = createTempSampleJpeg(context, "control_sheet_doc")
+        val (packedPaths, packedUrls) = ControlDocumentHelper.packSlots(
+            listOf(ControlDocSlot(localPath = imgFile.absolutePath, remoteUrl = ""))
+        )
+        val controlRecord = MedicalRecord(
+            id = 808L,
+            studentId = 601L,
+            studentName = "YASMIN OKTAVIA",
+            studentDormitory = "Asrama Putri",
+            faskes = "PKM WATES",
+            complaint = "mual muntah",
+            planDate = System.currentTimeMillis(),
+            status = "COMPLETED",
+            diagnosis = "Sakit",
+            needsControl = true,
+            controlDate = System.currentTimeMillis() + 86_400_000L,
+            controlDocLocalPaths = packedPaths,
+            controlDocUrls = packedUrls
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides indonesianStrings) {
+                ControlScheduleDetailBottomSheet(
+                    record = controlRecord,
+                    onDismiss = {},
+                    onCompleteControl = {},
+                    onUpdateControlDocs = { _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("section_control_sheet_docs_808").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("card_control_doc_readonly").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("control_doc_preview_card_0").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_download_control_doc_0").performScrollTo().assertIsDisplayed()
+
+        // Tap thumbnail -> opens fullscreen viewer with download button
+        composeTestRule.onNodeWithTag("btn_open_fullscreen_control_doc_0").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("dialog_fullscreen_control_doc").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_fullscreen_download_control_doc_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_fullscreen_close_control_doc").performClick()
+        composeTestRule.waitForIdle()
+
+        // Tap manage button -> shows Google scan section
+        composeTestRule.onNodeWithTag("btn_manage_control_sheet_docs_808").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("section_control_doc_scan").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `compact control card item shows attachment count badge when docs exist`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val indonesianStrings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val imgFile = createTempSampleJpeg(context, "compact_badge_doc")
+        val (packedPaths, packedUrls) = ControlDocumentHelper.packSlots(
+            listOf(ControlDocSlot(localPath = imgFile.absolutePath, remoteUrl = ""))
+        )
+        val controlRecord = MedicalRecord(
+            id = 909L,
+            studentId = 601L,
+            studentName = "YASMIN OKTAVIA",
+            studentDormitory = "Asrama Putri",
+            faskes = "PKM WATES",
+            complaint = "Demam",
+            planDate = System.currentTimeMillis(),
+            status = "COMPLETED",
+            needsControl = true,
+            controlDate = System.currentTimeMillis() + 86_400_000L,
+            controlDocLocalPaths = packedPaths,
+            controlDocUrls = packedUrls
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides indonesianStrings) {
+                CompactControlCardItem(record = controlRecord, onClick = {})
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("card_control_909").assertIsDisplayed()
+        val badgeNode = composeTestRule.onNodeWithTag("badge_control_doc_count_909", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        org.junit.Assert.assertTrue(
+            "Expected badge width/height > 0, was boundsInRoot=${badgeNode.boundsInRoot}, boundsInWindow=${badgeNode.boundsInWindow}",
+            badgeNode.boundsInRoot.width > 0f && badgeNode.boundsInRoot.height > 0f
+        )
+        composeTestRule.onNodeWithTag("badge_control_doc_count_909", useUnmergedTree = true).assertIsDisplayed()
     }
 }

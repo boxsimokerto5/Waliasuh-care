@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Healing
@@ -62,12 +63,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MedicalRecord
+import com.example.ui.components.ControlDocumentReadOnlyPreviewCard
+import com.example.ui.components.ControlDocumentScanSection
 import com.example.ui.components.FaskesBadge
 import com.example.ui.components.PopupGradientHeader
 import com.example.ui.components.PopupHeaderPalettes
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.StatusDeparted
 import com.example.ui.theme.StatusNeedControl
+import com.example.util.ControlDocumentHelper
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 
@@ -428,11 +432,20 @@ fun TreatmentPlanDetailBottomSheet(
 fun ControlScheduleDetailBottomSheet(
     record: MedicalRecord,
     onDismiss: () -> Unit,
-    onCompleteControl: () -> Unit
+    onCompleteControl: () -> Unit,
+    onUpdateControlDocs: ((controlDocLocalPaths: String, controlDocUrls: String) -> Unit)? = null
 ) {
     val isEn = LocalAppStrings.current.isEnglish
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var liveControlSlots by remember(
+        record.id,
+        record.controlDocLocalPaths,
+        record.controlDocUrls
+    ) {
+        mutableStateOf(ControlDocumentHelper.extractSlots(record))
+    }
+    var showManageControlDocs by remember(record.id) { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -558,6 +571,98 @@ fun ControlScheduleDetailBottomSheet(
                         value = record.notes,
                         isLight = isLight
                     )
+                }
+
+                // Berkas Kontrol Ulang (Preview -> Fullscreen + Download, serta Scan/Upload Opsional)
+                if (liveControlSlots.isNotEmpty() || onUpdateControlDocs != null) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isLight) Color(0xFFF8F5FF) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isLight) Color(0xFFE9D5FF) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("section_control_sheet_docs_${record.id}")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (liveControlSlots.isNotEmpty() && !showManageControlDocs) {
+                                ControlDocumentReadOnlyPreviewCard(
+                                    slots = liveControlSlots,
+                                    studentName = record.studentName,
+                                    recordIdHint = record.id,
+                                    isEn = isEn,
+                                    modifier = Modifier.padding(top = 0.dp)
+                                )
+                            }
+
+                            if (onUpdateControlDocs != null) {
+                                if (showManageControlDocs) {
+                                    ControlDocumentScanSection(
+                                        slots = liveControlSlots,
+                                        studentName = record.studentName,
+                                        recordIdHint = record.id,
+                                        isEn = isEn,
+                                        onSlotsChanged = { updated ->
+                                            liveControlSlots = updated
+                                            val (packedPaths, packedUrls) = ControlDocumentHelper.packSlots(updated)
+                                            onUpdateControlDocs(packedPaths, packedUrls)
+                                        }
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        TextButton(
+                                            onClick = { showManageControlDocs = false },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isEn) "Done" else "Selesai",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { showManageControlDocs = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_manage_control_sheet_docs_${record.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DocumentScanner,
+                                            contentDescription = null,
+                                            tint = Color(0xFF7C3AED),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (liveControlSlots.isEmpty()) {
+                                                if (isEn) "Scan Control Document (Optional)" else "Scan / Upload Berkas Kontrol (Opsional)"
+                                            } else {
+                                                if (isEn) "Manage / Add Control Documents" else "Kelola / Tambah Berkas Kontrol"
+                                            },
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF6D28D9)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

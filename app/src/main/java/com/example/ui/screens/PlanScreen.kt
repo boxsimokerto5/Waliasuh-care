@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.LocalHospital
@@ -79,6 +80,7 @@ import com.example.ui.dialogs.DepartReferralDialog
 import com.example.ui.dialogs.InputTreatmentResultDialog
 import com.example.ui.dialogs.TreatmentPlanDetailBottomSheet
 import com.example.ui.theme.StatusNeedControl
+import com.example.util.ControlDocumentHelper
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 
@@ -710,13 +712,21 @@ fun PlanScreen(
     }
 
     selectedControlForDetail?.let { controlRecord ->
+        val liveControlRecord = pendingControls.firstOrNull { it.id == controlRecord.id } ?: controlRecord
         ControlScheduleDetailBottomSheet(
-            record = controlRecord,
+            record = liveControlRecord,
             onDismiss = { selectedControlForDetail = null },
             onCompleteControl = {
                 TopOnAdManager.onUserActionClick(context)
                 selectedControlForDetail = null
-                viewModel.markControlCompleted(controlRecord.id)
+                viewModel.markControlCompleted(liveControlRecord.id)
+            },
+            onUpdateControlDocs = { docPaths, docUrls ->
+                viewModel.updateMedicalControlDocuments(
+                    record = liveControlRecord,
+                    controlDocLocalPaths = docPaths,
+                    controlDocUrls = docUrls
+                )
             }
         )
     }
@@ -973,6 +983,40 @@ fun CompactControlCardItem(
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
+                    val docCount = remember(
+                        record.id,
+                        record.controlDocLocalPaths,
+                        record.controlDocUrls
+                    ) {
+                        ControlDocumentHelper.extractSlots(record).size
+                    }
+                    if (docCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isLight) Color(0xFFEDE9FE) else Color(0xFF7C3AED).copy(alpha = 0.25f),
+                            modifier = Modifier.testTag("badge_control_doc_count_${record.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Description,
+                                    contentDescription = null,
+                                    tint = if (isLight) Color(0xFF6D28D9) else Color(0xFFDDD6FE),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = if (isEn) "$docCount Doc" else "$docCount Berkas",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isLight) Color(0xFF6D28D9) else Color(0xFFDDD6FE)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = if (isLight) Color(0xFFFFF1F2) else StatusNeedControl.copy(alpha = 0.24f)
