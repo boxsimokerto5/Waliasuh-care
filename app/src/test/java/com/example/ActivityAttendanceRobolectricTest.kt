@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
 import androidx.test.core.app.ApplicationProvider
@@ -489,6 +490,89 @@ class ActivityAttendanceRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Senam Sehat").assertIsDisplayed()
         composeTestRule.onNodeWithText("Farhan Ali (8-B)").assertIsDisplayed()
+    }
+
+    @Test
+    fun `calendar recap handles 600 students cleanly with collapsed preview and lazy expand`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        AppLanguageManager.setLanguage(app, AppLanguage.INDONESIAN)
+
+        val students = (1..600).map { idx ->
+            ChildStudent(
+                id = idx.toLong(),
+                name = "Siswa $idx",
+                nik = "350601010101${idx.toString().padStart(4, '0')}",
+                nis = "2026${idx.toString().padStart(4, '0')}",
+                gender = if (idx % 2 == 0) "P" else "L",
+                age = 15,
+                dormitory = "Asrama ${(idx % 6) + 1}",
+                classGrade = "10-${('A' + (idx % 5))}",
+                schoolId = "SRT1-KDR"
+            )
+        }
+        val categories = listOf(
+            ActivityCategory(id = 1L, schoolId = "SRT1-KDR", name = "Senam & Olahraga Pagi")
+        )
+        val records = students.mapIndexed { idx, st ->
+            ActivityAttendanceRecord(
+                id = (idx + 1).toLong(),
+                schoolId = "SRT1-KDR",
+                categoryId = 1L,
+                categoryName = "Senam & Olahraga Pagi",
+                dateKey = "2026-04-03",
+                studentId = st.id,
+                studentName = st.name,
+                studentNik = st.nik,
+                studentNis = st.nis,
+                studentClass = st.classGrade,
+                status = if (idx == 0) ActivityAttendanceStatus.SAKIT.code else ActivityAttendanceStatus.HADIR.code,
+                notes = if (idx == 0) "Sakit kepala" else ""
+            )
+        }
+
+        // O(N+M) leaderboard should finish rapidly even for 600 students
+        val startMs = System.currentTimeMillis()
+        val leaderboard = ActivityAttendanceHelper.computeMonthlyLeaderboard(
+            students = students,
+            records = records,
+            monthKey = "2026-04"
+        )
+        val elapsedMs = System.currentTimeMillis() - startMs
+        assertEquals(600, leaderboard.size)
+        assertTrue("Expected leaderboard computation < 2000ms, took ${elapsedMs}ms", elapsedMs < 2000L)
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides AppLanguageManager.getStrings(app)) {
+                ActivityRecapCalendarSheet(
+                    categories = categories,
+                    records = records,
+                    students = students,
+                    initialMonthKey = "2026-04",
+                    initialDateKey = "2026-04-03",
+                    onOpenInputForDate = { _, _ -> },
+                    onExportDailyPdf = { _, _ -> },
+                    onExportMonthlyPdf = {},
+                    onShareDailyWhatsapp = { _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 5000) {
+            composeTestRule.onAllNodesWithTag("card_activity_cat_1_Senam & Olahraga Pagi")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("lazy_activity_recap_list")
+            .performScrollToNode(hasTestTag("card_activity_cat_1_Senam & Olahraga Pagi"))
+        composeTestRule.onNodeWithTag("card_activity_cat_1_Senam & Olahraga Pagi").assertIsDisplayed()
+        // Non-Hadir exception student is shown immediately in collapsed preview
+        composeTestRule.onNodeWithText("Siswa 1 (10-B)").assertExists()
+        // Expand button is displayed for 600-student list -> click to lazily expand
+        composeTestRule.onNodeWithTag("btn_expand_cat_1_Senam & Olahraga Pagi")
+            .assertExists()
+            .performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("btn_collapse_cat_1_Senam & Olahraga Pagi").assertExists()
     }
 
     @Test

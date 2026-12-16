@@ -32,6 +32,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -41,6 +43,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,12 +55,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,12 +78,22 @@ import com.example.data.model.ActivityAttendanceHelper
 import com.example.data.model.ActivityAttendanceRecord
 import com.example.data.model.ActivityAttendanceStatus
 import com.example.data.model.ActivityCategory
+import com.example.data.model.ActivityCategoryDaySummary
 import com.example.data.model.ActivityDailySummary
+import com.example.data.model.ActivityDayMarker
+import com.example.data.model.ActivityStudentMonthlyStat
 import com.example.data.model.ChildStudent
 import com.example.ui.components.HubStatTile
 import com.example.ui.components.PopupGradientHeader
 import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.i18n.LocalAppStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+private const val SYNC_COMPUTE_THRESHOLD = 300
+private const val AUTO_EXPAND_MAX_RECORDS = 15
+private const val COLLAPSED_ISSUE_PREVIEW_LIMIT = 5
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,47 +118,213 @@ fun ActivityRecapCalendarSheet(
     }
     var selectedCategoryFilterId by remember { mutableStateOf<Long?>(null) }
     var monthlySearchQuery by remember { mutableStateOf("") }
+    var debouncedMonthlyQuery by remember { mutableStateOf("") }
+
+    LaunchedEffect(monthlySearchQuery) {
+        if (monthlySearchQuery.isBlank()) {
+            debouncedMonthlyQuery = ""
+        } else {
+            delay(150)
+            debouncedMonthlyQuery = monthlySearchQuery.trim().lowercase()
+        }
+    }
 
     val daysCount = remember(selectedMonthKey) { ActivityAttendanceHelper.daysInMonth(selectedMonthKey) }
     val clampedDay = selectedDay.coerceIn(1, daysCount)
     val selectedDateKey = remember(selectedMonthKey, clampedDay) {
         ActivityAttendanceHelper.dateKeyForDay(selectedMonthKey, clampedDay)
     }
-    val todayKey = ActivityAttendanceHelper.todayDateKey()
+    val todayKey = remember { ActivityAttendanceHelper.todayDateKey() }
 
-    val dayMarkers = remember(records, selectedMonthKey, selectedCategoryFilterId) {
-        ActivityAttendanceHelper.computeDayMarkersForMonth(
-            records = records,
+    val dayMetas = remember(selectedMonthKey, todayKey, isEn) {
+        ActivityAttendanceHelper.buildMonthDayMetas(
             monthKey = selectedMonthKey,
-            categoryIdFilter = selectedCategoryFilterId
+            todayKey = todayKey,
+            isEn = isEn
         )
     }
 
-    val dailySummary = remember(records, selectedDateKey, selectedCategoryFilterId) {
-        ActivityAttendanceHelper.computeDailySummary(
-            records = records,
-            dateKey = selectedDateKey,
-            categoryIdFilter = selectedCategoryFilterId
-        )
+    // Pre-slice the selected month's records once (on background thread if large) so day switches are instant.
+    val monthSliceState by produceState<Pair<List<ActivityAttendanceRecord>, Map<Int, ActivityDayMarker>>?>(
+        initialValue = if (records.size <= SYNC_COMPUTE_THRESHOLD) {
+            val prefix = "$selectedMonthKey-"
+            val monthRecs = records.filter {
+                !it.isDeleted &&
+                    it.dateKey.startsWith(prefix) &&
+                    (selectedCategoryFilterId == null || it.categoryId == selectedCategoryFilterId)
+            }
+            monthRecs to ActivityAttendanceHelper.computeDayMarkersForMonth(
+                records = monthRecs,
+                monthKey = selectedMonthKey,
+                categoryIdFilter = selectedCategoryFilterId
+            )
+        } else {
+            null
+        },
+        key1 = records,
+        key2 = selectedMonthKey,
+        key3 = selectedCategoryFilterId
+    ) {
+        if (records.size <= SYNC_COMPUTE_THRESHOLD) {
+            val prefix = "$selectedMonthKey-"
+            val monthRecs = records.filter {
+                !it.isDeleted &&
+                    it.dateKey.startsWith(prefix) &&
+                    (selectedCategoryFilterId == null || it.categoryId == selectedCategoryFilterId)
+            }
+            value = monthRecs to ActivityAttendanceHelper.computeDayMarkersForMonth(
+                records = monthRecs,
+                monthKey = selectedMonthKey,
+                categoryIdFilter = selectedCategoryFilterId
+            )
+        } else {
+            value = withContext(Dispatchers.Default) {
+                val prefix = "$selectedMonthKey-"
+                val monthRecs = ArrayList<ActivityAttendanceRecord>(256)
+                for (rec in records) {
+                    if (!rec.isDeleted &&
+                        rec.dateKey.startsWith(prefix) &&
+                        (selectedCategoryFilterId == null || rec.categoryId == selectedCategoryFilterId)
+                    ) {
+                        monthRecs.add(rec)
+                    }
+                }
+                val markers = ActivityAttendanceHelper.computeDayMarkersForMonth(
+                    records = monthRecs,
+                    monthKey = selectedMonthKey,
+                    categoryIdFilter = selectedCategoryFilterId
+                )
+                monthRecs to markers
+            }
+        }
     }
 
-    val leaderboard = remember(students, records, selectedMonthKey, selectedCategoryFilterId, monthlySearchQuery) {
-        val base = ActivityAttendanceHelper.computeMonthlyLeaderboard(
-            students = students,
-            records = records,
-            monthKey = selectedMonthKey,
-            categoryIdFilter = selectedCategoryFilterId
-        )
-        val q = monthlySearchQuery.trim().lowercase()
-        if (q.isBlank()) base
-        else base.filter {
-            it.student.name.lowercase().contains(q) ||
-                it.student.classGrade.lowercase().contains(q)
+    val monthRecords = monthSliceState?.first ?: emptyList()
+    val dayMarkers = monthSliceState?.second ?: emptyMap()
+    val isMarkersLoading = monthSliceState == null
+
+    val dailySummaryState by produceState<ActivityDailySummary?>(
+        initialValue = if (records.size <= SYNC_COMPUTE_THRESHOLD) {
+            ActivityAttendanceHelper.computeDailySummary(
+                records = monthRecords,
+                dateKey = selectedDateKey,
+                categoryIdFilter = selectedCategoryFilterId
+            )
+        } else {
+            null
+        },
+        key1 = monthSliceState,
+        key2 = selectedDateKey,
+        key3 = selectedCategoryFilterId
+    ) {
+        val slice = monthSliceState
+        if (slice == null) {
+            value = null
+        } else {
+            val scopedMonthRecords = slice.first
+            value = if (scopedMonthRecords.size <= SYNC_COMPUTE_THRESHOLD) {
+                ActivityAttendanceHelper.computeDailySummary(
+                    records = scopedMonthRecords,
+                    dateKey = selectedDateKey,
+                    categoryIdFilter = selectedCategoryFilterId
+                )
+            } else {
+                withContext(Dispatchers.Default) {
+                    ActivityAttendanceHelper.computeDailySummary(
+                        records = scopedMonthRecords,
+                        dateKey = selectedDateKey,
+                        categoryIdFilter = selectedCategoryFilterId
+                    )
+                }
+            }
+        }
+    }
+
+    val dailySummary = dailySummaryState ?: ActivityDailySummary(
+        dateKey = selectedDateKey,
+        totalCount = 0,
+        hadirCount = 0,
+        izinCount = 0,
+        sakitCount = 0,
+        alfaCount = 0,
+        categoriesHeld = emptyList()
+    )
+    val isDailyLoading = dailySummaryState == null
+
+    // Lazy Monthly Stats: ONLY computed when user switches to Tab 1 ("Statistik Bulanan").
+    val baseLeaderboardState by produceState<List<ActivityStudentMonthlyStat>?>(
+        initialValue = if (selectedTab == 1 &&
+            records.size <= SYNC_COMPUTE_THRESHOLD &&
+            students.size <= SYNC_COMPUTE_THRESHOLD
+        ) {
+            ActivityAttendanceHelper.computeMonthlyLeaderboard(
+                students = students,
+                records = monthRecords,
+                monthKey = selectedMonthKey,
+                categoryIdFilter = selectedCategoryFilterId
+            )
+        } else {
+            null
+        },
+        key1 = selectedTab == 1,
+        key2 = monthSliceState,
+        key3 = students
+    ) {
+        if (selectedTab != 1) {
+            value = null
+            return@produceState
+        }
+        val slice = monthSliceState
+        if (slice == null) {
+            value = null
+            return@produceState
+        }
+        val scopedMonthRecords = slice.first
+        value = if (scopedMonthRecords.size <= SYNC_COMPUTE_THRESHOLD && students.size <= SYNC_COMPUTE_THRESHOLD) {
+            ActivityAttendanceHelper.computeMonthlyLeaderboard(
+                students = students,
+                records = scopedMonthRecords,
+                monthKey = selectedMonthKey,
+                categoryIdFilter = selectedCategoryFilterId
+            )
+        } else {
+            withContext(Dispatchers.Default) {
+                ActivityAttendanceHelper.computeMonthlyLeaderboard(
+                    students = students,
+                    records = scopedMonthRecords,
+                    monthKey = selectedMonthKey,
+                    categoryIdFilter = selectedCategoryFilterId
+                )
+            }
+        }
+    }
+
+    val isMonthlyLoading = selectedTab == 1 && baseLeaderboardState == null
+    val leaderboard = remember(baseLeaderboardState, debouncedMonthlyQuery) {
+        val base = baseLeaderboardState ?: return@remember emptyList()
+        if (debouncedMonthlyQuery.isBlank()) {
+            base
+        } else {
+            base.filter {
+                it.student.name.lowercase().contains(debouncedMonthlyQuery) ||
+                    it.student.classGrade.lowercase().contains(debouncedMonthlyQuery)
+            }
         }
     }
 
     val activeCategories = remember(categories) {
         categories.filter { !it.isDeleted }.sortedBy { it.sortOrder }
+    }
+
+    // Expand/filter/search state per category card on the selected date
+    var expandedCategoryKeys by remember(selectedDateKey, selectedCategoryFilterId) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    var categoryStatusFilters by remember(selectedDateKey, selectedCategoryFilterId) {
+        mutableStateOf<Map<String, String>>(emptyMap())
+    }
+    var categorySearchQueries by remember(selectedDateKey, selectedCategoryFilterId) {
+        mutableStateOf<Map<String, String>>(emptyMap())
     }
 
     val stripState = rememberLazyListState()
@@ -194,10 +375,21 @@ fun ActivityRecapCalendarSheet(
                     )
                 }
 
+                if (isMarkersLoading || isDailyLoading || isMonthlyLoading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp),
+                        color = Color(0xFF1D4ED8),
+                        trackColor = Color(0xFFDBEAFE)
+                    )
+                }
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false),
+                        .weight(1f, fill = false)
+                        .testTag("lazy_activity_recap_list"),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -296,12 +488,11 @@ fun ActivityRecapCalendarSheet(
                                         .fillMaxWidth()
                                         .testTag("calendar_horizontal_date_strip")
                                 ) {
-                                    items((1..daysCount).toList(), key = { dayNum -> "day_$dayNum" }) { dayNum ->
+                                    items(dayMetas, key = { meta -> "day_${meta.day}" }) { meta ->
+                                        val dayNum = meta.day
                                         val isSelected = dayNum == clampedDay
-                                        val dateKeyForPill = ActivityAttendanceHelper.dateKeyForDay(selectedMonthKey, dayNum)
-                                        val isToday = dateKeyForPill == todayKey
+                                        val isToday = meta.isToday
                                         val marker = dayMarkers[dayNum]
-                                        val dow = ActivityAttendanceHelper.shortDayOfWeekLabel(selectedMonthKey, dayNum, isEn)
 
                                         val bgColor = when {
                                             isSelected -> Color(0xFF1D4ED8)
@@ -331,7 +522,7 @@ fun ActivityRecapCalendarSheet(
                                             verticalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = dow,
+                                                text = meta.dowLabel,
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = if (isSelected) Color(0xFFDBEAFE) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -411,7 +602,7 @@ fun ActivityRecapCalendarSheet(
                                             shape = RoundedCornerShape(10.dp),
                                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                            modifier = Modifier.heightIn(min = 40.dp)
+                                            modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
                                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
@@ -461,7 +652,21 @@ fun ActivityRecapCalendarSheet(
                             }
                         }
 
-                        if (dailySummary.categoriesHeld.isEmpty()) {
+                        if (isDailyLoading) {
+                            item(key = "recap_day_loading") {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Text(
+                                        text = if (isEn) "Preparing daily attendance recap..." else "Memuat rekap presensi tanggal $selectedDateKey...",
+                                        fontSize = 12.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            }
+                        } else if (dailySummary.categoriesHeld.isEmpty()) {
                             item(key = "recap_day_empty") {
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
@@ -480,91 +685,79 @@ fun ActivityRecapCalendarSheet(
                                 }
                             }
                         } else {
-                            items(dailySummary.categoriesHeld, key = { "day_cat_${it.categoryId}_${it.categoryName}" }) { catSum ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    border = BorderStroke(1.dp, Color(0xFFBFDBFE))
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = catSum.categoryName,
-                                                    fontSize = 13.5.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = Color(0xFF1E3A8A)
-                                                )
-                                                if (catSum.sessionTitles.isNotEmpty() || catSum.recorders.isNotEmpty()) {
-                                                    Text(
-                                                        text = (catSum.sessionTitles + catSum.recorders.map { "Oleh: $it" }).joinToString(" • "),
-                                                        fontSize = 11.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
+                            // Flattened into parent LazyColumn: each category header + lazy student items
+                            dailySummary.categoriesHeld.forEach { catSum ->
+                                val catUiKey = "${catSum.categoryId}_${catSum.categoryName}"
+                                val isSmallSession = catSum.records.size <= AUTO_EXPAND_MAX_RECORDS
+                                val isExpanded = isSmallSession || (catUiKey in expandedCategoryKeys)
+                                val activeFilter = categoryStatusFilters[catUiKey] ?: "ALL"
+                                val catQuery = categorySearchQueries[catUiKey].orEmpty()
+
+                                item(key = "day_cat_hdr_$catUiKey") {
+                                    CategorySummaryHeaderCard(
+                                        catSum = catSum,
+                                        isEn = isEn,
+                                        isSmallSession = isSmallSession,
+                                        isExpanded = isExpanded,
+                                        activeFilter = activeFilter,
+                                        searchQuery = catQuery,
+                                        onToggleExpand = {
+                                            expandedCategoryKeys = if (catUiKey in expandedCategoryKeys) {
+                                                expandedCategoryKeys - catUiKey
+                                            } else {
+                                                expandedCategoryKeys + catUiKey
                                             }
+                                        },
+                                        onSelectFilter = { filterCode ->
+                                            categoryStatusFilters = categoryStatusFilters + (catUiKey to filterCode)
+                                        },
+                                        onSearchChange = { query ->
+                                            categorySearchQueries = categorySearchQueries + (catUiKey to query)
+                                        },
+                                        catUiKey = catUiKey
+                                    )
+                                }
+
+                                if (isExpanded) {
+                                    val cleanQ = catQuery.trim().lowercase()
+                                    val filteredRecords = when (activeFilter) {
+                                        "ISSUE" -> catSum.issueRecords
+                                        "HADIR" -> catSum.records.filter {
+                                            ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.HADIR
+                                        }
+                                        else -> catSum.records
+                                    }.let { base ->
+                                        if (cleanQ.isBlank()) base
+                                        else base.filter {
+                                            it.studentName.lowercase().contains(cleanQ) ||
+                                                it.studentClass.lowercase().contains(cleanQ) ||
+                                                it.notes.lowercase().contains(cleanQ)
+                                        }
+                                    }
+
+                                    if (filteredRecords.isEmpty()) {
+                                        item(key = "day_cat_filtered_empty_$catUiKey") {
                                             Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = Color(0xFFDBEAFE)
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerLow
                                             ) {
                                                 Text(
-                                                    text = "${catSum.hadirPercent}% Hadir",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF1D4ED8),
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                    text = if (isEn) "No matching student records." else "Tidak ada data siswa yang cocok dengan filter.",
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(12.dp)
                                                 )
                                             }
                                         }
-                                        LinearProgressIndicator(
-                                            progress = { (catSum.hadirPercent / 100f).coerceIn(0f, 1f) },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(5.dp)
-                                                .clip(RoundedCornerShape(3.dp)),
-                                            color = Color(0xFF1D4ED8),
-                                            trackColor = Color(0xFFDBEAFE)
-                                        )
-                                        Text(
-                                            text = "Hadir: ${catSum.hadirCount} • Izin: ${catSum.izinCount} • Sakit: ${catSum.sakitCount} • Alfa: ${catSum.alfaCount}",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF334155)
-                                        )
-
-                                        catSum.records.forEach { rec ->
-                                            val stStatus = ActivityAttendanceStatus.fromCode(rec.status)
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(top = 2.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = "${rec.studentName} (${rec.studentClass.ifBlank { "-" }})" +
-                                                        if (rec.notes.isNotBlank()) " — ${rec.notes}" else "",
-                                                    fontSize = 11.5.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = stStatus.label(isEn),
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = statusAccentColor(stStatus)
-                                                )
+                                    } else {
+                                        items(
+                                            items = filteredRecords,
+                                            key = { rec ->
+                                                "day_rec_${catUiKey}_${rec.id}_${rec.studentId}_${rec.studentName}"
                                             }
+                                        ) { rec ->
+                                            LazyStudentAttendanceRow(rec = rec, isEn = isEn)
                                         }
                                     }
                                 }
@@ -602,7 +795,21 @@ fun ActivityRecapCalendarSheet(
                             }
                         }
 
-                        if (leaderboard.isEmpty()) {
+                        if (isMonthlyLoading) {
+                            item(key = "recap_monthly_loading") {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Text(
+                                        text = if (isEn) "Calculating monthly student statistics..." else "Menghitung statistik bulanan siswa...",
+                                        fontSize = 12.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            }
+                        } else if (leaderboard.isEmpty()) {
                             item(key = "recap_monthly_empty") {
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
@@ -666,6 +873,279 @@ fun ActivityRecapCalendarSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategorySummaryHeaderCard(
+    catSum: ActivityCategoryDaySummary,
+    isEn: Boolean,
+    isSmallSession: Boolean,
+    isExpanded: Boolean,
+    activeFilter: String,
+    searchQuery: String,
+    onToggleExpand: () -> Unit,
+    onSelectFilter: (String) -> Unit,
+    onSearchChange: (String) -> Unit,
+    catUiKey: String
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("card_activity_cat_$catUiKey"),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, Color(0xFFBFDBFE))
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .let { base ->
+                        if (!isSmallSession) base.clickable(onClick = onToggleExpand) else base
+                    },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = catSum.categoryName,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF1E3A8A)
+                    )
+                    if (catSum.sessionTitles.isNotEmpty() || catSum.recorders.isNotEmpty()) {
+                        Text(
+                            text = (catSum.sessionTitles + catSum.recorders.map { "Oleh: $it" }).joinToString(" • "),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFDBEAFE)
+                ) {
+                    Text(
+                        text = "${catSum.hadirPercent}% Hadir",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1D4ED8),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { (catSum.hadirPercent / 100f).coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = Color(0xFF1D4ED8),
+                trackColor = Color(0xFFDBEAFE)
+            )
+
+            Text(
+                text = "Hadir: ${catSum.hadirCount} • Izin: ${catSum.izinCount} • Sakit: ${catSum.sakitCount} • Alfa: ${catSum.alfaCount}",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF334155)
+            )
+
+            if (!isSmallSession && !isExpanded) {
+                if (catSum.issueRecords.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    Text(
+                        text = if (isEn) {
+                            "Excused / Sick / Absent (${catSum.issueRecords.size})"
+                        } else {
+                            "Perlu Perhatian: Izin / Sakit / Alfa (${catSum.issueRecords.size})"
+                        },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFB45309)
+                    )
+                    val previewIssues = catSum.issueRecords.take(COLLAPSED_ISSUE_PREVIEW_LIMIT)
+                    previewIssues.forEach { rec ->
+                        val stStatus = ActivityAttendanceStatus.fromCode(rec.status)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${rec.studentName} (${rec.studentClass.ifBlank { "-" }})",
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (rec.notes.isNotBlank()) {
+                                    Text(
+                                        text = rec.notes,
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stStatus.label(isEn),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = statusAccentColor(stStatus)
+                            )
+                        }
+                    }
+                    if (catSum.issueRecords.size > COLLAPSED_ISSUE_PREVIEW_LIMIT) {
+                        Text(
+                            text = if (isEn) {
+                                "+${catSum.issueRecords.size - COLLAPSED_ISSUE_PREVIEW_LIMIT} more non-present students"
+                            } else {
+                                "+${catSum.issueRecords.size - COLLAPSED_ISSUE_PREVIEW_LIMIT} siswa lainnya tidak hadir"
+                            },
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onToggleExpand,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_expand_cat_$catUiKey")
+                ) {
+                    Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isEn) {
+                            "Show All ${catSum.totalCount} Students"
+                        } else {
+                            "Lihat Semua ${catSum.totalCount} Siswa"
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else if (!isSmallSession && isExpanded) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = activeFilter == "ALL",
+                        onClick = { onSelectFilter("ALL") },
+                        label = { Text(if (isEn) "All (${catSum.totalCount})" else "Semua (${catSum.totalCount})", fontSize = 11.sp) }
+                    )
+                    FilterChip(
+                        selected = activeFilter == "ISSUE",
+                        onClick = { onSelectFilter("ISSUE") },
+                        label = {
+                            Text(
+                                if (isEn) "I/S/A (${catSum.issueRecords.size})" else "Izin/Sakit/Alfa (${catSum.issueRecords.size})",
+                                fontSize = 11.sp
+                            )
+                        }
+                    )
+                    FilterChip(
+                        selected = activeFilter == "HADIR",
+                        onClick = { onSelectFilter("HADIR") },
+                        label = { Text(if (isEn) "Present (${catSum.hadirCount})" else "Hadir (${catSum.hadirCount})", fontSize = 11.sp) }
+                    )
+                }
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchChange,
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    placeholder = { Text(if (isEn) "Filter student name or class..." else "Cari nama / kelas siswa...", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                TextButton(
+                    onClick = onToggleExpand,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_collapse_cat_$catUiKey")
+                ) {
+                    Icon(Icons.Default.ExpandLess, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isEn) "Collapse Student List" else "Sembunyikan Daftar Siswa",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LazyStudentAttendanceRow(
+    rec: ActivityAttendanceRecord,
+    isEn: Boolean
+) {
+    val stStatus = ActivityAttendanceStatus.fromCode(rec.status)
+    val accent = statusAccentColor(stStatus)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${rec.studentName} (${rec.studentClass.ifBlank { "-" }})",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (rec.notes.isNotBlank()) {
+                    Text(
+                        text = rec.notes,
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = accent.copy(alpha = 0.12f)
+            ) {
+                Text(
+                    text = stStatus.label(isEn),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
             }
         }
     }

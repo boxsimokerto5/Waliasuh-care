@@ -117,11 +117,19 @@ data class ActivityCategoryDaySummary(
     val sakitCount: Int,
     val alfaCount: Int,
     val recorders: List<String>,
-    val records: List<ActivityAttendanceRecord>
+    val records: List<ActivityAttendanceRecord>,
+    val issueRecords: List<ActivityAttendanceRecord> = emptyList()
 ) {
     val hadirPercent: Int
         get() = if (totalCount <= 0) 0 else ((hadirCount * 100.0) / totalCount).toInt()
 }
+
+data class ActivityMonthDayMeta(
+    val day: Int,
+    val dateKey: String,
+    val dowLabel: String,
+    val isToday: Boolean
+)
 
 data class ActivityDailySummary(
     val dateKey: String,
@@ -264,13 +272,16 @@ object ActivityAttendanceHelper {
 
     fun daysInMonth(monthKey: String): Int {
         return try {
-            val parts = monthKey.split("-")
-            val cal = Calendar.getInstance().apply {
-                set(Calendar.YEAR, parts[0].toInt())
-                set(Calendar.MONTH, parts[1].toInt() - 1)
-                set(Calendar.DAY_OF_MONTH, 1)
+            val dash = monthKey.indexOf('-')
+            if (dash <= 0) return 30
+            val year = monthKey.substring(0, dash).toInt()
+            val month = monthKey.substring(dash + 1).take(2).toInt()
+            when (month) {
+                1, 3, 5, 7, 8, 10, 12 -> 31
+                4, 6, 9, 11 -> 30
+                2 -> if ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)) 29 else 28
+                else -> 30
             }
-            cal.getActualMaximum(Calendar.DAY_OF_MONTH)
         } catch (_: Exception) {
             30
         }
@@ -280,6 +291,42 @@ object ActivityAttendanceHelper {
         val cleanMonth = if (monthKey.length >= 7) monthKey.substring(0, 7) else currentMonthKey()
         val safeDay = day.coerceIn(1, daysInMonth(cleanMonth))
         return "$cleanMonth-${safeDay.toString().padStart(2, '0')}"
+    }
+
+    fun buildMonthDayMetas(
+        monthKey: String,
+        todayKey: String,
+        isEn: Boolean
+    ): List<ActivityMonthDayMeta> {
+        val cleanMonth = if (monthKey.length >= 7) monthKey.substring(0, 7) else currentMonthKey()
+        val totalDays = daysInMonth(cleanMonth)
+        val firstDow = try {
+            val parts = cleanMonth.split("-")
+            Calendar.getInstance().apply {
+                set(Calendar.YEAR, parts[0].toInt())
+                set(Calendar.MONTH, parts[1].toInt() - 1)
+                set(Calendar.DAY_OF_MONTH, 1)
+            }.get(Calendar.DAY_OF_WEEK) // 1 = Sun .. 7 = Sat
+        } catch (_: Exception) {
+            Calendar.MONDAY
+        }
+        val labels = if (isEn) {
+            arrayOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+        } else {
+            arrayOf("Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
+        }
+        val baseOffset = (firstDow - Calendar.SUNDAY).coerceIn(0, 6)
+        return List(totalDays) { idx ->
+            val day = idx + 1
+            val dateKey = "$cleanMonth-${day.toString().padStart(2, '0')}"
+            val dowLabel = labels[(baseOffset + idx) % 7]
+            ActivityMonthDayMeta(
+                day = day,
+                dateKey = dateKey,
+                dowLabel = dowLabel,
+                isToday = dateKey == todayKey
+            )
+        }
     }
 
     fun shiftMonthKey(monthKey: String, deltaMonths: Int): String {
@@ -455,42 +502,105 @@ object ActivityAttendanceHelper {
         }
     }
 
+    private class DailyCatBucket(
+        val categoryId: Long,
+        val categoryName: String
+    ) {
+        val records = ArrayList<ActivityAttendanceRecord>(64)
+        val issueRecords = ArrayList<ActivityAttendanceRecord>(8)
+        val sessionTitles = LinkedHashSet<String>()
+        val recorders = LinkedHashSet<String>()
+        var hadirCount = 0
+        var izinCount = 0
+        var sakitCount = 0
+        var alfaCount = 0
+    }
+
     fun computeDailySummary(
         records: List<ActivityAttendanceRecord>,
         dateKey: String,
         categoryIdFilter: Long? = null
     ): ActivityDailySummary {
-        val dayRecords = records.filter { rec ->
-            !rec.isDeleted &&
-                rec.dateKey == dateKey &&
-                (categoryIdFilter == null || rec.categoryId == categoryIdFilter)
+        val buckets = LinkedHashMap<Pair<Long, String>, DailyCatBucket>()
+        var totalAll = 0
+        var hadirAll = 0
+        var izinAll = 0
+        var sakitAll = 0
+        var alfaAll = 0
+
+        for (rec in records) {
+            if (rec.isDeleted || rec.dateKey != dateKey) continue
+            if (categoryIdFilter != null && rec.categoryId != categoryIdFilter) continue
+
+            val catName = rec.categoryName.ifBlank { "Kegiatan" }
+            val key = rec.categoryId to catName
+            val bucket = buckets.getOrPut(key) { DailyCatBucket(rec.categoryId, catName) }
+            bucket.records.add(rec)
+
+            val session = rec.sessionTitle.trim()
+            if (session.isNotEmpty()) bucket.sessionTitles.add(session)
+            val recorder = rec.recordedByName.trim()
+            if (recorder.isNotEmpty()) bucket.recorders.add(recorder)
+
+            totalAll++
+            when (ActivityAttendanceStatus.fromCode(rec.status)) {
+                ActivityAttendanceStatus.HADIR -> {
+                    bucket.hadirCount++
+                    hadirAll++
+                }
+                ActivityAttendanceStatus.IZIN -> {
+                    bucket.izinCount++
+                    izinAll++
+                    bucket.issueRecords.add(rec)
+                }
+                ActivityAttendanceStatus.SAKIT -> {
+                    bucket.sakitCount++
+                    sakitAll++
+                    bucket.issueRecords.add(rec)
+                }
+                ActivityAttendanceStatus.ALFA -> {
+                    bucket.alfaCount++
+                    alfaAll++
+                    bucket.issueRecords.add(rec)
+                }
+            }
         }
-        val grouped = dayRecords.groupBy { it.categoryId to it.categoryName.ifBlank { "Kegiatan" } }
-        val categorySummaries = grouped.entries.map { (key, list) ->
-            val sortedList = list.sortedBy { it.studentName.lowercase() }
+
+        val nameComparator = compareBy<ActivityAttendanceRecord> { it.studentName.lowercase() }
+        val categorySummaries = buckets.values.map { b ->
+            b.records.sortWith(nameComparator)
+            b.issueRecords.sortWith(nameComparator)
             ActivityCategoryDaySummary(
-                categoryId = key.first,
-                categoryName = key.second,
-                sessionTitles = sortedList.mapNotNull { it.sessionTitle.trim().takeIf { t -> t.isNotBlank() } }.distinct(),
-                totalCount = sortedList.size,
-                hadirCount = sortedList.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.HADIR },
-                izinCount = sortedList.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.IZIN },
-                sakitCount = sortedList.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.SAKIT },
-                alfaCount = sortedList.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.ALFA },
-                recorders = sortedList.mapNotNull { it.recordedByName.trim().takeIf { n -> n.isNotBlank() } }.distinct(),
-                records = sortedList
+                categoryId = b.categoryId,
+                categoryName = b.categoryName,
+                sessionTitles = b.sessionTitles.toList(),
+                totalCount = b.records.size,
+                hadirCount = b.hadirCount,
+                izinCount = b.izinCount,
+                sakitCount = b.sakitCount,
+                alfaCount = b.alfaCount,
+                recorders = b.recorders.toList(),
+                records = b.records,
+                issueRecords = b.issueRecords
             )
         }.sortedBy { it.categoryName.lowercase() }
 
         return ActivityDailySummary(
             dateKey = dateKey,
-            totalCount = dayRecords.size,
-            hadirCount = dayRecords.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.HADIR },
-            izinCount = dayRecords.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.IZIN },
-            sakitCount = dayRecords.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.SAKIT },
-            alfaCount = dayRecords.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.ALFA },
+            totalCount = totalAll,
+            hadirCount = hadirAll,
+            izinCount = izinAll,
+            sakitCount = sakitAll,
+            alfaCount = alfaAll,
             categoriesHeld = categorySummaries
         )
+    }
+
+    private class DayMarkerBucket {
+        var total = 0
+        var hadir = 0
+        var issue = 0
+        val categoryIds = HashSet<Long>(8)
     }
 
     fun computeDayMarkersForMonth(
@@ -499,23 +609,35 @@ object ActivityAttendanceHelper {
         categoryIdFilter: Long? = null
     ): Map<Int, ActivityDayMarker> {
         val monthPrefix = "$monthKey-"
-        val monthRecords = records.filter { rec ->
-            !rec.isDeleted &&
-                rec.dateKey.startsWith(monthPrefix) &&
-                (categoryIdFilter == null || rec.categoryId == categoryIdFilter)
+        val buckets = HashMap<Int, DayMarkerBucket>(32)
+
+        for (rec in records) {
+            if (rec.isDeleted || !rec.dateKey.startsWith(monthPrefix)) continue
+            if (categoryIdFilter != null && rec.categoryId != categoryIdFilter) continue
+
+            val day = dayOfMonthFromDateKey(rec.dateKey)
+            val bucket = buckets.getOrPut(day) { DayMarkerBucket() }
+            bucket.total++
+            if (ActivityAttendanceStatus.fromCode(rec.status) == ActivityAttendanceStatus.HADIR) {
+                bucket.hadir++
+            } else {
+                bucket.issue++
+            }
+            bucket.categoryIds.add(rec.categoryId)
         }
-        return monthRecords.groupBy { dayOfMonthFromDateKey(it.dateKey) }.mapValues { (day, list) ->
-            val hadir = list.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.HADIR }
-            val issue = list.size - hadir
-            val cats = list.map { it.categoryId }.distinct().size
-            ActivityDayMarker(
+
+        if (buckets.isEmpty()) return emptyMap()
+        val result = HashMap<Int, ActivityDayMarker>(buckets.size)
+        for ((day, b) in buckets) {
+            result[day] = ActivityDayMarker(
                 day = day,
-                totalCount = list.size,
-                hadirCount = hadir,
-                issueCount = issue,
-                categoryCount = cats
+                totalCount = b.total,
+                hadirCount = b.hadir,
+                issueCount = b.issue,
+                categoryCount = b.categoryIds.size
             )
         }
+        return result
     }
 
     fun computeMonthlyLeaderboard(
@@ -524,38 +646,90 @@ object ActivityAttendanceHelper {
         monthKey: String,
         categoryIdFilter: Long? = null
     ): List<ActivityStudentMonthlyStat> {
+        if (students.isEmpty() || records.isEmpty()) return emptyList()
         val monthPrefix = "$monthKey-"
-        val monthRecords = records.filter { rec ->
-            !rec.isDeleted &&
-                rec.dateKey.startsWith(monthPrefix) &&
-                (categoryIdFilter == null || rec.categoryId == categoryIdFilter)
-        }
-        if (monthRecords.isEmpty()) return emptyList()
 
-        return students.mapNotNull { st ->
-            val stLogs = monthRecords.filter { matchesStudent(it, st) }
-            if (stLogs.isEmpty()) {
-                null
-            } else {
-                val hadir = stLogs.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.HADIR }
-                val izin = stLogs.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.IZIN }
-                val sakit = stLogs.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.SAKIT }
-                val alfa = stLogs.count { ActivityAttendanceStatus.fromCode(it.status) == ActivityAttendanceStatus.ALFA }
-                val pct = if (stLogs.isEmpty()) 0 else ((hadir * 100.0) / stLogs.size).toInt()
+        val n = students.size
+        val byId = HashMap<Long, Int>(n * 2)
+        val byNik = HashMap<String, Int>(n * 2)
+        val byNis = HashMap<String, Int>(n * 2)
+        val byNameClass = HashMap<String, Int>(n * 2)
+
+        for (i in 0 until n) {
+            val st = students[i]
+            if (st.id > 0L) byId.putIfAbsent(st.id, i)
+            if (st.nik.isNotBlank()) {
+                val cleanNik = StudentCsvParser.cleanDigitsOnly(st.nik)
+                if (cleanNik.isNotBlank()) byNik.putIfAbsent(cleanNik, i)
+            }
+            val cleanNis = st.nis.trim().lowercase()
+            if (cleanNis.isNotEmpty()) byNis.putIfAbsent(cleanNis, i)
+            val nameClassKey = "${st.name.trim().lowercase()}|${st.classGrade.trim().lowercase()}"
+            byNameClass.putIfAbsent(nameClassKey, i)
+        }
+
+        val totalArr = IntArray(n)
+        val hadirArr = IntArray(n)
+        val izinArr = IntArray(n)
+        val sakitArr = IntArray(n)
+        val alfaArr = IntArray(n)
+        var anyMatched = false
+
+        for (rec in records) {
+            if (rec.isDeleted || !rec.dateKey.startsWith(monthPrefix)) continue
+            if (categoryIdFilter != null && rec.categoryId != categoryIdFilter) continue
+
+            var idx: Int? = if (rec.studentId > 0L) byId[rec.studentId] else null
+            if (idx == null && rec.studentNik.isNotBlank()) {
+                val cleanRecNik = StudentCsvParser.cleanDigitsOnly(rec.studentNik)
+                if (cleanRecNik.isNotBlank()) idx = byNik[cleanRecNik]
+            }
+            if (idx == null && rec.studentNis.isNotBlank()) {
+                idx = byNis[rec.studentNis.trim().lowercase()]
+            }
+            if (idx == null) {
+                val nameClassKey = "${rec.studentName.trim().lowercase()}|${rec.studentClass.trim().lowercase()}"
+                idx = byNameClass[nameClassKey]
+            }
+
+            if (idx != null) {
+                anyMatched = true
+                totalArr[idx]++
+                when (ActivityAttendanceStatus.fromCode(rec.status)) {
+                    ActivityAttendanceStatus.HADIR -> hadirArr[idx]++
+                    ActivityAttendanceStatus.IZIN -> izinArr[idx]++
+                    ActivityAttendanceStatus.SAKIT -> sakitArr[idx]++
+                    ActivityAttendanceStatus.ALFA -> alfaArr[idx]++
+                }
+            }
+        }
+
+        if (!anyMatched) return emptyList()
+
+        val result = ArrayList<ActivityStudentMonthlyStat>(n)
+        for (i in 0 until n) {
+            val total = totalArr[i]
+            if (total <= 0) continue
+            val hadir = hadirArr[i]
+            val pct = ((hadir * 100.0) / total).toInt()
+            result.add(
                 ActivityStudentMonthlyStat(
-                    student = st,
-                    totalLogged = stLogs.size,
+                    student = students[i],
+                    totalLogged = total,
                     hadirCount = hadir,
-                    izinCount = izin,
-                    sakitCount = sakit,
-                    alfaCount = alfa,
+                    izinCount = izinArr[i],
+                    sakitCount = sakitArr[i],
+                    alfaCount = alfaArr[i],
                     attendancePercent = pct
                 )
-            }
-        }.sortedWith(
+            )
+        }
+
+        result.sortWith(
             compareByDescending<ActivityStudentMonthlyStat> { it.alfaCount }
                 .thenBy { it.attendancePercent }
                 .thenBy { it.student.name.lowercase() }
         )
+        return result
     }
 }
