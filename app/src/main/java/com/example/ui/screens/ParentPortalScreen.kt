@@ -125,6 +125,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.model.CamScanRecord
 import com.example.data.model.ChildStudent
 import com.example.data.model.ChristianWorshipHelper
 import com.example.data.model.ChristianWorshipLocalSave
@@ -165,6 +166,7 @@ import com.example.data.model.WaliGalleryLocalSave
 import com.example.data.model.WaliGalleryPost
 import com.example.ui.HealthViewModel
 import com.example.ui.components.ControlDocumentReadOnlyPreviewCard
+import com.example.ui.components.ParentAlatHubOverlay
 import com.example.ui.components.ParentGreetingHeroCard
 import com.example.ui.theme.WaliPrimary
 import com.example.ui.components.ParentMenuPdfHeaderCard
@@ -177,6 +179,7 @@ import com.example.ui.components.StatusBadge
 import com.example.ui.components.ParentChatMessagesList
 import com.example.ui.components.StudentAvatar
 import com.example.ui.components.StudentLargeProfilePhoto
+import com.example.ui.dialogs.CamScannerSheet
 import com.example.ui.dialogs.ChangeParentPasswordDialog
 import com.example.ui.dialogs.DeleteParentAccountDialog
 import com.example.ui.dialogs.ParentNotificationSheet
@@ -276,6 +279,7 @@ fun ParentPortalScreen(
     val parentNotifications by viewModel.parentNotifications.collectAsStateWithLifecycle()
     val unreadParentNotificationsCount by viewModel.unreadParentNotificationsCount.collectAsStateWithLifecycle()
     val parentBackgroundAlertsEnabled by viewModel.parentBackgroundAlertsEnabled.collectAsStateWithLifecycle()
+    val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
 
     var hasSystemNotificationPermission by remember {
         mutableStateOf(
@@ -422,6 +426,9 @@ fun ParentPortalScreen(
     var showQuranSheet by remember { mutableStateOf(false) }
     var showBibleSheet by remember { mutableStateOf(false) }
     var showHinduScriptureSheet by remember { mutableStateOf(false) }
+    var showAlatHubOverlay by remember { mutableStateOf(false) }
+    var showCamScannerSheet by remember { mutableStateOf(false) }
+    var camScannerAutoLaunch by remember { mutableStateOf(false) }
     var readyPdfDialogData by remember { mutableStateOf<ParentReadyPdfDialogData?>(null) }
     var pendingRewardPdfAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val safeTabIndex = selectedTabIndex.coerceIn(0, (visibleTabs.size - 1).coerceAtLeast(0))
@@ -609,6 +616,7 @@ fun ParentPortalScreen(
 
     var showTopOverflowMenu by remember { mutableStateOf(false) }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -949,6 +957,7 @@ fun ParentPortalScreen(
                         visitConfirmations = visitConfirmations,
                         visitRecords = visitRecords,
                         unreadMessageCount = unreadFromWaliCount,
+                        camScanCount = camScanRecords.size,
                         onOpenTab = { targetTab ->
                             TopOnAdManager.onUserActionClick(context)
                             val idx = visibleTabs.indexOf(targetTab)
@@ -990,6 +999,10 @@ fun ParentPortalScreen(
                         onOpenHinduScripture = {
                             TopOnAdManager.onUserActionClick(context)
                             showHinduScriptureSheet = true
+                        },
+                        onOpenAlat = {
+                            TopOnAdManager.onUserActionClick(context)
+                            showAlatHubOverlay = true
                         },
                         onDownloadComprehensivePdf = if (student != null) {
                             {
@@ -1450,6 +1463,19 @@ fun ParentPortalScreen(
         }
     }
 
+    ParentAlatHubOverlay(
+        visible = showAlatHubOverlay,
+        contextPillText = resolvedSchoolName,
+        scanRecords = camScanRecords,
+        onDismiss = { showAlatHubOverlay = false },
+        onOpenCamScanner = { autoLaunch ->
+            TopOnAdManager.onUserActionClick(context)
+            camScannerAutoLaunch = autoLaunch
+            showCamScannerSheet = true
+        }
+    )
+    }
+
     val currentActiveLink = activeLink
     if (showChangePasswordSheet && currentActiveLink != null) {
         ChangeParentPasswordDialog(
@@ -1521,6 +1547,41 @@ fun ParentPortalScreen(
             viewModel = viewModel,
             isEn = isEn,
             onDismiss = { showHinduScriptureSheet = false }
+        )
+    }
+    if (showCamScannerSheet) {
+        CamScannerSheet(
+            records = camScanRecords,
+            ownerRole = CamScanRecord.ROLE_PARENT,
+            ownerLabel = student?.name?.ifBlank { "Orang Tua" } ?: "Orang Tua",
+            isEn = isEn,
+            autoLaunchCamera = camScannerAutoLaunch,
+            onSaveNewScan = { title, imageUris, mlkitPdfUri, role, label, onResult ->
+                viewModel.saveNewCamScan(
+                    title = title,
+                    imageUris = imageUris,
+                    mlkitPdfUri = mlkitPdfUri,
+                    ownerRole = role,
+                    ownerLabel = label,
+                    onResult = onResult
+                )
+            },
+            onAppendPages = { record, newUris, onResult ->
+                viewModel.appendPagesToCamScan(record, newUris, onResult)
+            },
+            onRenameScan = { record, newTitle, onResult ->
+                viewModel.renameCamScan(record, newTitle, onResult)
+            },
+            onRemovePage = { record, pageIdx, onResult ->
+                viewModel.removePageFromCamScan(record, pageIdx, onResult)
+            },
+            onDeleteScan = { record, onResult ->
+                viewModel.deleteCamScan(record, onResult)
+            },
+            onDismiss = {
+                camScannerAutoLaunch = false
+                showCamScannerSheet = false
+            }
         )
     }
     readyPdfDialogData?.let { pdfData ->
@@ -1624,6 +1685,7 @@ private fun ParentOverviewContent(
     visitConfirmations: List<VisitConfirmation> = emptyList(),
     visitRecords: List<VisitRecord> = emptyList(),
     unreadMessageCount: Int,
+    camScanCount: Int = 0,
     onOpenTab: (ParentPortalTab) -> Unit,
     onOpenRequestDeleteAccount: (() -> Unit)? = null,
     onCancelDeletionRequest: (() -> Unit)? = null,
@@ -1632,6 +1694,7 @@ private fun ParentOverviewContent(
     onOpenQuran: () -> Unit = {},
     onOpenBible: () -> Unit = {},
     onOpenHinduScripture: () -> Unit = {},
+    onOpenAlat: () -> Unit = {},
     onDownloadComprehensivePdf: (() -> Unit)? = null
 ) {
     val s = LocalAppStrings.current
@@ -1702,6 +1765,7 @@ private fun ParentOverviewContent(
         matchedActiveVisitSessions,
         nextVisitConf,
         unreadMessageCount,
+        camScanCount,
         isEn
     ) {
         buildList {
@@ -1974,6 +2038,20 @@ private fun ParentOverviewContent(
                     badgeColor = Color(0xFFDC2626),
                     testTag = "card_parent_summary_messages",
                     onClick = { onOpenTab(ParentPortalTab.MESSAGES) }
+                )
+            )
+            add(
+                ParentMenuTileSpec(
+                    id = "alat",
+                    title = if (isEn) "Tools" else "Alat",
+                    imageRes = R.drawable.img_menu_alat_1797433128013,
+                    accentColor = Color(0xFF0F766E),
+                    softBg = Color(0xFFF0FDFA),
+                    borderColor = Color(0xFF99F6E4),
+                    badgeText = if (camScanCount > 0) "$camScanCount Scan" else "Cam Scan",
+                    badgeColor = Color(0xFF0F766E),
+                    testTag = "card_parent_summary_alat",
+                    onClick = onOpenAlat
                 )
             )
         }

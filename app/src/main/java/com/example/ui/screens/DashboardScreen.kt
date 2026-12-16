@@ -243,7 +243,8 @@ fun DashboardScreen(
     modalState: DashboardModalState = rememberDashboardModalState(),
     renderInlineCategoryHub: Boolean = true,
     renderInlineBibleSheet: Boolean = true,
-    renderInlineQuranSheet: Boolean = true
+    renderInlineQuranSheet: Boolean = true,
+    renderInlineAlatModals: Boolean = true
 ) {
     val context = LocalContext.current
     val s = LocalAppStrings.current
@@ -279,6 +280,8 @@ fun DashboardScreen(
     val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
     val activityCategories by viewModel.activityCategories.collectAsStateWithLifecycle()
     val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
+    val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
+    val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
     val incomingTandemBundles by viewModel.incomingTandemRequestBundles.collectAsStateWithLifecycle()
     val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
     val schoolScheduleEntries by viewModel.schoolScheduleEntries.collectAsStateWithLifecycle()
@@ -997,6 +1000,7 @@ fun DashboardScreen(
                             kesepakatanCount = kesepakatanCategories.size,
                             christianWorshipRecords = christianWorshipRecords,
                             hinduWorshipRecords = hinduWorshipRecords,
+                            camScanCount = camScanRecords.size,
                             todayMyShiftBadge = todayMyShiftBadge,
                             schoolProfile = schoolProfile,
                             quickMenuRowState = quickMenuRowState,
@@ -1481,6 +1485,15 @@ fun DashboardScreen(
         )
     }
 
+    if (renderInlineAlatModals) {
+        DashboardAlatModalsHost(
+            viewModel = viewModel,
+            modalState = modalState,
+            waliName = waliName,
+            isEn = isEn
+        )
+    }
+
     DashboardJournalAndCalendarModalsHost(
         viewModel = viewModel,
         modalState = modalState,
@@ -1527,6 +1540,7 @@ private fun DashboardQuickMenuTilesHost(
     kesepakatanCount: Int,
     christianWorshipRecords: List<ChristianWorshipRecord>,
     hinduWorshipRecords: List<HinduWorshipRecord>,
+    camScanCount: Int,
     todayMyShiftBadge: String?,
     schoolProfile: com.example.data.model.SchoolProfile,
     quickMenuRowState: androidx.compose.foundation.lazy.LazyListState,
@@ -1672,6 +1686,7 @@ private fun DashboardQuickMenuTilesHost(
             val todayKey = HinduWorshipHelper.todayDateKey()
             hinduWorshipRecords.count { !it.isDeleted && (it.dateKey == todayKey || DateUtils.isToday(it.activityDate)) }
         },
+        camScanCount = camScanCount,
         todayMyShiftBadge = todayMyShiftBadge,
         schoolShortName = schoolProfile.schoolName.ifBlank { schoolProfile.shortName },
         faskesBannerSubtitle = schoolProfile.getReferralFaskesSummary(),
@@ -2150,6 +2165,12 @@ private fun DashboardInlineCategoryHubHost(
         onOpenPresensiKategori = {
             TopOnAdManager.onUserActionClick(context)
             modalState.showActivityCategoryManagerSheet = true
+        },
+        camScanRecords = camScanRecords,
+        onOpenCamScanner = { autoLaunch ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.camScannerAutoLaunch = autoLaunch
+            modalState.showCamScannerSheet = true
         }
     )
 }
@@ -4394,6 +4415,50 @@ internal fun DashboardQuranModalsHost(
             ).show()
         },
         onDismiss = { modalState.showQuranSheet = false }
+    )
+}
+
+@Composable
+internal fun DashboardAlatModalsHost(
+    viewModel: HealthViewModel,
+    modalState: DashboardModalState,
+    waliName: String,
+    isEn: Boolean
+) {
+    if (!modalState.showCamScannerSheet) return
+    val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
+    com.example.ui.dialogs.CamScannerSheet(
+        records = camScanRecords,
+        ownerRole = com.example.data.model.CamScanRecord.ROLE_WALI,
+        ownerLabel = waliName.ifBlank { "Wali Asuh" },
+        isEn = isEn,
+        autoLaunchCamera = modalState.camScannerAutoLaunch,
+        onSaveNewScan = { title, imageUris, mlkitPdfUri, role, label, onResult ->
+            viewModel.saveNewCamScan(
+                title = title,
+                imageUris = imageUris,
+                mlkitPdfUri = mlkitPdfUri,
+                ownerRole = role,
+                ownerLabel = label,
+                onResult = onResult
+            )
+        },
+        onAppendPages = { record, newUris, onResult ->
+            viewModel.appendPagesToCamScan(record, newUris, onResult)
+        },
+        onRenameScan = { record, newTitle, onResult ->
+            viewModel.renameCamScan(record, newTitle, onResult)
+        },
+        onRemovePage = { record, pageIdx, onResult ->
+            viewModel.removePageFromCamScan(record, pageIdx, onResult)
+        },
+        onDeleteScan = { record, onResult ->
+            viewModel.deleteCamScan(record, onResult)
+        },
+        onDismiss = {
+            modalState.camScannerAutoLaunch = false
+            modalState.showCamScannerSheet = false
+        }
     )
 }
 

@@ -14,6 +14,8 @@ import com.example.data.model.ActivityTargetScope
 import com.example.data.model.BibleBookmark
 import com.example.data.model.BibleCatalog
 import com.example.data.model.BibleNote
+import com.example.data.model.CamScanHelper
+import com.example.data.model.CamScanRecord
 import com.example.data.model.ChildStudent
 import com.example.data.model.ChristianWorshipHelper
 import com.example.data.model.ChristianWorshipLocalSave
@@ -101,6 +103,7 @@ import com.example.data.remote.pocketbase.PocketBaseIdCodec
 import com.example.data.remote.pocketbase.PocketBaseRealtimeClient
 import com.example.data.remote.pocketbase.PocketBaseSyncManager
 import com.example.data.repository.HealthRepository
+import com.example.util.CamScannerFileHelper
 import com.example.util.DateUtils
 import com.example.util.NotificationHelper
 import com.example.util.ParentNotificationCenter
@@ -301,7 +304,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             db.hinduScriptureDao(),
             db.pelanggaranRuleDao(),
             db.activityCategoryDao(),
-            db.activityAttendanceDao()
+            db.activityAttendanceDao(),
+            db.camScanDao()
         )
     }
 
@@ -13858,6 +13862,199 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 getApplication(),
                 activeSchool,
                 repository
+            )
+        }
+    }
+
+    // =========================================================================
+    // MODUL ALAT: CAM SCANNER (SIMPAN HD JPG & PDF LOKAL PERANGKAT)
+    // =========================================================================
+    val camScanRecords: StateFlow<List<CamScanRecord>> = repository.allCamScanRecords
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun saveNewCamScan(
+        title: String,
+        imageUris: List<Uri>,
+        mlkitPdfUri: Uri? = null,
+        ownerRole: String = if (_currentUserRole.value == UserRole.PARENT) CamScanRecord.ROLE_PARENT else CamScanRecord.ROLE_WALI,
+        ownerLabel: String = "",
+        onResult: (Boolean, String, CamScanRecord?) -> Unit = { _, _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        if (imageUris.isEmpty()) {
+            onResult(
+                false,
+                if (isEn) "No scanned pages selected." else "Belum ada halaman hasil scan.",
+                null
+            )
+            return
+        }
+        viewModelScope.launch {
+            val savedPaths = CamScannerFileHelper.savePageUrisToHdJpgs(context, imageUris)
+            if (savedPaths.isEmpty()) {
+                onResult(
+                    false,
+                    if (isEn) "Failed to save scanned images." else "Gagal menyimpan hasil scan ke perangkat.",
+                    null
+                )
+                return@launch
+            }
+            val now = System.currentTimeMillis()
+            val cleanTitle = title.trim().ifBlank {
+                val fmt = java.text.SimpleDateFormat("dd MMM HH:mm", Locale.getDefault())
+                if (isEn) "Document ${fmt.format(java.util.Date(now))}" else "Scan Dokumen ${fmt.format(java.util.Date(now))}"
+            }
+            val savedPdfPath = if (mlkitPdfUri != null) {
+                CamScannerFileHelper.saveMlKitPdfToInternal(context, mlkitPdfUri, cleanTitle)
+            } else {
+                ""
+            }
+            val resolvedLabel = ownerLabel.trim().ifBlank {
+                if (ownerRole == CamScanRecord.ROLE_PARENT) {
+                    if (isEn) "Parent Portal" else "Orang Tua"
+                } else {
+                    _waliName.value.ifBlank { "Wali Asuh" }
+                }
+            }
+            val record = CamScanRecord(
+                title = cleanTitle,
+                ownerRole = ownerRole,
+                ownerLabel = resolvedLabel,
+                pagePathsJson = CamScanHelper.serializePagePaths(savedPaths),
+                pdfPath = savedPdfPath,
+                pageCount = savedPaths.size,
+                totalSizeBytes = CamScanHelper.computeTotalBytes(savedPaths),
+                createdAt = now,
+                updatedAt = now
+            )
+            val newId = repository.insertCamScanRecord(record)
+            val saved = record.copy(id = newId)
+            onResult(
+                true,
+                if (isEn) "Scan saved (${savedPaths.size} HD page(s))." else "Hasil scan tersimpan (${savedPaths.size} halaman HD).",
+                saved
+            )
+        }
+    }
+
+    fun appendPagesToCamScan(
+        record: CamScanRecord,
+        newImageUris: List<Uri>,
+        onResult: (Boolean, String, CamScanRecord?) -> Unit = { _, _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        if (newImageUris.isEmpty()) {
+            onResult(false, if (isEn) "No pages selected." else "Tidak ada halaman dipilih.", record)
+            return
+        }
+        viewModelScope.launch {
+            val extraPaths = CamScannerFileHelper.savePageUrisToHdJpgs(context, newImageUris)
+            if (extraPaths.isEmpty()) {
+                onResult(false, if (isEn) "Failed to add pages." else "Gagal menambahkan halaman.", record)
+                return@launch
+            }
+            val mergedPaths = record.getPagePathsList() + extraPaths
+            // Hapus PDF lama yang hanya memuat halaman sebelumnya agar nanti di-generate ulang lengkap
+            if (record.pdfPath.isNotBlank()) {
+                CamScannerFileHelper.deleteLocalFiles(emptyList(), record.pdfPath)
+            }
+            val updated = record.copy(
+                pagePathsJson = CamScanHelper.serializePagePaths(mergedPaths),
+                pdfPath = "",
+                pageCount = mergedPaths.size,
+                totalSizeBytes = CamScanHelper.computeTotalBytes(mergedPaths),
+                updatedAt = System.currentTimeMillis()
+            )
+            repository.updateCamScanRecord(updated)
+            onResult(
+                true,
+                if (isEn) "Added ${extraPaths.size} page(s)." else "${extraPaths.size} halaman berhasil ditambahkan.",
+                updated
+            )
+        }
+    }
+
+    fun renameCamScan(
+        record: CamScanRecord,
+        newTitle: String,
+        onResult: (Boolean, String, CamScanRecord?) -> Unit = { _, _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        val clean = newTitle.trim()
+        if (clean.isBlank()) {
+            onResult(false, if (isEn) "Title cannot be empty." else "Judul dokumen tidak boleh kosong.", record)
+            return
+        }
+        viewModelScope.launch {
+            val updated = record.copy(
+                title = clean,
+                updatedAt = System.currentTimeMillis()
+            )
+            repository.updateCamScanRecord(updated)
+            onResult(
+                true,
+                if (isEn) "Document renamed." else "Nama dokumen diperbarui.",
+                updated
+            )
+        }
+    }
+
+    fun removePageFromCamScan(
+        record: CamScanRecord,
+        pageIndex: Int,
+        onResult: (Boolean, String, CamScanRecord?) -> Unit = { _, _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        val existing = record.getPagePathsList()
+        if (pageIndex !in existing.indices) {
+            onResult(false, if (isEn) "Page not found." else "Halaman tidak ditemukan.", record)
+            return
+        }
+        viewModelScope.launch {
+            val removedPath = existing[pageIndex]
+            val remaining = existing.filterIndexed { idx, _ -> idx != pageIndex }
+            CamScannerFileHelper.deleteLocalFiles(listOf(removedPath), record.pdfPath)
+            if (remaining.isEmpty()) {
+                repository.deleteCamScanRecordById(record.id)
+                onResult(
+                    true,
+                    if (isEn) "Last page removed; document deleted." else "Halaman terakhir dihapus; dokumen dihapus dari riwayat.",
+                    null
+                )
+            } else {
+                val updated = record.copy(
+                    pagePathsJson = CamScanHelper.serializePagePaths(remaining),
+                    pdfPath = "",
+                    pageCount = remaining.size,
+                    totalSizeBytes = CamScanHelper.computeTotalBytes(remaining),
+                    updatedAt = System.currentTimeMillis()
+                )
+                repository.updateCamScanRecord(updated)
+                onResult(
+                    true,
+                    if (isEn) "Page removed." else "Halaman dihapus.",
+                    updated
+                )
+            }
+        }
+    }
+
+    fun deleteCamScan(
+        record: CamScanRecord,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        viewModelScope.launch {
+            CamScannerFileHelper.deleteLocalFiles(record.getPagePathsList(), record.pdfPath)
+            repository.deleteCamScanRecordById(record.id)
+            onResult(
+                true,
+                if (isEn) "Scan deleted from history." else "Riwayat scan berhasil dihapus."
             )
         }
     }

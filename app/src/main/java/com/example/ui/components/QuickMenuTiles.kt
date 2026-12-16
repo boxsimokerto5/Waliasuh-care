@@ -208,6 +208,13 @@ fun dashboardIconUiMeta(key: DashboardIconKey, isEn: Boolean): DashboardIconUiMe
             tileBg = Color(0xFFF5F0FF),
             tileBorder = Color(0xFFDDD6FE)
         )
+        DashboardIconKey.ALAT -> DashboardIconUiMeta(
+            key = key,
+            title = if (isEn) "Tools" else "Alat",
+            imageRes = R.drawable.img_menu_alat_1797433128013,
+            tileBg = Color(0xFFF0FDFA),
+            tileBorder = Color(0xFF99F6E4)
+        )
     }
 }
 
@@ -308,6 +315,7 @@ fun QuickMenuTiles(
     christianWorshipTodayCount: Int = 0,
     hinduStudentsCount: Int = 0,
     hinduWorshipTodayCount: Int = 0,
+    camScanCount: Int = 0,
     todayMyShiftBadge: String? = null,
     schoolShortName: String = "",
     faskesBannerSubtitle: String = "",
@@ -622,6 +630,20 @@ fun QuickMenuTiles(
                     badgeBg = Color(0xFF7C3AED),
                     testTag = "tile_kesepakatan_bersama",
                     onClick = onOpenKesepakatanBersama
+                )
+            }
+            DashboardIconKey.ALAT -> {
+                val alatBadge = if (camScanCount > 0) {
+                    "$camScanCount Scan"
+                } else {
+                    "Cam Scan"
+                }
+                GridTileSpec(
+                    meta = meta,
+                    badgeText = alatBadge,
+                    badgeBg = Color(0xFF0F766E),
+                    testTag = "category_alat",
+                    onClick = { onOpenCategoryHub(DashboardCategoryHub.ALAT) }
                 )
             }
         }

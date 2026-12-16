@@ -60,8 +60,10 @@ import com.example.data.dao.WaliScheduleEntryDao
 import com.example.data.dao.WaliShiftCodeDao
 import com.example.data.dao.ActivityAttendanceDao
 import com.example.data.dao.ActivityCategoryDao
+import com.example.data.dao.CamScanDao
 import com.example.data.model.ActivityAttendanceRecord
 import com.example.data.model.ActivityCategory
+import com.example.data.model.CamScanRecord
 import com.example.data.model.BibleBookmark
 import com.example.data.model.BibleNote
 import com.example.data.model.ChatMediaLocalSave
@@ -149,9 +151,10 @@ import com.example.data.model.WaliShiftCode
         HinduScriptureBookmark::class,
         HinduScriptureNote::class,
         ActivityCategory::class,
-        ActivityAttendanceRecord::class
+        ActivityAttendanceRecord::class,
+        CamScanRecord::class
     ],
-    version = 52,
+    version = 53,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -200,6 +203,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun hinduScriptureDao(): HinduScriptureDao
     abstract fun activityCategoryDao(): ActivityCategoryDao
     abstract fun activityAttendanceDao(): ActivityAttendanceDao
+    abstract fun camScanDao(): CamScanDao
 
     companion object {
         @Volatile
@@ -1554,6 +1558,27 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_52_53 = object : androidx.room.migration.Migration(52, 53) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS cam_scan_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        title TEXT NOT NULL,
+                        ownerRole TEXT NOT NULL DEFAULT 'WALI',
+                        ownerLabel TEXT NOT NULL DEFAULT '',
+                        pagePathsJson TEXT NOT NULL DEFAULT '[]',
+                        pdfPath TEXT NOT NULL DEFAULT '',
+                        pageCount INTEGER NOT NULL DEFAULT 0,
+                        totalSizeBytes INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val appContext = context.applicationContext
@@ -1606,7 +1631,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_48_49,
                         MIGRATION_49_50,
                         MIGRATION_50_51,
-                        MIGRATION_51_52
+                        MIGRATION_51_52,
+                        MIGRATION_52_53
                     )
                     .addCallback(DatabaseCallback(appContext))
                     .fallbackToDestructiveMigration()

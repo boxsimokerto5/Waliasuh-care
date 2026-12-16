@@ -36,7 +36,8 @@ enum class DashboardCategoryHub {
     JADWAL_WALI,
     SHOLAT,
     KRISTEN,
-    HINDU
+    HINDU,
+    ALAT
 }
 
 @Stable
@@ -194,6 +195,10 @@ class DashboardModalState {
     var activitySelectedMonthKey by mutableStateOf(ActivityAttendanceHelper.currentMonthKey())
     var activityReadyPdf by mutableStateOf<File?>(null)
     var activityReadyPdfTitle by mutableStateOf("")
+
+    // Modul Alat & Cam Scanner
+    var showCamScannerSheet by mutableStateOf(false)
+    var camScannerAutoLaunch by mutableStateOf(false)
 }
 
 @Composable

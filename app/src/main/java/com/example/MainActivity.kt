@@ -477,6 +477,7 @@ private fun WaliAsuhCareAppContent(
     val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
     val activityCategories by viewModel.activityCategories.collectAsStateWithLifecycle()
     val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
+    val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
     val waliGalleryPosts by viewModel.waliGalleryPosts.collectAsStateWithLifecycle()
     val deletionLogs by viewModel.deletionLogs.collectAsStateWithLifecycle()
     val unreadDeletionLogsCount by viewModel.unreadDeletionLogsCount.collectAsStateWithLifecycle()
@@ -762,7 +763,8 @@ private fun WaliAsuhCareAppContent(
                         modalState = dashboardModalState,
                         renderInlineCategoryHub = false,
                         renderInlineBibleSheet = false,
-                        renderInlineQuranSheet = false
+                        renderInlineQuranSheet = false,
+                        renderInlineAlatModals = false
                     )
                 }
                 WaliNavScreen.RENCANA -> {
@@ -1359,6 +1361,12 @@ private fun WaliAsuhCareAppContent(
                 onOpenPresensiKategori = {
                     TopOnAdManager.onUserActionClick(context)
                     dashboardModalState.showActivityCategoryManagerSheet = true
+                },
+                camScanRecords = camScanRecords,
+                onOpenCamScanner = { autoLaunch ->
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.camScannerAutoLaunch = autoLaunch
+                    dashboardModalState.showCamScannerSheet = true
                 }
             )
         }
@@ -1378,6 +1386,12 @@ private fun WaliAsuhCareAppContent(
             )
             com.example.ui.screens.DashboardQuranModalsHost(
                 modalState = dashboardModalState,
+                isEn = s.isEnglish
+            )
+            com.example.ui.screens.DashboardAlatModalsHost(
+                viewModel = viewModel,
+                modalState = dashboardModalState,
+                waliName = waliName,
                 isEn = s.isEnglish
             )
         }

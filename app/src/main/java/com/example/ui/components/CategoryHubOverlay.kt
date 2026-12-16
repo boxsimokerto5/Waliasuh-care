@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Icon
@@ -60,6 +61,7 @@ import com.example.R
 import com.example.data.model.ActivityAttendanceHelper
 import com.example.data.model.ActivityAttendanceRecord
 import com.example.data.model.ActivityCategory
+import com.example.data.model.CamScanRecord
 import com.example.data.model.ChildStudent
 import com.example.data.model.VisitSessionSwap
 import com.example.data.model.ChristianWorshipRecord
@@ -230,7 +232,9 @@ fun CategoryHubOverlay(
     onOpenInputPresensiKegiatan: (categoryId: Long?, dateKey: String, autoScanner: Boolean) -> Unit = { _, _, _ -> },
     onOpenPresensiHariIni: () -> Unit = {},
     onOpenPresensiRekap: () -> Unit = {},
-    onOpenPresensiKategori: () -> Unit = {}
+    onOpenPresensiKategori: () -> Unit = {},
+    camScanRecords: List<CamScanRecord> = emptyList(),
+    onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit = {}
 ) {
     var lastCategory by remember { mutableStateOf(category) }
     var jadwalSearchQuery by remember(category) { mutableStateOf("") }
@@ -273,6 +277,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.HINDU -> listOf(Color(0xFF9A3412), Color(0xFFD97706))
             DashboardCategoryHub.PELANGGARAN -> listOf(Color(0xFF991B1B), Color(0xFFD97706))
             DashboardCategoryHub.PRESENSI_KEGIATAN -> listOf(Color(0xFF0F766E), Color(0xFF0284C7))
+            DashboardCategoryHub.ALAT -> listOf(Color(0xFF0F766E), Color(0xFF0369A1))
         }
 
         val heroTitle = when (current) {
@@ -291,6 +296,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.HINDU -> if (isEn) "Hindu Dharma & Puja" else "Pembinaan Agama Hindu"
             DashboardCategoryHub.PELANGGARAN -> if (isEn) "Violations & Positive Discipline" else "Catatan Pelanggaran & Disiplin"
             DashboardCategoryHub.PRESENSI_KEGIATAN -> if (isEn) "Student Activity Attendance" else "Presensi Kegiatan Siswa"
+            DashboardCategoryHub.ALAT -> if (isEn) "Tools & Utilities" else "Alat & Utilitas"
         }
 
         val heroSubtitle = when (current) {
@@ -414,6 +420,15 @@ fun CategoryHubOverlay(
                     "${todaySummary.hadirCount}/${todaySummary.totalCount} Hadir Hari Ini • $activeCatCount Kategori Aktif"
                 }
             }
+            DashboardCategoryHub.ALAT -> {
+                if (camScanRecords.isNotEmpty()) {
+                    if (isEn) "Cam Scanner • ${camScanRecords.size} saved document(s)"
+                    else "Cam Scanner • ${camScanRecords.size} riwayat tersimpan"
+                } else {
+                    if (isEn) "Document Cam Scanner (HD JPG & PDF)"
+                    else "Cam Scanner Dokumen (JPG HD & PDF)"
+                }
+            }
         }
 
         val heroImage = when (current) {
@@ -432,6 +447,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.HINDU -> R.drawable.img_menu_hindu
             DashboardCategoryHub.PELANGGARAN -> R.drawable.img_menu_tindakan
             DashboardCategoryHub.PRESENSI_KEGIATAN -> R.drawable.img_menu_presensi_kegiatan_1797351041124
+            DashboardCategoryHub.ALAT -> R.drawable.img_menu_alat_1797433128013
         }
 
         val contextPillText = schoolProfile.shortName
@@ -527,6 +543,7 @@ fun CategoryHubOverlay(
                             // Tombol Aksi Cepat Lingkaran di Kanan Atas
                             val quickActionIcon = when (current) {
                                 DashboardCategoryHub.KUNJUNGAN, DashboardCategoryHub.PUASA, DashboardCategoryHub.HAID, DashboardCategoryHub.MENGAJI, DashboardCategoryHub.SHOLAT, DashboardCategoryHub.PRESENSI_KEGIATAN -> Icons.Default.QrCodeScanner
+                                DashboardCategoryHub.ALAT -> Icons.Default.DocumentScanner
                                 else -> Icons.Default.Add
                             }
                             val quickActionDesc = when (current) {
@@ -549,6 +566,7 @@ fun CategoryHubOverlay(
                                 DashboardCategoryHub.HINDU -> if (isEn) "Log Hindu Worship" else "Catat Tri Sandhyā / Ibadah"
                                 DashboardCategoryHub.PELANGGARAN -> if (isEn) "Log Violation Case" else "Catat Pelanggaran Baru"
                                 DashboardCategoryHub.PRESENSI_KEGIATAN -> if (isEn) "Scan Activity QR" else "Scan QR Presensi Kegiatan"
+                                DashboardCategoryHub.ALAT -> if (isEn) "Open Camera Scanner" else "Buka Kamera Scanner"
                             }
                             Surface(
                                 shape = CircleShape,
@@ -581,6 +599,7 @@ fun CategoryHubOverlay(
                                                 ActivityAttendanceHelper.todayDateKey(),
                                                 true
                                             )
+                                            DashboardCategoryHub.ALAT -> onOpenCamScanner(true)
                                         }
                                     }
                                     .testTag("btn_quick_action_category_hub")
@@ -865,6 +884,11 @@ fun CategoryHubOverlay(
                                     onOpenPresensiHariIni = onOpenPresensiHariIni,
                                     onOpenPresensiRekap = onOpenPresensiRekap,
                                     onOpenPresensiKategori = onOpenPresensiKategori
+                                )
+                                DashboardCategoryHub.ALAT -> alatCategoryItems(
+                                    isEn = isEn,
+                                    scanRecords = camScanRecords,
+                                    onOpenCamScanner = onOpenCamScanner
                                 )
                             }
                         }

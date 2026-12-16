@@ -105,6 +105,7 @@ enum class TourTargetId {
     ICON_BIBLE,
     ICON_KRISTEN,
     ICON_HINDU,
+    ICON_ALAT,
     TOUR_REPLAY_BUTTON
 }
 
@@ -127,6 +128,7 @@ fun DashboardIconKey.toTourTargetId(): TourTargetId = when (this) {
     DashboardIconKey.INFO_PENTING -> TourTargetId.ICON_INFO_PENTING
     DashboardIconKey.JURNAL_ATURAN -> TourTargetId.ICON_JURNAL_ATURAN
     DashboardIconKey.KESEPAKATAN_BERSAMA -> TourTargetId.ICON_KESEPAKATAN_BERSAMA
+    DashboardIconKey.ALAT -> TourTargetId.ICON_ALAT
     DashboardIconKey.BIBLE -> TourTargetId.ICON_BIBLE
     DashboardIconKey.KRISTEN -> TourTargetId.ICON_KRISTEN
     DashboardIconKey.HINDU -> TourTargetId.ICON_HINDU
@@ -447,6 +449,19 @@ fun buildDashboardTourSteps(isEn: Boolean): List<DashboardTourStep> {
             accentColor = Color(0xFFD97706),
             iconRes = R.drawable.img_menu_hindu,
             dashboardIconKey = DashboardIconKey.HINDU
+        ),
+        DashboardTourStep(
+            targetId = TourTargetId.ICON_ALAT,
+            chapter = if (isEn) "Tools" else "Alat",
+            title = if (isEn) "Utility Tools & Cam Scanner" else "Menu Alat & Cam Scanner",
+            description = if (isEn) {
+                "Scan physical documents in HD using Cam Scanner, browse your scan history, and share crisp HD JPGs or PDFs anytime."
+            } else {
+                "Pindai dokumen fisik dengan Cam Scanner, lihat riwayat scan, dan bagikan hasil JPG kualitas HD maupun PDF dengan mudah."
+            },
+            accentColor = Color(0xFF0F766E),
+            iconRes = R.drawable.img_menu_alat_1797433128013,
+            dashboardIconKey = DashboardIconKey.ALAT
         ),
         DashboardTourStep(
             targetId = TourTargetId.TOUR_REPLAY_BUTTON,

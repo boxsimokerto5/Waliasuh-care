@@ -90,8 +90,10 @@ import com.example.data.model.WaliGalleryLocalSave
 import com.example.data.model.WaliGalleryPost
 import com.example.data.dao.ActivityAttendanceDao
 import com.example.data.dao.ActivityCategoryDao
+import com.example.data.dao.CamScanDao
 import com.example.data.model.ActivityAttendanceRecord
 import com.example.data.model.ActivityCategory
+import com.example.data.model.CamScanRecord
 import com.example.data.model.WaliScheduleEntry
 import com.example.data.model.WaliShiftCode
 
@@ -140,7 +142,8 @@ class HealthRepository(
     private val hinduScriptureDao: HinduScriptureDao? = null,
     private val pelanggaranRuleDao: PelanggaranRuleDao? = null,
     private val activityCategoryDao: ActivityCategoryDao? = null,
-    private val activityAttendanceDao: ActivityAttendanceDao? = null
+    private val activityAttendanceDao: ActivityAttendanceDao? = null,
+    private val camScanDao: CamScanDao? = null
 ) {
     val allStudents: Flow<List<ChildStudent>> = studentDao.getAllStudents()
     val allRecords: Flow<List<MedicalRecord>> = recordDao.getAllRecords()
@@ -221,6 +224,8 @@ class HealthRepository(
         activityCategoryDao?.getAllCategories() ?: emptyFlow()
     val allActivityAttendanceRecords: Flow<List<ActivityAttendanceRecord>> =
         activityAttendanceDao?.getAllRecords() ?: emptyFlow()
+    val allCamScanRecords: Flow<List<CamScanRecord>> =
+        camScanDao?.getAllRecords() ?: emptyFlow()
 
     suspend fun insertWaliAccount(account: WaliAccount): Long =
         waliAccountDao.insert(account)
@@ -1396,5 +1401,20 @@ class HealthRepository(
 
     suspend fun deleteActivityAttendanceRecordsBySchool(schoolId: String) {
         activityAttendanceDao?.deleteBySchool(schoolId)
+    }
+
+    // --- Modul Alat: Cam Scanner (Lokal Perangkat) ---
+    suspend fun getCamScanRecordById(id: Long): CamScanRecord? =
+        camScanDao?.getById(id)
+
+    suspend fun insertCamScanRecord(record: CamScanRecord): Long =
+        camScanDao?.insert(record) ?: 0L
+
+    suspend fun updateCamScanRecord(record: CamScanRecord) {
+        camScanDao?.update(record)
+    }
+
+    suspend fun deleteCamScanRecordById(id: Long) {
+        camScanDao?.deleteById(id)
     }
 }

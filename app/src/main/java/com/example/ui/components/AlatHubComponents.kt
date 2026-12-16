@@ -1,0 +1,508 @@
+package com.example.ui.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.model.CamScanHelper
+import com.example.data.model.CamScanRecord
+import com.example.util.i18n.LocalAppStrings
+
+/**
+ * Konten kategori "Alat" yang dapat digunakan di CategoryHubOverlay (Wali Asuh)
+ * maupun AlatToolsHubOverlay (Portal Orang Tua).
+ * Dirancang modular agar mudah ditambah alat utilitas lain di masa mendatang.
+ */
+fun LazyListScope.alatCategoryItems(
+    isEn: Boolean,
+    scanRecords: List<CamScanRecord>,
+    onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit
+) {
+    val totalDocs = scanRecords.size
+    val totalBytes = scanRecords.sumOf { it.totalSizeBytes }
+
+    item {
+        Text(
+            text = if (isEn) "Available Tools" else "Daftar Alat Tersedia",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+        )
+    }
+
+    item {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CartoonMenuCard(
+                title = "Cam Scanner",
+                subtitle = if (isEn) "HD Camera, History, JPG & PDF" else "Kamera Scan, Riwayat, JPG HD & PDF",
+                imageRes = R.drawable.img_menu_cam_scanner_1797433111442,
+                badgeText = if (totalDocs > 0) {
+                    if (isEn) "$totalDocs Scans" else "$totalDocs Riwayat"
+                } else {
+                    "HD JPG • PDF"
+                },
+                badgeBg = Color(0xFFCCFBF1),
+                badgeColor = Color(0xFF0F766E),
+                bgGradient = listOf(Color(0xFFF0FDFA), Color(0xFFE0F2FE)),
+                borderColor = Color(0xFF99F6E4),
+                onClick = { onOpenCamScanner(false) },
+                testTag = "card_alat_cam_scanner",
+                modifier = Modifier.weight(1f)
+            )
+
+            CartoonMenuCard(
+                title = if (isEn) "Quick Camera Scan" else "Scan Cepat Kamera",
+                subtitle = if (isEn) "Open edge-crop scanner now" else "Langsung buka kamera scanner",
+                imageRes = R.drawable.img_menu_alat_1797433128013,
+                badgeText = if (isEn) "Auto Crop" else "Deteksi Tepi",
+                badgeBg = Color(0xFFE0E7FF),
+                badgeColor = Color(0xFF3730A3),
+                bgGradient = listOf(Color(0xFFEEF2FF), Color(0xFFF0F9FF)),
+                borderColor = Color(0xFFC7D2FE),
+                onClick = { onOpenCamScanner(true) },
+                testTag = "card_alat_cam_scanner_quick",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    item {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF0F766E).copy(alpha = 0.12f),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.DocumentScanner,
+                                contentDescription = null,
+                                tint = Color(0xFF0F766E),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isEn) "Cam Scanner Capabilities" else "Ringkasan Fitur Cam Scanner",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (totalDocs > 0) {
+                                if (isEn) {
+                                    "$totalDocs saved document(s) • ${CamScanHelper.formatFileSize(totalBytes)} on device"
+                                } else {
+                                    "$totalDocs dokumen tersimpan • ${CamScanHelper.formatFileSize(totalBytes)} di perangkat"
+                                }
+                            } else {
+                                if (isEn) "No saved scans yet on this device" else "Belum ada riwayat scan tersimpan di HP ini"
+                            },
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AlatFeatureBadge(
+                        icon = Icons.Default.CameraAlt,
+                        label = if (isEn) "Auto Straighten" else "Crop & Lurus Otomatis",
+                        color = Color(0xFF0F766E),
+                        modifier = Modifier.weight(1f)
+                    )
+                    AlatFeatureBadge(
+                        icon = Icons.Default.PictureAsPdf,
+                        label = if (isEn) "Share HD JPG & PDF" else "Share JPG HD & PDF",
+                        color = Color(0xFF0369A1),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    item {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF4338CA).copy(alpha = 0.12f),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Build,
+                            contentDescription = null,
+                            tint = Color(0xFF4338CA),
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isEn) "Modular Utility Hub" else "Pusat Alat Tambahan",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (isEn) {
+                            "Additional utility tools will be added neatly inside this Tools menu."
+                        } else {
+                            "Menu utilitas lainnya akan ditambahkan secara bertahap di dalam folder Alat ini."
+                        },
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlatFeatureBadge(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = color.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.2f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = label,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Overlay Hub "Alat" khusus Portal Orang Tua agar konsisten dengan CategoryHubOverlay pada Wali Asuh.
+ */
+@Composable
+fun ParentAlatHubOverlay(
+    visible: Boolean,
+    contextPillText: String,
+    scanRecords: List<CamScanRecord>,
+    onDismiss: () -> Unit,
+    onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit
+) {
+    if (visible) {
+        BackHandler { onDismiss() }
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInHorizontally(animationSpec = tween(260)) { fullWidth -> fullWidth } + fadeIn(animationSpec = tween(200)),
+        exit = slideOutHorizontally(animationSpec = tween(220)) { fullWidth -> fullWidth } + fadeOut(animationSpec = tween(180))
+    ) {
+        val s = LocalAppStrings.current
+        val isEn = s.isEnglish
+        val gradientColors = listOf(Color(0xFF0F766E), Color(0xFF0369A1))
+        val shieldInteraction = remember { MutableInteractionSource() }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.horizontalGradient(gradientColors))
+                .testTag("parent_alat_hub_overlay")
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable(interactionSource = shieldInteraction, indication = null, onClick = {})
+            )
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 18.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 640.dp)
+                            .align(Alignment.Center),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.White,
+                                    shadowElevation = 4.dp,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onDismiss)
+                                        .testTag("btn_close_parent_alat_hub")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = s.nav.close,
+                                            tint = Color(0xFF0F172A),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color.Black.copy(alpha = 0.28f))
+                                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.LocationOn,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = contextPillText.ifBlank { "Portal Orang Tua" },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White,
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onOpenCamScanner(true) }
+                                    .testTag("btn_quick_action_parent_alat_hub")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.DocumentScanner,
+                                        contentDescription = if (isEn) "Open Camera Scanner" else "Buka Kamera Scanner",
+                                        tint = gradientColors.first(),
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .shadow(4.dp, CircleShape)
+                                    .clip(CircleShape)
+                                    .background(Color.White),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.img_menu_alat_1797433128013),
+                                    contentDescription = if (isEn) "Tools" else "Alat",
+                                    modifier = Modifier.size(50.dp),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isEn) "Tools & Utilities" else "Alat & Utilitas",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val subtitle = if (scanRecords.isNotEmpty()) {
+                                    if (isEn) {
+                                        "Cam Scanner • ${scanRecords.size} saved document(s)"
+                                    } else {
+                                        "Cam Scanner • ${scanRecords.size} riwayat tersimpan"
+                                    }
+                                } else {
+                                    if (isEn) {
+                                        "Document Cam Scanner (HD JPG & PDF)"
+                                    } else {
+                                        "Cam Scanner Dokumen (JPG HD & PDF)"
+                                    }
+                                }
+                                Text(
+                                    text = subtitle,
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                    color = MaterialTheme.colorScheme.background,
+                    tonalElevation = 0.dp
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .widthIn(max = 640.dp)
+                                .navigationBarsPadding()
+                                .testTag("list_parent_alat_hub_content"),
+                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            alatCategoryItems(
+                                isEn = isEn,
+                                scanRecords = scanRecords,
+                                onOpenCamScanner = onOpenCamScanner
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
