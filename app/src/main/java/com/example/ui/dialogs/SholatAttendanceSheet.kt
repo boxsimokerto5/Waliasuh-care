@@ -798,7 +798,7 @@ private fun SholatStudentRowCard(
             else if (currentStatus != null) Color(0xFFA7F3D0)
             else Color(0xFFE2E8F0)
         ),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("card_sholat_student_${student.id}")
@@ -806,36 +806,53 @@ private fun SholatStudentRowCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Top Header: Avatar, Name/Class, 5-Waktu mini S·D·A·M·I indicator strip
+            // Top Header: Avatar + Full-Width Student Name on Row 1, Class/Dorm/Binaan + 5-Waktu Strip on Row 2
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                StudentAvatar(
+                    name = student.name,
+                    gender = student.gender,
+                    size = 38.dp,
+                    photoUrl = student.photoUrl,
+                    photoFallbackUrl = student.photoFallbackUrl
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    StudentAvatar(
-                        name = student.name,
-                        gender = student.gender,
-                        size = 42.dp,
-                        photoUrl = student.photoUrl,
-                        photoFallbackUrl = student.photoFallbackUrl
+                    Text(
+                        text = student.name,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.5.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    Column {
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = student.name,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.5.sp,
+                                text = listOf(student.classGrade, student.dormitory)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" • ")
+                                    .ifBlank { "-" },
+                                fontSize = 11.sp,
+                                color = Color(0xFF64748B),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
@@ -843,58 +860,51 @@ private fun SholatStudentRowCard(
                             if (isClaimedByMe) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(RoundedCornerShape(5.dp))
                                         .background(Color(0xFFDCFCE7))
-                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
                                 ) {
                                     Text(
-                                        text = if (isEn) "Mine" else "Binaan Saya",
-                                        fontSize = 9.sp,
+                                        text = if (isEn) "Mine" else "Binaan",
+                                        fontSize = 8.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF15803D)
+                                        color = Color(0xFF15803D),
+                                        maxLines = 1
                                     )
                                 }
                             }
                         }
-                        Text(
-                            text = listOf(student.classGrade, student.dormitory)
-                                .filter { it.isNotBlank() }
-                                .joinToString(" • ")
-                                .ifBlank { "-" },
-                            fontSize = 11.sp,
-                            color = Color(0xFF64748B),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
 
-                // 5-Waktu daily mini strip (S D A M I)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SholatWaktu.entries.forEach { w ->
-                        val rec = dayMap[w]
-                        val st = rec?.let { SholatStatus.fromCode(it.status) }
-                        val (bg, fg) = if (st != null) sholatStatusColors(st) else (Color(0xFFF1F5F9) to Color(0xFF94A3B8))
-                        val isFocused = w == selectedWaktu
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(bg)
-                                .border(
-                                    width = if (isFocused) 1.5.dp else 0.5.dp,
-                                    color = if (isFocused) Color(0xFF047857) else Color(0xFFCBD5E1),
-                                    shape = RoundedCornerShape(6.dp)
-                                )
-                                .clickable { onSelectWaktu(w) }
-                        ) {
-                            Text(
-                                text = st?.shortCode ?: w.shortCode.lowercase(),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = fg
-                            )
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        // 5-Waktu daily mini strip (S D A M I) aligned cleanly on Row 2
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            SholatWaktu.entries.forEach { w ->
+                                val rec = dayMap[w]
+                                val st = rec?.let { SholatStatus.fromCode(it.status) }
+                                val (bg, fg) = if (st != null) sholatStatusColors(st) else (Color(0xFFF1F5F9) to Color(0xFF94A3B8))
+                                val isFocused = w == selectedWaktu
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(21.dp)
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(bg)
+                                        .border(
+                                            width = if (isFocused) 1.5.dp else 0.5.dp,
+                                            color = if (isFocused) Color(0xFF047857) else Color(0xFFCBD5E1),
+                                            shape = RoundedCornerShape(5.dp)
+                                        )
+                                        .clickable { onSelectWaktu(w) }
+                                ) {
+                                    Text(
+                                        text = st?.shortCode ?: w.shortCode.lowercase(),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = fg
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -905,11 +915,11 @@ private fun SholatStudentRowCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(9.dp))
                         .background(Color(0xFFFDF2F8))
-                        .border(1.dp, Color(0xFFFBCFE8), RoundedCornerShape(10.dp))
+                        .border(1.dp, Color(0xFFFBCFE8), RoundedCornerShape(9.dp))
                         .clickable { onPickStatus(SholatStatus.UDZUR_HAID) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -919,122 +929,142 @@ private fun SholatStudentRowCard(
                         } else {
                             "Sedang Masa Haid (Hari ke-${activeHaid.durationDays}) • Ketuk untuk Udzur Syar'i"
                         },
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFF9D174D),
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = if (isEn) "Apply" else "Terapkan",
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFBE185D)
                     )
                 }
             }
 
-            // Quick Status Selector Chips
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                availableStatuses.forEach { st ->
-                    val isSelected = currentStatus == st
-                    val (bg, fg) = sholatStatusColors(st)
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .heightIn(min = 36.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (isSelected) bg else Color(0xFFF8FAFC))
-                            .border(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) fg else Color(0xFFE2E8F0),
-                                shape = RoundedCornerShape(9.dp)
-                            )
-                            .clickable { onPickStatus(st) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .testTag("btn_sholat_status_${student.id}_${st.code}")
-                    ) {
-                        Text(
-                            text = st.label(isEn),
-                            fontSize = 11.5.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) fg else Color(0xFF475569)
-                        )
-                    }
-                }
-            }
-
-            // Discipline Sub-tags (only shown if Jamaah is selected) + Note & Delete actions
+            // Quick Status Selector Chips (+ inline note action when unmarked to keep card slim)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                if (currentStatus == SholatStatus.JAMAAH) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        SholatDisciplineTag.entries.forEach { tag ->
-                            val selected = currentTag == tag
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(if (selected) Color(0xFF047857) else Color(0xFFF1F5F9))
-                                    .clickable { onPickDiscipline(tag) }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = tag.label(isEn),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (selected) Color.White else Color(0xFF475569)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    availableStatuses.forEach { st ->
+                        val isSelected = currentStatus == st
+                        val (bg, fg) = sholatStatusColors(st)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .heightIn(min = 32.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isSelected) bg else Color(0xFFF8FAFC))
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) fg else Color(0xFFE2E8F0),
+                                    shape = RoundedCornerShape(8.dp)
                                 )
-                            }
+                                .clickable { onPickStatus(st) }
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                                .testTag("btn_sholat_status_${student.id}_${st.code}")
+                        ) {
+                            Text(
+                                text = st.label(isEn),
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) fg else Color(0xFF475569)
+                            )
                         }
                     }
-                } else {
-                    Text(
-                        text = if (currentRecord != null && currentRecord.notes.isNotBlank()) {
-                            "\"${currentRecord.notes}\""
-                        } else if (currentRecord != null) {
-                            "${currentRecord.recordedBy} • ${selectedWaktu.label(isEn)}"
-                        } else {
-                            if (isEn) "Not marked for ${selectedWaktu.labelEn}" else "Belum diabsen untuk ${selectedWaktu.labelId}"
-                        },
-                        fontSize = 10.5.sp,
-                        color = Color(0xFF64748B),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (currentRecord == null) {
                     IconButton(
                         onClick = onEditNote,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(32.dp)
                             .testTag("btn_sholat_note_${student.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Default.EditNote,
                             contentDescription = if (isEn) "Add Note" else "Catatan Sholat",
-                            tint = if (!currentRecord?.notes.isNullOrBlank()) Color(0xFF047857) else Color(0xFF64748B),
+                            tint = Color(0xFF64748B),
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    if (currentRecord != null) {
+                }
+            }
+
+            // Compact Footer (shown once a record exists: discipline sub-tags / note + edit & delete actions)
+            if (currentRecord != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (currentStatus == SholatStatus.JAMAAH) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            SholatDisciplineTag.entries.forEach { tag ->
+                                val selected = currentTag == tag
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (selected) Color(0xFF047857) else Color(0xFFF1F5F9))
+                                        .clickable { onPickDiscipline(tag) }
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = tag.label(isEn),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) Color.White else Color(0xFF475569)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = if (currentRecord.notes.isNotBlank()) {
+                                "\"${currentRecord.notes}\""
+                            } else {
+                                "${currentRecord.recordedBy} • ${selectedWaktu.label(isEn)}"
+                            },
+                            fontSize = 10.5.sp,
+                            color = Color(0xFF64748B),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onEditNote,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .testTag("btn_sholat_note_${student.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.EditNote,
+                                contentDescription = if (isEn) "Add Note" else "Catatan Sholat",
+                                tint = if (currentRecord.notes.isNotBlank()) Color(0xFF047857) else Color(0xFF64748B),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                         IconButton(
                             onClick = onDelete,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(34.dp)
                                 .testTag("btn_sholat_delete_${student.id}")
                         ) {
                             Icon(
