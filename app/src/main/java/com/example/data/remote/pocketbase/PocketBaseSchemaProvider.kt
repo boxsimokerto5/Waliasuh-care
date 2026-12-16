@@ -107,6 +107,14 @@ object PocketBaseSchemaProvider {
                 PbFieldDef("is_inpatient", "bool"),
                 PbFieldDef("inpatient_room", "text"),
                 PbFieldDef("discharge_date", "number"),
+                PbFieldDef("control_doc_urls", "text"),
+                PbFieldDef(
+                    name = "control_doc_files",
+                    type = "file",
+                    fileMaxSelect = 3,
+                    fileMaxSize = 10_485_760L,
+                    fileMimeTypes = listOf("image/jpeg", "image/png", "image/webp")
+                ),
                 PbFieldDef("created_by", "text"),
                 PbFieldDef("edited_by", "text"),
                 PbFieldDef("edited_at", "number"),

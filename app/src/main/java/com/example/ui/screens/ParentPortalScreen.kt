@@ -164,6 +164,7 @@ import com.example.data.model.WaliGalleryHelper
 import com.example.data.model.WaliGalleryLocalSave
 import com.example.data.model.WaliGalleryPost
 import com.example.ui.HealthViewModel
+import com.example.ui.components.ControlDocumentReadOnlyPreviewCard
 import com.example.ui.components.ParentGreetingHeroCard
 import com.example.ui.theme.WaliPrimary
 import com.example.ui.components.ParentMenuPdfHeaderCard
@@ -184,6 +185,7 @@ import com.example.ui.dialogs.RewardAdDeclarationHint
 import com.example.ui.dialogs.StudentPhotoPreviewDialog
 import com.example.ui.dialogs.WaliOfficialProfileSheet
 import com.example.ui.dialogs.sholatStatusColors
+import com.example.util.ControlDocumentHelper
 import com.example.util.DateUtils
 import com.example.util.ParentPortalPdfHelper
 import com.example.util.PdfReportGenerator
@@ -4070,6 +4072,21 @@ private fun ParentMedicalContent(
                         }
                         if (rec.prescription.isNotBlank()) {
                             Text("${if (isEn) "Prescription" else "Resep"}: ${rec.prescription}", fontSize = 12.sp)
+                        }
+                        val controlSlots = remember(
+                            rec.id,
+                            rec.controlDocLocalPaths,
+                            rec.controlDocUrls
+                        ) {
+                            ControlDocumentHelper.extractSlots(rec)
+                        }
+                        if (rec.needsControl && controlSlots.isNotEmpty()) {
+                            ControlDocumentReadOnlyPreviewCard(
+                                slots = controlSlots,
+                                studentName = rec.studentName,
+                                recordIdHint = rec.id,
+                                isEn = isEn
+                            )
                         }
                     }
                 }

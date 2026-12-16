@@ -2507,7 +2507,7 @@ private fun DashboardMedicalAndShiftModalsHost(
                 viewModel.deleteRecord(record)
                 onSetSelectedInpatientRecordForDetail(null)
             },
-            onDischargeInpatient = { updDiagnosis, updPrescription, needsCtrl, ctrlDate, dischargeNotes ->
+            onDischargeInpatient = { updDiagnosis, updPrescription, needsCtrl, ctrlDate, dischargeNotes, docPaths, docUrls ->
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.dischargeInpatient(
                     record = record,
@@ -2515,7 +2515,9 @@ private fun DashboardMedicalAndShiftModalsHost(
                     updatedPrescription = updPrescription,
                     needsControl = needsCtrl,
                     controlDate = ctrlDate,
-                    dischargeNotes = dischargeNotes
+                    dischargeNotes = dischargeNotes,
+                    controlDocLocalPaths = docPaths,
+                    controlDocUrls = docUrls
                 )
                 Toast.makeText(
                     context,
@@ -2523,6 +2525,13 @@ private fun DashboardMedicalAndShiftModalsHost(
                     Toast.LENGTH_SHORT
                 ).show()
                 onSetSelectedInpatientRecordForDetail(null)
+            },
+            onUpdateControlDocs = { docPaths, docUrls ->
+                viewModel.updateMedicalControlDocuments(
+                    record = record,
+                    controlDocLocalPaths = docPaths,
+                    controlDocUrls = docUrls
+                )
             }
         )
     }

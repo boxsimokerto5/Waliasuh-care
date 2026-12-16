@@ -151,7 +151,7 @@ import com.example.data.model.WaliShiftCode
         ActivityCategory::class,
         ActivityAttendanceRecord::class
     ],
-    version = 51,
+    version = 52,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -1539,6 +1539,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_51_52 = object : androidx.room.migration.Migration(51, 52) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "ALTER TABLE medical_records ADD COLUMN controlDocLocalPaths TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE medical_records ADD COLUMN controlDocUrls TEXT NOT NULL DEFAULT ''"
+                ).forEach { sql ->
+                    try {
+                        db.execSQL(sql)
+                    } catch (_: Exception) {
+                        // Column may already exist
+                    }
+                }
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val appContext = context.applicationContext
@@ -1590,7 +1605,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_47_48,
                         MIGRATION_48_49,
                         MIGRATION_49_50,
-                        MIGRATION_50_51
+                        MIGRATION_50_51,
+                        MIGRATION_51_52
                     )
                     .addCallback(DatabaseCallback(appContext))
                     .fallbackToDestructiveMigration()

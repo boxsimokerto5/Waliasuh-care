@@ -376,6 +376,156 @@ object PocketBaseSyncManager {
         }
     }
 
+    suspend fun uploadPendingMedicalControlDocsAndSync(
+        context: Context,
+        record: MedicalRecord,
+        schoolId: String = "SRT1-KDR"
+    ): MedicalRecord = withContext(Dispatchers.IO) {
+        val slots = com.example.util.ControlDocumentHelper.extractSlots(record)
+        val pendingLocalFiles = slots.mapIndexedNotNull { idx, slot ->
+            val p = slot.localPath.trim()
+            if (p.isNotBlank() && slot.remoteUrl.isBlank()) {
+                val f = java.io.File(p)
+                if (f.exists() && f.length() > 0L) idx to f else null
+            } else {
+                null
+            }
+        }
+        if (pendingLocalFiles.isEmpty()) {
+            uploadSingleRecord(context, record, schoolId)
+            return@withContext record
+        }
+        if (!PocketBaseConfig.isConfigured(context)) return@withContext record
+        val baseUrl = PocketBaseConfig.getBaseUrl(context).trim().trimEnd('/')
+        if (!baseUrl.startsWith("http")) return@withContext record
+
+        val uploadedRecord = runCatching {
+            val safeId = if (record.id > 0L) record.id else PocketBaseIdCodec.stablePositiveHash(
+                "$schoolId:${record.studentId}:${record.planDate}:${record.complaint}"
+            )
+            val pbId = PocketBaseIdCodec.toPbId(safeId)
+            val client = OkHttpClient.Builder()
+                .connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(90, TimeUnit.SECONDS)
+                .writeTimeout(90, TimeUnit.SECONDS)
+                .build()
+
+            fun buildMultipart(includeId: Boolean): MultipartBody {
+                val builder = MultipartBody.Builder().setType(MultipartBody.FORM)
+                if (includeId) builder.addFormDataPart("id", pbId)
+                builder
+                    .addFormDataPart("local_id", safeId.toString())
+                    .addFormDataPart("school_id", schoolId.ifBlank { "SRT1-KDR" })
+                    .addFormDataPart("student_id", record.studentId.toString())
+                    .addFormDataPart("student_name", record.studentName)
+                    .addFormDataPart("student_dormitory", record.studentDormitory)
+                    .addFormDataPart("faskes", record.faskes)
+                    .addFormDataPart("complaint", record.complaint)
+                    .addFormDataPart("is_direct_treatment", record.isDirectTreatment.toString())
+                    .addFormDataPart("plan_date", record.planDate.toString())
+                    .addFormDataPart("departure_time", record.departureTime)
+                    .addFormDataPart("status", record.status)
+                    .addFormDataPart("treatment_date", (record.treatmentDate ?: 0L).toString())
+                    .addFormDataPart("diagnosis", record.diagnosis)
+                    .addFormDataPart("actions_taken", record.actionsTaken)
+                    .addFormDataPart("prescription", record.prescription)
+                    .addFormDataPart("needs_control", record.needsControl.toString())
+                    .addFormDataPart("control_date", (record.controlDate ?: 0L).toString())
+                    .addFormDataPart("is_control_completed", record.isControlCompleted.toString())
+                    .addFormDataPart("escort_name", record.escortName)
+                    .addFormDataPart("notes", record.notes)
+                    .addFormDataPart("is_inpatient", record.isInpatient.toString())
+                    .addFormDataPart("inpatient_room", record.inpatientRoom)
+                    .addFormDataPart("discharge_date", (record.dischargeDate ?: 0L).toString())
+                    .addFormDataPart("control_doc_urls", record.controlDocUrls)
+                    .addFormDataPart("created_by", record.createdBy)
+                    .addFormDataPart("edited_by", record.editedBy)
+                    .addFormDataPart("edited_at", (record.editedAt ?: 0L).toString())
+                    .addFormDataPart("created_at", record.createdAt.toString())
+
+                pendingLocalFiles.forEachIndexed { idx, (_, file) ->
+                    val isWebp = file.name.endsWith(".webp", ignoreCase = true)
+                    val ext = if (isWebp) "webp" else "jpg"
+                    val mime = if (isWebp) "image/webp" else "image/jpeg"
+                    val fname = "kontrol_${safeId}_${System.currentTimeMillis()}_$idx.$ext"
+                    builder.addFormDataPart(
+                        "control_doc_files",
+                        fname,
+                        file.readBytes().toRequestBody(mime.toMediaType())
+                    )
+                }
+                return builder.build()
+            }
+
+            val patchReq = Request.Builder()
+                .url("$baseUrl/api/collections/medical_records/records/$pbId")
+                .patch(buildMultipart(includeId = false))
+                .build()
+
+            var respCode = 0
+            var respBody = ""
+            var ok = false
+            client.newCall(patchReq).execute().use { resp ->
+                respCode = resp.code
+                respBody = resp.body?.string().orEmpty()
+                ok = resp.isSuccessful
+            }
+
+            if (!ok && respCode == 404) {
+                val postReq = Request.Builder()
+                    .url("$baseUrl/api/collections/medical_records/records")
+                    .post(buildMultipart(includeId = true))
+                    .build()
+                client.newCall(postReq).execute().use { resp ->
+                    respCode = resp.code
+                    respBody = resp.body?.string().orEmpty()
+                    ok = resp.isSuccessful
+                }
+            }
+
+            if (!ok || respBody.isBlank()) return@runCatching null
+            val json = JSONObject(respBody)
+            val recordId = json.optString("id", pbId).trim().ifBlank { pbId }
+            val collectionId = json.optString("collectionId", "medical_records").ifBlank { "medical_records" }
+            val filenames = mutableListOf<String>()
+            val arr = json.optJSONArray("control_doc_files")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val fn = arr.optString(i, "").trim()
+                    if (fn.isNotBlank()) filenames.add(fn)
+                }
+            } else {
+                val single = json.optString("control_doc_files", "").trim()
+                if (single.isNotBlank()) filenames.add(single)
+            }
+            if (filenames.isEmpty()) return@runCatching null
+
+            val newUrls = filenames.takeLast(pendingLocalFiles.size).map { fn ->
+                DashboardBannerItem.buildR2CdnUrl(collectionId, recordId, fn)
+                    .ifBlank { DashboardBannerItem.buildPbApiFileUrl(baseUrl, collectionId, recordId, fn) }
+            }
+            var pendingIdx = 0
+            val mergedSlots = slots.map { slot ->
+                if (slot.localPath.isNotBlank() && slot.remoteUrl.isBlank()) {
+                    val url = newUrls.getOrNull(pendingIdx++).orEmpty()
+                    slot.copy(remoteUrl = url)
+                } else {
+                    slot
+                }
+            }
+            val (packedPaths, packedUrls) = com.example.util.ControlDocumentHelper.packSlots(mergedSlots)
+            record.copy(controlDocLocalPaths = packedPaths, controlDocUrls = packedUrls)
+        }.getOrNull()
+
+        if (uploadedRecord != null) {
+            uploadSingleRecord(context, uploadedRecord, schoolId)
+            uploadedRecord
+        } else {
+            uploadSingleRecord(context, record, schoolId)
+            record
+        }
+    }
+
     suspend fun deleteRemoteRecord(context: Context, recordId: Long) =
         withContext(Dispatchers.IO) {
             if (!PocketBaseConfig.isConfigured(context)) return@withContext
@@ -3846,9 +3996,17 @@ object PocketBaseSyncManager {
                     val localById = localRecords.associateBy { it.id }
                     val remoteById = remoteRecords.associateBy { it.id }
 
-                    val toInsertLocal = remoteRecords.filter { rem ->
+                    val toInsertLocal = remoteRecords.mapNotNull { rem ->
                         val loc = localById[rem.id]
-                        loc == null || medicalRecordTimestamp(rem) >= medicalRecordTimestamp(loc)
+                        when {
+                            loc == null -> rem
+                            medicalRecordTimestamp(rem) >= medicalRecordTimestamp(loc) -> rem.copy(
+                                controlDocLocalPaths = if (rem.controlDocUrls.isNotBlank() || loc.controlDocUrls.isBlank()) {
+                                    loc.controlDocLocalPaths
+                                } else ""
+                            )
+                            else -> null
+                        }
                     }
                     val newlyInsertedRemote = toInsertLocal.filter { localById[it.id] == null }
                     if (toInsertLocal.isNotEmpty()) {

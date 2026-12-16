@@ -7036,7 +7036,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         updatedPrescription: String,
         needsControl: Boolean,
         controlDate: Long?,
-        dischargeNotes: String = ""
+        dischargeNotes: String = "",
+        controlDocLocalPaths: String = record.controlDocLocalPaths,
+        controlDocUrls: String = record.controlDocUrls
     ) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
@@ -7044,6 +7046,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             val mergedNotes = listOf(record.notes.trim(), dischargeNotes.trim())
                 .filter { it.isNotBlank() }
                 .joinToString("\n")
+            val finalLocalPaths = if (needsControl) controlDocLocalPaths else ""
+            val finalDocUrls = if (needsControl) controlDocUrls else ""
+            val newSlots = com.example.util.ControlDocumentHelper.extractSlots(finalLocalPaths, finalDocUrls)
+            com.example.util.ControlDocumentHelper.deleteRemovedLocalDocs(record, newSlots)
+
             val updated = record.copy(
                 isInpatient = false,
                 dischargeDate = now,
@@ -7051,6 +7058,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 prescription = updatedPrescription.trim().ifBlank { record.prescription },
                 needsControl = needsControl,
                 controlDate = if (needsControl) controlDate else null,
+                controlDocLocalPaths = finalLocalPaths,
+                controlDocUrls = finalDocUrls,
                 notes = mergedNotes,
                 createdBy = record.createdBy.ifBlank { record.escortName },
                 editedBy = editor,
@@ -7059,7 +7068,46 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             repository.updateRecord(updated)
             if (!isUnitTestEnvironment()) {
                 val activeSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
-                PocketBaseSyncManager.uploadSingleRecord(getApplication(), updated, activeSchool)
+                val synced = PocketBaseSyncManager.uploadPendingMedicalControlDocsAndSync(
+                    getApplication(),
+                    updated,
+                    activeSchool
+                )
+                if (synced.controlDocUrls != updated.controlDocUrls || synced.controlDocLocalPaths != updated.controlDocLocalPaths) {
+                    repository.updateRecord(synced)
+                }
+            }
+        }
+    }
+
+    // Tambah / perbarui berkas scan kontrol ulang secara menyusul dari Detail Rekam Medis
+    fun updateMedicalControlDocuments(
+        record: MedicalRecord,
+        controlDocLocalPaths: String,
+        controlDocUrls: String
+    ) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val editor = _waliName.value.ifBlank { record.escortName.ifBlank { "Wali Asuh" } }
+            val newSlots = com.example.util.ControlDocumentHelper.extractSlots(controlDocLocalPaths, controlDocUrls)
+            com.example.util.ControlDocumentHelper.deleteRemovedLocalDocs(record, newSlots)
+            val updated = record.copy(
+                controlDocLocalPaths = controlDocLocalPaths,
+                controlDocUrls = controlDocUrls,
+                editedBy = editor,
+                editedAt = now
+            )
+            repository.updateRecord(updated)
+            if (!isUnitTestEnvironment()) {
+                val activeSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+                val synced = PocketBaseSyncManager.uploadPendingMedicalControlDocsAndSync(
+                    getApplication(),
+                    updated,
+                    activeSchool
+                )
+                if (synced.controlDocUrls != updated.controlDocUrls || synced.controlDocLocalPaths != updated.controlDocLocalPaths) {
+                    repository.updateRecord(synced)
+                }
             }
         }
     }
@@ -7109,6 +7157,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 deletedSummary = summary,
                 schoolId = activeSchool
             )
+            com.example.util.ControlDocumentHelper.extractSlots(record).forEach { slot ->
+                com.example.util.ControlDocumentHelper.deleteLocalDocFile(slot.localPath)
+            }
             repository.deleteRecord(record)
             if (!isUnitTestEnvironment()) {
                 PocketBaseSyncManager.deleteRemoteRecord(getApplication(), record.id)

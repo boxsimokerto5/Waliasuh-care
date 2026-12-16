@@ -117,10 +117,14 @@ import com.example.ui.HealthViewModel
 import com.example.ui.components.ControlBadge
 import com.example.ui.components.FaskesBadge
 import com.example.ui.components.StudentAvatar
+import androidx.compose.material.icons.filled.DocumentScanner
+import com.example.ui.components.ControlDocumentReadOnlyPreviewCard
+import com.example.ui.components.ControlDocumentScanSection
 import com.example.ui.dialogs.DirectTreatmentDialog
 import com.example.ui.dialogs.PrintPdfDialog
 import com.example.ui.dialogs.ShareWhatsAppDialog
 import com.example.ui.theme.WaliPrimary
+import com.example.util.ControlDocumentHelper
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 import java.util.Calendar
@@ -874,7 +878,7 @@ fun MedicalRecordScreen(
                 viewModel.deleteRecord(record)
                 selectedRecordForDetail = null
             },
-            onDischargeInpatient = { updDiagnosis, updPrescription, needsCtrl, ctrlDate, dischargeNotes ->
+            onDischargeInpatient = { updDiagnosis, updPrescription, needsCtrl, ctrlDate, dischargeNotes, docPaths, docUrls ->
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.dischargeInpatient(
                     record = record,
@@ -882,7 +886,9 @@ fun MedicalRecordScreen(
                     updatedPrescription = updPrescription,
                     needsControl = needsCtrl,
                     controlDate = ctrlDate,
-                    dischargeNotes = dischargeNotes
+                    dischargeNotes = dischargeNotes,
+                    controlDocLocalPaths = docPaths,
+                    controlDocUrls = docUrls
                 )
                 Toast.makeText(
                     context,
@@ -890,6 +896,13 @@ fun MedicalRecordScreen(
                     Toast.LENGTH_SHORT
                 ).show()
                 selectedRecordForDetail = null
+            },
+            onUpdateControlDocs = { docPaths, docUrls ->
+                viewModel.updateMedicalControlDocuments(
+                    record = record,
+                    controlDocLocalPaths = docPaths,
+                    controlDocUrls = docUrls
+                )
             }
         )
     }
@@ -1487,7 +1500,8 @@ fun MedicalRecordDetailSheet(
     onShare: () -> Unit,
     onEdit: (() -> Unit)? = null,
     onDelete: () -> Unit,
-    onDischargeInpatient: ((diagnosis: String, prescription: String, needsControl: Boolean, controlDate: Long?, notes: String) -> Unit)? = null
+    onDischargeInpatient: ((diagnosis: String, prescription: String, needsControl: Boolean, controlDate: Long?, notes: String, controlDocLocalPaths: String, controlDocUrls: String) -> Unit)? = null,
+    onUpdateControlDocs: ((controlDocLocalPaths: String, controlDocUrls: String) -> Unit)? = null
 ) {
     val s = LocalAppStrings.current
     val isEn = s.isEnglish
@@ -1988,6 +2002,15 @@ fun MedicalRecordDetailSheet(
 
                 // Card 6: Kontrol Lanjutan jika ada
                 if (record.needsControl) {
+                    var liveControlSlots by remember(
+                        record.id,
+                        record.controlDocLocalPaths,
+                        record.controlDocUrls
+                    ) {
+                        mutableStateOf(ControlDocumentHelper.extractSlots(record))
+                    }
+                    var showManageControlDocs by remember(record.id) { mutableStateOf(false) }
+
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = Color(0xFFF59E0B).copy(alpha = 0.08f)
@@ -1998,7 +2021,7 @@ fun MedicalRecordDetailSheet(
                     ) {
                         Column(
                             modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
@@ -2033,6 +2056,77 @@ fun MedicalRecordDetailSheet(
                                 color = if (record.isControlCompleted) Color(0xFF059669) else Color(0xFFD97706),
                                 fontWeight = FontWeight.Medium
                             )
+
+                            if (liveControlSlots.isNotEmpty() && !showManageControlDocs) {
+                                ControlDocumentReadOnlyPreviewCard(
+                                    slots = liveControlSlots,
+                                    studentName = record.studentName,
+                                    recordIdHint = record.id,
+                                    isEn = isEn
+                                )
+                            }
+
+                            if (onUpdateControlDocs != null) {
+                                if (showManageControlDocs) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    ControlDocumentScanSection(
+                                        slots = liveControlSlots,
+                                        studentName = record.studentName,
+                                        recordIdHint = record.id,
+                                        isEn = isEn,
+                                        onSlotsChanged = { updated ->
+                                            liveControlSlots = updated
+                                            val (packedPaths, packedUrls) = ControlDocumentHelper.packSlots(updated)
+                                            onUpdateControlDocs(packedPaths, packedUrls)
+                                        }
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        TextButton(
+                                            onClick = { showManageControlDocs = false },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isEn) "Done" else "Selesai",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    OutlinedButton(
+                                        onClick = { showManageControlDocs = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, WaliPrimary.copy(alpha = 0.45f)),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_manage_detail_control_docs")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DocumentScanner,
+                                            contentDescription = null,
+                                            tint = WaliPrimary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (liveControlSlots.isEmpty()) {
+                                                if (isEn) "Scan Control Document (Optional)" else "Scan / Upload Berkas Kontrol (Opsional)"
+                                            } else {
+                                                if (isEn) "Manage / Add Control Documents" else "Kelola / Tambah Berkas Kontrol"
+                                            },
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = WaliPrimary
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -2196,6 +2290,9 @@ fun MedicalRecordDetailSheet(
         var updPrescription by remember(record.id) { mutableStateOf(record.prescription) }
         var dischargeNeedsControl by remember(record.id) { mutableStateOf(record.needsControl) }
         var dischargeNotes by remember { mutableStateOf("") }
+        var controlDocSlots by remember(record.id) {
+            mutableStateOf(ControlDocumentHelper.extractSlots(record))
+        }
         val calIn3Days = remember {
             Calendar.getInstance().apply {
                 add(Calendar.DAY_OF_YEAR, 3)
@@ -2394,6 +2491,14 @@ fun MedicalRecordDetailSheet(
                                 )
                             }
                         }
+
+                        ControlDocumentScanSection(
+                            slots = controlDocSlots,
+                            studentName = record.studentName,
+                            recordIdHint = record.id,
+                            isEn = isEn,
+                            onSlotsChanged = { controlDocSlots = it }
+                        )
                     }
                     OutlinedTextField(
                         value = dischargeNotes,
@@ -2410,12 +2515,19 @@ fun MedicalRecordDetailSheet(
                 Button(
                     onClick = {
                         showDischargeDialog = false
+                        val (packedPaths, packedUrls) = if (dischargeNeedsControl) {
+                            ControlDocumentHelper.packSlots(controlDocSlots)
+                        } else {
+                            "" to ""
+                        }
                         onDischargeInpatient(
                             updDiagnosis,
                             updPrescription,
                             dischargeNeedsControl,
                             if (dischargeNeedsControl) selectedCtrlMillis else null,
-                            dischargeNotes
+                            dischargeNotes,
+                            packedPaths,
+                            packedUrls
                         )
                     },
                     colors = ButtonDefaults.buttonColors(

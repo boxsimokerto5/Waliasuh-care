@@ -128,6 +128,7 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)
   implementation(libs.mlkit.barcode.scanning)
+  implementation(libs.play.services.mlkit.document.scanner)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.play.app.update)

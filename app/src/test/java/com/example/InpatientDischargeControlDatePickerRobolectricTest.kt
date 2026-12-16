@@ -71,7 +71,7 @@ class InpatientDischargeControlDatePickerRobolectricTest {
                     onDismiss = {},
                     onShare = {},
                     onDelete = {},
-                    onDischargeInpatient = { _, _, needsControl, controlDate, _ ->
+                    onDischargeInpatient = { _, _, needsControl, controlDate, _, _, _ ->
                         capturedNeedsControl = needsControl
                         capturedControlDate = controlDate
                     }
