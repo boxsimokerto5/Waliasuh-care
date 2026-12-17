@@ -205,6 +205,12 @@ class DashboardModalState {
     var showPdfToImagesSheet by mutableStateOf(false)
     var showImagesToPdfSheet by mutableStateOf(false)
     var showPdfSignSheet by mutableStateOf(false)
+    var showTimestampPhotoSheet by mutableStateOf(false)
+    var showPhotoCollageSheet by mutableStateOf(false)
+    var showPhotoCompressSheet by mutableStateOf(false)
+    var showOcrTextSheet by mutableStateOf(false)
+    var showQrUtilitySheet by mutableStateOf(false)
+    var showAgeBmiCalcSheet by mutableStateOf(false)
 }
 
 @Composable

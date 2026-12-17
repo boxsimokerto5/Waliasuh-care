@@ -435,6 +435,12 @@ fun ParentPortalScreen(
     var showPdfToImagesSheet by remember { mutableStateOf(false) }
     var showImagesToPdfSheet by remember { mutableStateOf(false) }
     var showPdfSignSheet by remember { mutableStateOf(false) }
+    var showTimestampPhotoSheet by remember { mutableStateOf(false) }
+    var showPhotoCollageSheet by remember { mutableStateOf(false) }
+    var showPhotoCompressSheet by remember { mutableStateOf(false) }
+    var showOcrTextSheet by remember { mutableStateOf(false) }
+    var showQrUtilitySheet by remember { mutableStateOf(false) }
+    var showAgeBmiCalcSheet by remember { mutableStateOf(false) }
     var readyPdfDialogData by remember { mutableStateOf<ParentReadyPdfDialogData?>(null) }
     var pendingRewardPdfAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val safeTabIndex = selectedTabIndex.coerceIn(0, (visibleTabs.size - 1).coerceAtLeast(0))
@@ -1502,6 +1508,30 @@ fun ParentPortalScreen(
         onOpenPdfSign = {
             TopOnAdManager.onUserActionClick(context)
             showPdfSignSheet = true
+        },
+        onOpenTimestampPhoto = {
+            TopOnAdManager.onUserActionClick(context)
+            showTimestampPhotoSheet = true
+        },
+        onOpenPhotoCollage = {
+            TopOnAdManager.onUserActionClick(context)
+            showPhotoCollageSheet = true
+        },
+        onOpenPhotoCompress = {
+            TopOnAdManager.onUserActionClick(context)
+            showPhotoCompressSheet = true
+        },
+        onOpenOcrText = {
+            TopOnAdManager.onUserActionClick(context)
+            showOcrTextSheet = true
+        },
+        onOpenQrUtility = {
+            TopOnAdManager.onUserActionClick(context)
+            showQrUtilitySheet = true
+        },
+        onOpenAgeBmiCalc = {
+            TopOnAdManager.onUserActionClick(context)
+            showAgeBmiCalcSheet = true
         }
     )
     }
@@ -1654,6 +1684,43 @@ fun ParentPortalScreen(
             defaultSignerName = student?.name?.let { "Wali $it" } ?: "Orang Tua",
             isEn = isEn,
             onDismiss = { showPdfSignSheet = false }
+        )
+    }
+    if (showTimestampPhotoSheet) {
+        com.example.ui.dialogs.TimestampPhotoSheet(
+            defaultLocationLabel = resolvedSchoolName,
+            isEn = isEn,
+            onDismiss = { showTimestampPhotoSheet = false }
+        )
+    }
+    if (showPhotoCollageSheet) {
+        com.example.ui.dialogs.PhotoCollageSheet(
+            isEn = isEn,
+            onDismiss = { showPhotoCollageSheet = false }
+        )
+    }
+    if (showPhotoCompressSheet) {
+        com.example.ui.dialogs.PhotoCompressSheet(
+            isEn = isEn,
+            onDismiss = { showPhotoCompressSheet = false }
+        )
+    }
+    if (showOcrTextSheet) {
+        com.example.ui.dialogs.OcrTextExtractorSheet(
+            isEn = isEn,
+            onDismiss = { showOcrTextSheet = false }
+        )
+    }
+    if (showQrUtilitySheet) {
+        com.example.ui.dialogs.QrUtilitySheet(
+            isEn = isEn,
+            onDismiss = { showQrUtilitySheet = false }
+        )
+    }
+    if (showAgeBmiCalcSheet) {
+        com.example.ui.dialogs.AgeBmiCalculatorSheet(
+            isEn = isEn,
+            onDismiss = { showAgeBmiCalcSheet = false }
         )
     }
     readyPdfDialogData?.let { pdfData ->

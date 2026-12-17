@@ -2195,6 +2195,30 @@ private fun DashboardInlineCategoryHubHost(
         onOpenPdfSign = {
             TopOnAdManager.onUserActionClick(context)
             modalState.showPdfSignSheet = true
+        },
+        onOpenTimestampPhoto = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showTimestampPhotoSheet = true
+        },
+        onOpenPhotoCollage = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showPhotoCollageSheet = true
+        },
+        onOpenPhotoCompress = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showPhotoCompressSheet = true
+        },
+        onOpenOcrText = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showOcrTextSheet = true
+        },
+        onOpenQrUtility = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showQrUtilitySheet = true
+        },
+        onOpenAgeBmiCalc = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showAgeBmiCalcSheet = true
         }
     )
 }
@@ -4455,7 +4479,13 @@ internal fun DashboardAlatModalsHost(
         !modalState.showPdfSplitSheet &&
         !modalState.showPdfToImagesSheet &&
         !modalState.showImagesToPdfSheet &&
-        !modalState.showPdfSignSheet
+        !modalState.showPdfSignSheet &&
+        !modalState.showTimestampPhotoSheet &&
+        !modalState.showPhotoCollageSheet &&
+        !modalState.showPhotoCompressSheet &&
+        !modalState.showOcrTextSheet &&
+        !modalState.showQrUtilitySheet &&
+        !modalState.showAgeBmiCalcSheet
     ) return
     val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
     if (modalState.showCamScannerSheet) {
@@ -4533,6 +4563,43 @@ internal fun DashboardAlatModalsHost(
             defaultSignerName = waliName.ifBlank { "Wali Asuh" },
             isEn = isEn,
             onDismiss = { modalState.showPdfSignSheet = false }
+        )
+    }
+    if (modalState.showTimestampPhotoSheet) {
+        com.example.ui.dialogs.TimestampPhotoSheet(
+            defaultLocationLabel = waliName.ifBlank { "Wali Asuh" },
+            isEn = isEn,
+            onDismiss = { modalState.showTimestampPhotoSheet = false }
+        )
+    }
+    if (modalState.showPhotoCollageSheet) {
+        com.example.ui.dialogs.PhotoCollageSheet(
+            isEn = isEn,
+            onDismiss = { modalState.showPhotoCollageSheet = false }
+        )
+    }
+    if (modalState.showPhotoCompressSheet) {
+        com.example.ui.dialogs.PhotoCompressSheet(
+            isEn = isEn,
+            onDismiss = { modalState.showPhotoCompressSheet = false }
+        )
+    }
+    if (modalState.showOcrTextSheet) {
+        com.example.ui.dialogs.OcrTextExtractorSheet(
+            isEn = isEn,
+            onDismiss = { modalState.showOcrTextSheet = false }
+        )
+    }
+    if (modalState.showQrUtilitySheet) {
+        com.example.ui.dialogs.QrUtilitySheet(
+            isEn = isEn,
+            onDismiss = { modalState.showQrUtilitySheet = false }
+        )
+    }
+    if (modalState.showAgeBmiCalcSheet) {
+        com.example.ui.dialogs.AgeBmiCalculatorSheet(
+            isEn = isEn,
+            onDismiss = { modalState.showAgeBmiCalcSheet = false }
         )
     }
 }

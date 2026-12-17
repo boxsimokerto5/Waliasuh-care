@@ -240,7 +240,13 @@ fun CategoryHubOverlay(
     onOpenPdfSplit: () -> Unit = {},
     onOpenPdfToImages: () -> Unit = {},
     onOpenImagesToPdf: () -> Unit = {},
-    onOpenPdfSign: () -> Unit = {}
+    onOpenPdfSign: () -> Unit = {},
+    onOpenTimestampPhoto: () -> Unit = {},
+    onOpenPhotoCollage: () -> Unit = {},
+    onOpenPhotoCompress: () -> Unit = {},
+    onOpenOcrText: () -> Unit = {},
+    onOpenQrUtility: () -> Unit = {},
+    onOpenAgeBmiCalc: () -> Unit = {}
 ) {
     var lastCategory by remember { mutableStateOf(category) }
     var jadwalSearchQuery by remember(category) { mutableStateOf("") }
@@ -900,7 +906,13 @@ fun CategoryHubOverlay(
                                     onOpenPdfSplit = onOpenPdfSplit,
                                     onOpenPdfToImages = onOpenPdfToImages,
                                     onOpenImagesToPdf = onOpenImagesToPdf,
-                                    onOpenPdfSign = onOpenPdfSign
+                                    onOpenPdfSign = onOpenPdfSign,
+                                    onOpenTimestampPhoto = onOpenTimestampPhoto,
+                                    onOpenPhotoCollage = onOpenPhotoCollage,
+                                    onOpenPhotoCompress = onOpenPhotoCompress,
+                                    onOpenOcrText = onOpenOcrText,
+                                    onOpenQrUtility = onOpenQrUtility,
+                                    onOpenAgeBmiCalc = onOpenAgeBmiCalc
                                 )
                             }
                         }

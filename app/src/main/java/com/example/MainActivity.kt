@@ -1391,6 +1391,30 @@ private fun WaliAsuhCareAppContent(
                 onOpenPdfSign = {
                     TopOnAdManager.onUserActionClick(context)
                     dashboardModalState.showPdfSignSheet = true
+                },
+                onOpenTimestampPhoto = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showTimestampPhotoSheet = true
+                },
+                onOpenPhotoCollage = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showPhotoCollageSheet = true
+                },
+                onOpenPhotoCompress = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showPhotoCompressSheet = true
+                },
+                onOpenOcrText = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showOcrTextSheet = true
+                },
+                onOpenQrUtility = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showQrUtilitySheet = true
+                },
+                onOpenAgeBmiCalc = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showAgeBmiCalcSheet = true
                 }
             )
         }

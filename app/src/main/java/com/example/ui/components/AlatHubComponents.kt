@@ -78,7 +78,13 @@ fun LazyListScope.alatCategoryItems(
     onOpenPdfSplit: () -> Unit = {},
     onOpenPdfToImages: () -> Unit = {},
     onOpenImagesToPdf: () -> Unit = {},
-    onOpenPdfSign: () -> Unit = {}
+    onOpenPdfSign: () -> Unit = {},
+    onOpenTimestampPhoto: () -> Unit = {},
+    onOpenPhotoCollage: () -> Unit = {},
+    onOpenPhotoCompress: () -> Unit = {},
+    onOpenOcrText: () -> Unit = {},
+    onOpenQrUtility: () -> Unit = {},
+    onOpenAgeBmiCalc: () -> Unit = {}
 ) {
     val totalDocs = scanRecords.size
     val totalBytes = scanRecords.sumOf { it.totalSizeBytes }
@@ -267,6 +273,140 @@ fun LazyListScope.alatCategoryItems(
     }
 
     item {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp, start = 2.dp, end = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isEn) "Photo, Text & Field Tools" else "Utilitas Foto, Teks & Lapangan",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFFCCFBF1)
+            ) {
+                Text(
+                    text = if (isEn) "Offline • No DB" else "Lokal • Offline",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF0F766E),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+
+    item {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CartoonMenuCard(
+                title = if (isEn) "Timestamp Photo" else "Foto Stempel Waktu",
+                subtitle = if (isEn) "Date, time & activity badge" else "Tanggal, jam & lokasi bukti",
+                imageRes = R.drawable.img_menu_timestamp_photo_1797478829720,
+                badgeText = if (isEn) "Evidence JPG" else "Bukti Lapangan",
+                badgeBg = Color(0xFFCCFBF1),
+                badgeColor = Color(0xFF0F766E),
+                bgGradient = listOf(Color(0xFFF0FDFA), Color(0xFFCCFBF1)),
+                borderColor = Color(0xFF99F6E4),
+                onClick = onOpenTimestampPhoto,
+                testTag = "card_alat_timestamp_photo",
+                modifier = Modifier.weight(1f)
+            )
+
+            CartoonMenuCard(
+                title = if (isEn) "2-in-1 Collage" else "Kolase Foto 2-in-1",
+                subtitle = if (isEn) "KTP+KK & Before-After" else "Gabung KTP/KK & Before-After",
+                imageRes = R.drawable.img_menu_photo_collage_1797478826758,
+                badgeText = if (isEn) "2–4 Photos" else "Kolase JPG",
+                badgeBg = Color(0xFFE0F2FE),
+                badgeColor = Color(0xFF0369A1),
+                bgGradient = listOf(Color(0xFFF0F9FF), Color(0xFFE0F2FE)),
+                borderColor = Color(0xFFBAE6FD),
+                onClick = onOpenPhotoCollage,
+                testTag = "card_alat_photo_collage",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    item {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CartoonMenuCard(
+                title = if (isEn) "Compress Photos" else "Kompres Foto Massal",
+                subtitle = if (isEn) "Shrink photos for WA chat" else "Perkecil MB banyak foto",
+                imageRes = R.drawable.img_menu_photo_compress_1797478826125,
+                badgeText = if (isEn) "Batch JPG" else "Hemat Kuota",
+                badgeBg = Color(0xFFFFEDD5),
+                badgeColor = Color(0xFFC2410C),
+                bgGradient = listOf(Color(0xFFFFF7ED), Color(0xFFFFEDD5)),
+                borderColor = Color(0xFFFED7AA),
+                onClick = onOpenPhotoCompress,
+                testTag = "card_alat_photo_compress",
+                modifier = Modifier.weight(1f)
+            )
+
+            CartoonMenuCard(
+                title = if (isEn) "OCR Photo Text" else "OCR Foto ke Teks",
+                subtitle = if (isEn) "Copy text off photos offline" else "Salin teks dari foto surat",
+                imageRes = R.drawable.img_menu_ocr_text_1797478827803,
+                badgeText = if (isEn) "Offline OCR" else "Salin Teks",
+                badgeBg = Color(0xFFE0E7FF),
+                badgeColor = Color(0xFF4338CA),
+                bgGradient = listOf(Color(0xFFEEF2FF), Color(0xFFE0E7FF)),
+                borderColor = Color(0xFFC7D2FE),
+                onClick = onOpenOcrText,
+                testTag = "card_alat_ocr_text",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    item {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CartoonMenuCard(
+                title = if (isEn) "QR Scan & Maker" else "Scan & Buat QR",
+                subtitle = if (isEn) "Read barcodes or export QR" else "Pindai QR & buat gambar QR",
+                imageRes = R.drawable.img_menu_qr_tool_1797478827403,
+                badgeText = "QR • Barcode",
+                badgeBg = Color(0xFFEDE9FE),
+                badgeColor = Color(0xFF6D28D9),
+                bgGradient = listOf(Color(0xFFF5F3FF), Color(0xFFEDE9FE)),
+                borderColor = Color(0xFFDDD6FE),
+                onClick = onOpenQrUtility,
+                testTag = "card_alat_qr_utility",
+                modifier = Modifier.weight(1f)
+            )
+
+            CartoonMenuCard(
+                title = if (isEn) "Age & BMI Calc" else "Hitung Umur & IMT",
+                subtitle = if (isEn) "Exact age & nutrition check" else "Umur akurat & cek gizi anak",
+                imageRes = R.drawable.img_doctor_panda,
+                badgeText = if (isEn) "Quick Calc" else "Kalkulator Anak",
+                badgeBg = Color(0xFFD1FAE5),
+                badgeColor = Color(0xFF047857),
+                bgGradient = listOf(Color(0xFFECFDF5), Color(0xFFD1FAE5)),
+                borderColor = Color(0xFFA7F3D0),
+                onClick = onOpenAgeBmiCalc,
+                testTag = "card_alat_age_bmi",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    item {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -445,7 +585,13 @@ fun ParentAlatHubOverlay(
     onOpenPdfSplit: () -> Unit = {},
     onOpenPdfToImages: () -> Unit = {},
     onOpenImagesToPdf: () -> Unit = {},
-    onOpenPdfSign: () -> Unit = {}
+    onOpenPdfSign: () -> Unit = {},
+    onOpenTimestampPhoto: () -> Unit = {},
+    onOpenPhotoCollage: () -> Unit = {},
+    onOpenPhotoCompress: () -> Unit = {},
+    onOpenOcrText: () -> Unit = {},
+    onOpenQrUtility: () -> Unit = {},
+    onOpenAgeBmiCalc: () -> Unit = {}
 ) {
     if (visible) {
         BackHandler { onDismiss() }
@@ -649,7 +795,13 @@ fun ParentAlatHubOverlay(
                                 onOpenPdfSplit = onOpenPdfSplit,
                                 onOpenPdfToImages = onOpenPdfToImages,
                                 onOpenImagesToPdf = onOpenImagesToPdf,
-                                onOpenPdfSign = onOpenPdfSign
+                                onOpenPdfSign = onOpenPdfSign,
+                                onOpenTimestampPhoto = onOpenTimestampPhoto,
+                                onOpenPhotoCollage = onOpenPhotoCollage,
+                                onOpenPhotoCompress = onOpenPhotoCompress,
+                                onOpenOcrText = onOpenOcrText,
+                                onOpenQrUtility = onOpenQrUtility,
+                                onOpenAgeBmiCalc = onOpenAgeBmiCalc
                             )
                         }
                     }
