@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -77,22 +78,41 @@ fun TabunganStudentListSheet(
     onSelectStudent: (ChildStudent) -> Unit,
     onQuickDeposit: (ChildStudent) -> Unit,
     onOpenPilihAnakAsuh: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    guestStudents: List<ChildStudent> = emptyList(),
+    onOpenAddGuestStudent: () -> Unit = {},
+    onRequestRemoveGuestStudent: (ChildStudent) -> Unit = {}
 ) {
     val s = LocalAppStrings.current
     val isEn = s.isEnglish
 
     var searchQuery by remember { mutableStateOf("") }
-    var scopeFilter by remember { mutableIntStateOf(0) } // 0 = Binaan Saya, 1 = Semua Sekolah (AnakSuperAdmin)
+    var scopeFilter by remember { mutableIntStateOf(0) } // 0 = Binaan Saya + Titipan, 1 = Semua Sekolah (AnakSuperAdmin)
     var balanceFilter by remember { mutableIntStateOf(0) } // 0 = Semua, 1 = Ada Saldo, 2 = Saldo 0
 
+    val effectiveGuestStudents = remember(guestStudents, claimedStudents) {
+        guestStudents.filter { !TabunganHelper.isStudentInList(it, claimedStudents) }
+    }
     val claimedIds = remember(claimedStudents) { claimedStudents.map { it.id }.toSet() }
+    val guestIds = remember(effectiveGuestStudents) { effectiveGuestStudents.map { it.id }.toSet() }
 
-    val baseStudents = remember(claimedStudents, allStudents, transactions, isAnakSuperAdmin, scopeFilter, claimedIds) {
+    val baseStudents = remember(
+        claimedStudents,
+        effectiveGuestStudents,
+        allStudents,
+        transactions,
+        isAnakSuperAdmin,
+        scopeFilter,
+        claimedIds,
+        guestIds
+    ) {
         if (!isAnakSuperAdmin || scopeFilter == 0) {
-            claimedStudents
+            (claimedStudents + effectiveGuestStudents)
+                .distinctBy { TabunganHelper.studentIdentityKey(it) }
         } else {
-            val txExtraStudents = transactions.map { it.studentId }.filter { it > 0L && it !in claimedIds }.toSet()
+            val txExtraStudents = transactions.map { it.studentId }
+                .filter { it > 0L && it !in claimedIds && it !in guestIds }
+                .toSet()
                 .mapNotNull { sid ->
                     allStudents.firstOrNull { it.id == sid } ?: transactions.firstOrNull { it.studentId == sid }?.let { sample ->
                         ChildStudent(
@@ -109,10 +129,11 @@ fun TabunganStudentListSheet(
                         )
                     }
                 }
-            (claimedStudents + txExtraStudents + allStudents)
-                .distinctBy { st -> st.nis.trim().uppercase().ifBlank { "id:${st.id}" } }
+            (claimedStudents + effectiveGuestStudents + txExtraStudents + allStudents)
+                .distinctBy { TabunganHelper.studentIdentityKey(it) }
         }.sortedWith(
-            compareByDescending<ChildStudent> { it.id in claimedIds }
+            compareByDescending<ChildStudent> { TabunganHelper.isStudentInList(it, claimedStudents) }
+                .thenByDescending { TabunganHelper.isStudentInList(it, effectiveGuestStudents) }
                 .thenBy { it.name.lowercase() }
         )
     }
@@ -228,6 +249,27 @@ fun TabunganStudentListSheet(
                         onClick = { balanceFilter = 2 },
                         label = { Text(if (isEn) "Zero Balance" else "Saldo Rp 0", fontSize = 11.sp) }
                     )
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenAddGuestStudent,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.PersonAdd,
+                                contentDescription = null,
+                                tint = Color(0xFF047857),
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = if (isEn) "Add Other (+)" else "Tambah Anak Lain (+)",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF047857)
+                            )
+                        },
+                        modifier = Modifier.testTag("btn_list_add_guest_tabungan")
+                    )
                 }
 
                 if (baseStudents.isEmpty()) {
@@ -273,7 +315,9 @@ fun TabunganStudentListSheet(
                         contentPadding = PaddingValues(bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(filteredStudents, key = { it.id }) { student ->
+                        items(filteredStudents, key = { "${it.id}_${it.nis}" }) { student ->
+                            val isClaimed = TabunganHelper.isStudentInList(student, claimedStudents)
+                            val isGuest = !isClaimed && TabunganHelper.isStudentInList(student, effectiveGuestStudents)
                             val stSummary = TabunganHelper.computeSummaryForStudent(transactions, student)
                             Card(
                                 modifier = Modifier
@@ -284,13 +328,17 @@ fun TabunganStudentListSheet(
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (stSummary.balance > 0L) Color(0xFFFCD34D) else MaterialTheme.colorScheme.outlineVariant
+                                    when {
+                                        stSummary.balance > 0L -> Color(0xFFFCD34D)
+                                        isGuest -> Color(0xFFBAE6FD)
+                                        else -> MaterialTheme.colorScheme.outlineVariant
+                                    }
                                 )
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                        .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -298,13 +346,33 @@ fun TabunganStudentListSheet(
                                         modifier = Modifier.weight(1f),
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        Text(
-                                            text = student.name,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = student.name,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            if (isGuest) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(5.dp),
+                                                    color = Color(0xFFE0F2FE)
+                                                ) {
+                                                    Text(
+                                                        text = if (isEn) "Guest" else "Titipan",
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF0369A1),
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                         Text(
                                             text = "${student.classGrade.ifBlank { "-" }} • ${student.dormitory.ifBlank { "-" }}",
                                             fontSize = 11.sp,
@@ -343,6 +411,21 @@ fun TabunganStudentListSheet(
                                             tint = Color(0xFF15803D),
                                             modifier = Modifier.size(20.dp)
                                         )
+                                    }
+                                    if (isGuest) {
+                                        IconButton(
+                                            onClick = { onRequestRemoveGuestStudent(student) },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("btn_list_remove_guest_student_${student.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Delete,
+                                                contentDescription = if (isEn) "Remove guest saver" else "Hapus siswa titipan",
+                                                tint = Color(0xFFDC2626),
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }

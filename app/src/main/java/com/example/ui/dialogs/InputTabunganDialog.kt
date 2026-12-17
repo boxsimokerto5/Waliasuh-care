@@ -101,6 +101,7 @@ import java.util.Calendar
 fun InputTabunganDialog(
     claimedStudents: List<ChildStudent>,
     allStudents: List<ChildStudent> = emptyList(),
+    guestStudents: List<ChildStudent> = emptyList(),
     transactions: List<TabunganTransaction>,
     defaultType: String = TabunganHelper.TYPE_IN,
     initialStudent: ChildStudent? = null,
@@ -161,20 +162,26 @@ fun InputTabunganDialog(
         }
     }
 
-    val selectableStudents = remember(claimedStudents, allStudents, isAnakSuperAdmin, resolvedEditStudent) {
-        val claimedIds = claimedStudents.map { it.id }.toSet()
+    val effectiveGuestStudents = remember(guestStudents, claimedStudents) {
+        guestStudents.filter { !TabunganHelper.isStudentInList(it, claimedStudents) }
+    }
+
+    val selectableStudents = remember(claimedStudents, effectiveGuestStudents, allStudents, isAnakSuperAdmin, resolvedEditStudent) {
+        val ownAndGuests = (claimedStudents + effectiveGuestStudents)
+            .distinctBy { TabunganHelper.studentIdentityKey(it) }
         val base = when {
-            claimedStudents.isNotEmpty() -> claimedStudents
+            ownAndGuests.isNotEmpty() -> ownAndGuests
             isAnakSuperAdmin -> allStudents
             else -> emptyList()
         }
-        val combined = if (resolvedEditStudent != null && base.none { it.id == resolvedEditStudent.id }) {
+        val combined = if (resolvedEditStudent != null && !TabunganHelper.isStudentInList(resolvedEditStudent, base)) {
             listOf(resolvedEditStudent) + base
         } else {
             base
         }
         combined.sortedWith(
-            compareByDescending<ChildStudent> { it.id in claimedIds }
+            compareByDescending<ChildStudent> { TabunganHelper.isStudentInList(it, claimedStudents) }
+                .thenByDescending { TabunganHelper.isStudentInList(it, effectiveGuestStudents) }
                 .thenBy { it.name.lowercase() }
         )
     }
@@ -693,10 +700,12 @@ fun InputTabunganDialog(
                             ) {
                                 filteredPick.forEach { st ->
                                     val stBal = TabunganHelper.computeSummaryForStudent(transactions, st).balance
+                                    val isGuestPick = !TabunganHelper.isStudentInList(st, claimedStudents) &&
+                                        TabunganHelper.isStudentInList(st, effectiveGuestStudents)
                                     Surface(
                                         shape = RoundedCornerShape(9.dp),
                                         color = Color(0xFFFFFBEB).copy(alpha = 0.6f),
-                                        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                                        border = BorderStroke(1.dp, if (isGuestPick) Color(0xFFBAE6FD) else Color(0xFFFDE68A)),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable { selectedStudent = st }
@@ -710,7 +719,33 @@ fun InputTabunganDialog(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(st.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    Text(
+                                                        st.name,
+                                                        fontSize = 12.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false)
+                                                    )
+                                                    if (isGuestPick) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(4.dp),
+                                                            color = Color(0xFFE0F2FE)
+                                                        ) {
+                                                            Text(
+                                                                text = if (isEn) "Guest" else "Titipan",
+                                                                fontSize = 8.5.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color(0xFF0369A1),
+                                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 Text(
                                                     "${st.classGrade.ifBlank { "-" }} • ${st.dormitory.ifBlank { "-" }}",
                                                     fontSize = 10.5.sp,

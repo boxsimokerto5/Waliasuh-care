@@ -461,6 +461,7 @@ private fun WaliAsuhCareAppContent(
     val parentExpectations by viewModel.parentExpectations.collectAsStateWithLifecycle()
     val tabunganTransactions by viewModel.tabunganTransactions.collectAsStateWithLifecycle()
     val tabunganLogs by viewModel.tabunganLogs.collectAsStateWithLifecycle()
+    val tabunganGuestStudents by viewModel.tabunganGuestStudents.collectAsStateWithLifecycle()
     val konselingRecords by viewModel.konselingRecords.collectAsStateWithLifecycle()
     val konselingLogs by viewModel.konselingLogs.collectAsStateWithLifecycle()
     val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
@@ -1001,6 +1002,7 @@ private fun WaliAsuhCareAppContent(
                 tabunganTransactions = tabunganTransactions,
                 tabunganLogs = tabunganLogs,
                 claimedFosterStudents = myFosterStudents,
+                tabunganGuestStudents = tabunganGuestStudents,
                 isAnakSuperAdmin = isAnakSuperAdmin,
                 onOpenInputTabungan = { defaultType, targetStudent ->
                     TopOnAdManager.onUserActionClick(context)
@@ -1027,7 +1029,8 @@ private fun WaliAsuhCareAppContent(
                     val summaryStudents = com.example.data.model.TabunganHelper.buildSummaryStudents(
                         myFosterStudents = myFosterStudents,
                         allStudents = students,
-                        transactions = tabunganTransactions
+                        transactions = tabunganTransactions,
+                        guestStudents = tabunganGuestStudents
                     )
                     val pdf = com.example.util.PdfReportGenerator.generateTabunganSummaryPdf(
                         context = context,
@@ -1045,6 +1048,14 @@ private fun WaliAsuhCareAppContent(
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
+                },
+                onOpenAddTabunganGuestStudent = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showAddTabunganGuestStudentSheet = true
+                },
+                onRequestRemoveTabunganGuestStudent = { student ->
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.tabunganGuestStudentToRemove = student
                 },
                 konselingRecords = konselingRecords,
                 konselingLogs = konselingLogs,

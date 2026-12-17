@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material.icons.outlined.Delete
 import com.example.data.model.VisitSessionSwap
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -1779,6 +1780,7 @@ internal fun LazyListScope.tabunganCategoryItems(
     isEn: Boolean,
     allStudents: List<ChildStudent>,
     claimedStudents: List<ChildStudent>,
+    guestStudents: List<ChildStudent> = emptyList(),
     transactions: List<TabunganTransaction>,
     logs: List<TabunganLog>,
     isAnakSuperAdmin: Boolean,
@@ -1788,12 +1790,18 @@ internal fun LazyListScope.tabunganCategoryItems(
     onOpenHistoryLogs: () -> Unit,
     onOpenPdfSummary: () -> Unit,
     onOpenPilihAnakAsuh: () -> Unit,
-    onOpenPilihanAksesOrtu: () -> Unit
+    onOpenPilihanAksesOrtu: () -> Unit,
+    onOpenAddGuestStudent: () -> Unit = {},
+    onRequestRemoveGuestStudent: (ChildStudent) -> Unit = {}
 ) {
     val totals = TabunganHelper.computeAggregateTotals(transactions)
     val claimedIds = claimedStudents.map { it.id }.toSet()
+    val effectiveGuestStudents = guestStudents.filter { !TabunganHelper.isStudentInList(it, claimedStudents) }
+    val guestIds = effectiveGuestStudents.map { it.id }.toSet()
     val extraSchoolStudentsForSuper = if (isAnakSuperAdmin) {
-        val txStudentIds = transactions.map { it.studentId }.filter { it > 0L && it !in claimedIds }.toSet()
+        val txStudentIds = transactions.map { it.studentId }
+            .filter { it > 0L && it !in claimedIds && it !in guestIds }
+            .toSet()
         txStudentIds.map { sid ->
             allStudents.firstOrNull { it.id == sid } ?: run {
                 val sampleTx = transactions.first { it.studentId == sid }
@@ -1814,10 +1822,11 @@ internal fun LazyListScope.tabunganCategoryItems(
     } else {
         emptyList()
     }
-    val displayedStudents = (claimedStudents + extraSchoolStudentsForSuper)
-        .distinctBy { it.id }
+    val displayedStudents = (claimedStudents + effectiveGuestStudents + extraSchoolStudentsForSuper)
+        .distinctBy { TabunganHelper.studentIdentityKey(it) }
         .sortedWith(
-            compareByDescending<ChildStudent> { it.id in claimedIds }
+            compareByDescending<ChildStudent> { TabunganHelper.isStudentInList(it, claimedStudents) }
+                .thenByDescending { TabunganHelper.isStudentInList(it, effectiveGuestStudents) }
                 .thenBy { it.name.lowercase() }
         )
 
@@ -2088,27 +2097,47 @@ internal fun LazyListScope.tabunganCategoryItems(
         }
     }
 
-    // 4. Daftar Saldo Anak Binaan (Klik untuk Pop-Up Detail Pemasukan, Pengeluaran & Log)
+    // 4. Daftar Saldo Anak Binaan & Penabung Titipan (Klik untuk Pop-Up Detail Pemasukan, Pengeluaran & Log)
     item(key = "hub_tabungan_students_hdr") {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isEn) "Savers Balance (Tap for Detail)" else "Saldo Penabung (Ketuk untuk Detail)",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (displayedStudents.isNotEmpty()) {
+                    val countLabel = if (effectiveGuestStudents.isNotEmpty()) {
+                        if (isEn) {
+                            "${displayedStudents.size} Kids (${effectiveGuestStudents.size} Guest)"
+                        } else {
+                            "${displayedStudents.size} Anak (${effectiveGuestStudents.size} Titipan)"
+                        }
+                    } else {
+                        "${displayedStudents.size} ${if (isEn) "Kids" else "Anak"}"
+                    }
+                    Text(
+                        text = countLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFB45309)
+                    )
+                }
+            }
             Text(
-                text = if (isEn) "My Foster Students Balance (Tap for Detail)" else "Saldo Anak Binaan Saya (Ketuk untuk Detail)",
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
+                text = if (isEn) {
+                    "Need to add a student from another caregiver? Tap the floating + button."
+                } else {
+                    "Ada anak asuh lain ikut menabung? Ketuk tombol + mengambang di kanan bawah."
+                },
+                fontSize = 10.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (displayedStudents.isNotEmpty()) {
-                Text(
-                    text = "${displayedStudents.size} ${if (isEn) "Kids" else "Anak"}",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFB45309)
-                )
-            }
         }
     }
 
@@ -2136,15 +2165,15 @@ internal fun LazyListScope.tabunganCategoryItems(
                         modifier = Modifier.size(28.dp)
                     )
                     Text(
-                        text = if (isEn) "No Claimed Foster Students Yet" else "Belum Ada Anak Asuh Binaan Dipilih",
+                        text = if (isEn) "No Savings Participants Yet" else "Belum Ada Peserta Tabungan",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = if (isEn) {
-                            "Tabungan strictly lists students you claimed under Parent Connect → Select Foster Kids."
+                            "Claim foster students under Parent Connect or tap + to add cross-caregiver students who save with you."
                         } else {
-                            "Menu Tabungan hanya menampilkan anak asuh yang sudah Anda klaim di Hubungan Ortu → Pilih Anak Asuh."
+                            "Klaim anak asuh di Hubungan Ortu atau ketuk tombol + untuk menambah anak asuh lain yang ikut menabung."
                         },
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2166,11 +2195,31 @@ internal fun LazyListScope.tabunganCategoryItems(
                             fontWeight = FontWeight.Bold
                         )
                     }
+                    OutlinedButton(
+                        onClick = onOpenAddGuestStudent,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Color(0xFF047857)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_tabungan_empty_add_guest")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, tint = Color(0xFF047857), modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isEn) "Add Other Student (+)" else "Tambah Anak Asuh Lain (+)",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF047857)
+                        )
+                    }
                 }
             }
         }
     } else {
-        items(displayedStudents, key = { "hub_tab_st_${it.id}" }) { student ->
+        items(displayedStudents, key = { "hub_tab_st_${it.id}_${it.nis}" }) { student ->
+            val isClaimed = TabunganHelper.isStudentInList(student, claimedStudents)
+            val isGuest = !isClaimed && TabunganHelper.isStudentInList(student, effectiveGuestStudents)
             val stSummary = TabunganHelper.computeSummaryForStudent(transactions, student)
             Card(
                 modifier = Modifier
@@ -2181,13 +2230,17 @@ internal fun LazyListScope.tabunganCategoryItems(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(
                     1.dp,
-                    if (stSummary.balance > 0L) Color(0xFFFCD34D) else MaterialTheme.colorScheme.outlineVariant
+                    when {
+                        stSummary.balance > 0L -> Color(0xFFFCD34D)
+                        isGuest -> Color(0xFFBAE6FD)
+                        else -> MaterialTheme.colorScheme.outlineVariant
+                    }
                 )
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(start = 12.dp, end = if (isGuest) 4.dp else 12.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -2207,7 +2260,20 @@ internal fun LazyListScope.tabunganCategoryItems(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
-                            if (isAnakSuperAdmin && student.id !in claimedIds && student.assignedWaliName.isNotBlank()) {
+                            if (isGuest) {
+                                Surface(
+                                    shape = RoundedCornerShape(5.dp),
+                                    color = Color(0xFFE0F2FE)
+                                ) {
+                                    Text(
+                                        text = if (isEn) "Guest" else "Titipan",
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0369A1),
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            } else if (isAnakSuperAdmin && !isClaimed && student.assignedWaliName.isNotBlank()) {
                                 Surface(
                                     shape = RoundedCornerShape(5.dp),
                                     color = Color(0xFFE0E7FF)
@@ -2222,8 +2288,13 @@ internal fun LazyListScope.tabunganCategoryItems(
                                 }
                             }
                         }
+                        val waliHint = if (isGuest && student.assignedWaliName.isNotBlank()) {
+                            " • ${if (isEn) "Wali" else "Pembina"}: ${student.assignedWaliName}"
+                        } else {
+                            ""
+                        }
                         Text(
-                            text = "${student.classGrade.ifBlank { "-" }} • ${student.dormitory.ifBlank { "-" }}",
+                            text = "${student.classGrade.ifBlank { "-" }} • ${student.dormitory.ifBlank { "-" }}$waliHint",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -2237,26 +2308,47 @@ internal fun LazyListScope.tabunganCategoryItems(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (stSummary.balance > 0L) Color(0xFFFEF3C7) else Color(0xFFF1F5F9)
-                        ) {
-                            Text(
-                                text = TabunganHelper.formatRupiah(stSummary.balance),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (stSummary.balance > 0L) Color(0xFFB45309) else Color(0xFF64748B),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (stSummary.balance > 0L) Color(0xFFFEF3C7) else Color(0xFFF1F5F9)
+                            ) {
+                                Text(
+                                    text = TabunganHelper.formatRupiah(stSummary.balance),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (stSummary.balance > 0L) Color(0xFFB45309) else Color(0xFF64748B),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                            if (stSummary.activeCount > 0) {
+                                Text(
+                                    text = "${stSummary.activeCount} ${if (isEn) "tx" else "mutasi"}",
+                                    fontSize = 9.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                        if (stSummary.activeCount > 0) {
-                            Text(
-                                text = "${stSummary.activeCount} ${if (isEn) "tx" else "mutasi"}",
-                                fontSize = 9.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        if (isGuest) {
+                            IconButton(
+                                onClick = { onRequestRemoveGuestStudent(student) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("btn_remove_guest_tabungan_student_${student.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = if (isEn) {
+                                        "Remove guest saver ${student.name}"
+                                    } else {
+                                        "Hapus siswa titipan ${student.name}"
+                                    },
+                                    tint = Color(0xFFDC2626),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }

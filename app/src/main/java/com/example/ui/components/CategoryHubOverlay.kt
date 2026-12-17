@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -161,12 +163,15 @@ fun CategoryHubOverlay(
     tabunganTransactions: List<TabunganTransaction> = emptyList(),
     tabunganLogs: List<TabunganLog> = emptyList(),
     claimedFosterStudents: List<ChildStudent> = emptyList(),
+    tabunganGuestStudents: List<ChildStudent> = emptyList(),
     isAnakSuperAdmin: Boolean = false,
     onOpenInputTabungan: (String, ChildStudent?) -> Unit = { _, _ -> },
     onOpenTabunganStudentList: () -> Unit = {},
     onOpenTabunganStudentDetail: (ChildStudent) -> Unit = {},
     onOpenTabunganHistory: () -> Unit = {},
     onOpenTabunganPdfSummary: () -> Unit = {},
+    onOpenAddTabunganGuestStudent: () -> Unit = {},
+    onRequestRemoveTabunganGuestStudent: (ChildStudent) -> Unit = {},
     konselingRecords: List<KonselingRecord> = emptyList(),
     konselingLogs: List<KonselingLog> = emptyList(),
     onOpenInputKonseling: (String, ChildStudent?) -> Unit = { _, _ -> },
@@ -688,7 +693,12 @@ fun CategoryHubOverlay(
                                 .widthIn(max = 640.dp)
                                 .navigationBarsPadding()
                                 .testTag("list_category_hub_content"),
-                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
+                            contentPadding = PaddingValues(
+                                start = 14.dp,
+                                end = 14.dp,
+                                top = 14.dp,
+                                bottom = if (current == DashboardCategoryHub.TABUNGAN) 96.dp else 28.dp
+                            ),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             when (current) {
@@ -775,6 +785,7 @@ fun CategoryHubOverlay(
                                     isEn = isEn,
                                     allStudents = students,
                                     claimedStudents = claimedFosterStudents,
+                                    guestStudents = tabunganGuestStudents,
                                     transactions = tabunganTransactions,
                                     logs = tabunganLogs,
                                     isAnakSuperAdmin = isAnakSuperAdmin,
@@ -784,7 +795,9 @@ fun CategoryHubOverlay(
                                     onOpenHistoryLogs = onOpenTabunganHistory,
                                     onOpenPdfSummary = onOpenTabunganPdfSummary,
                                     onOpenPilihAnakAsuh = onOpenPilihAnakAsuh,
-                                    onOpenPilihanAksesOrtu = onOpenPilihanAksesOrtu
+                                    onOpenPilihanAksesOrtu = onOpenPilihanAksesOrtu,
+                                    onOpenAddGuestStudent = onOpenAddTabunganGuestStudent,
+                                    onRequestRemoveGuestStudent = onRequestRemoveTabunganGuestStudent
                                 )
                                 DashboardCategoryHub.KONSELING -> konselingCategoryItems(
                                     isEn = isEn,
@@ -913,6 +926,34 @@ fun CategoryHubOverlay(
                                     onOpenOcrText = onOpenOcrText,
                                     onOpenQrUtility = onOpenQrUtility,
                                     onOpenAgeBmiCalc = onOpenAgeBmiCalc
+                                )
+                            }
+                        }
+
+                        if (current == DashboardCategoryHub.TABUNGAN) {
+                            FloatingActionButton(
+                                onClick = onOpenAddTabunganGuestStudent,
+                                shape = CircleShape,
+                                containerColor = Color(0xFF047857),
+                                contentColor = Color.White,
+                                elevation = FloatingActionButtonDefaults.elevation(
+                                    defaultElevation = 6.dp,
+                                    pressedElevation = 10.dp
+                                ),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .navigationBarsPadding()
+                                    .padding(end = 18.dp, bottom = 18.dp)
+                                    .testTag("fab_tabungan_add_guest_student")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = if (isEn) {
+                                        "Add savings participant from other students"
+                                    } else {
+                                        "Tambah peserta tabungan dari anak asuh lain"
+                                    },
+                                    modifier = Modifier.size(26.dp)
                                 )
                             }
                         }

@@ -111,6 +111,7 @@ import com.example.util.ParentNotificationItem
 import com.example.util.PasswordGenerator
 import com.example.util.SavedLoginAccount
 import com.example.util.SavedLoginAccountsStore
+import com.example.util.TabunganGuestSaverStore
 import com.example.util.WaliGalleryMediaHelper
 import com.example.util.WaliNotificationCenter
 import com.example.util.WaliNotificationItem
@@ -3730,6 +3731,49 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             PocketBaseSyncManager.syncParentRelationsOnlineQuietly(getApplication(), activeSchool, repository)
         }
+    }
+
+    private val _tabunganGuestSaverRevision = MutableStateFlow(0L)
+
+    private fun currentTabunganGuestScopeKey(
+        profile: SchoolProfile = _schoolProfile.value,
+        username: String? = _currentUsername.value,
+        waliName: String = _waliName.value
+    ): String {
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        return TabunganGuestSaverStore.buildScopeKey(tenant, username, waliName)
+    }
+
+    val tabunganGuestStudents: StateFlow<List<ChildStudent>> = combine(
+        students,
+        tabunganTransactions,
+        combine(_schoolProfile, _currentUsername, _waliName, _tabunganGuestSaverRevision) { profile, user, wali, _ ->
+            Triple(profile, user, wali)
+        }
+    ) { allStudents, txs, actor ->
+        val scopeKey = currentTabunganGuestScopeKey(actor.first, actor.second, actor.third)
+        val guestRefs = TabunganGuestSaverStore.load(getApplication(), scopeKey)
+        val claimed = allStudents.filter {
+            TandemWaliHelper.isAssignedWali(it, actor.second, actor.third)
+        }
+        TabunganHelper.resolveGuestSavers(
+            guestRefs = guestRefs,
+            allStudents = allStudents,
+            claimedStudents = claimed,
+            transactions = txs
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun addTabunganGuestSaver(student: ChildStudent) {
+        val scopeKey = currentTabunganGuestScopeKey()
+        TabunganGuestSaverStore.add(getApplication(), scopeKey, student)
+        _tabunganGuestSaverRevision.value = _tabunganGuestSaverRevision.value + 1L
+    }
+
+    fun removeTabunganGuestSaver(student: ChildStudent) {
+        val scopeKey = currentTabunganGuestScopeKey()
+        TabunganGuestSaverStore.remove(getApplication(), scopeKey, student)
+        _tabunganGuestSaverRevision.value = _tabunganGuestSaverRevision.value + 1L
     }
 
     fun syncTabunganOnlineQuietly() {

@@ -3,6 +3,7 @@ package com.example.data.model
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.ui.UserRole
+import com.example.util.TabunganGuestSaverRef
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -236,17 +237,118 @@ object TabunganHelper {
         )
     }
 
+    fun studentIdentityKey(st: ChildStudent): String {
+        val cleanNis = st.nis.trim().uppercase()
+        return if (cleanNis.isNotBlank()) "nis:$cleanNis" else "id:${st.id}"
+    }
+
+    fun matchesStudentIdentity(a: ChildStudent, b: ChildStudent): Boolean {
+        if (a.id > 0L && b.id > 0L && a.id == b.id) return true
+        val nisA = a.nis.trim()
+        val nisB = b.nis.trim()
+        if (nisA.isNotBlank() && nisB.isNotBlank() && nisA.equals(nisB, ignoreCase = true)) {
+            return true
+        }
+        return false
+    }
+
+    fun isStudentInList(student: ChildStudent, list: List<ChildStudent>): Boolean {
+        return list.any { matchesStudentIdentity(student, it) }
+    }
+
+    fun resolveGuestSavers(
+        guestRefs: List<TabunganGuestSaverRef>,
+        allStudents: List<ChildStudent>,
+        claimedStudents: List<ChildStudent>,
+        transactions: List<TabunganTransaction> = emptyList()
+    ): List<ChildStudent> {
+        val result = linkedMapOf<String, ChildStudent>()
+
+        guestRefs.forEach { ref ->
+            val matched = allStudents.firstOrNull { ref.matches(it) }
+                ?: transactions.firstOrNull { matchesStudentIdOrNis(it, ref.studentId, ref.studentNis) }?.let { sampleTx ->
+                    ChildStudent(
+                        id = sampleTx.studentId.takeIf { it > 0L } ?: ref.studentId,
+                        name = sampleTx.studentName.ifBlank { ref.studentName },
+                        nis = sampleTx.studentNis.ifBlank { ref.studentNis },
+                        gender = "L",
+                        age = 12,
+                        dormitory = sampleTx.studentDorm.ifBlank { ref.studentDorm },
+                        classGrade = sampleTx.studentClass.ifBlank { ref.studentClass },
+                        assignedWaliUsername = "",
+                        assignedWaliName = ref.ownerWaliName,
+                        schoolId = sampleTx.schoolId
+                    )
+                }
+                ?: if (ref.studentName.isNotBlank()) {
+                    ChildStudent(
+                        id = ref.studentId,
+                        name = ref.studentName,
+                        nis = ref.studentNis,
+                        gender = "L",
+                        age = 12,
+                        dormitory = ref.studentDorm,
+                        classGrade = ref.studentClass,
+                        assignedWaliUsername = "",
+                        assignedWaliName = ref.ownerWaliName
+                    )
+                } else {
+                    null
+                }
+            if (matched != null && !isStudentInList(matched, claimedStudents)) {
+                val key = studentIdentityKey(matched)
+                if (!result.containsKey(key)) {
+                    result[key] = matched
+                }
+            }
+        }
+
+        // Pulihkan otomatis anak asuh lintas binaan yang masih punya saldo > 0 agar titipan tidak hilang saat pindah HP
+        val activeTxs = transactions.filter { isActive(it.status) }
+        activeTxs.groupBy { resolveHolderKey(it) }.forEach { (_, txs) ->
+            val inSum = txs.filter { isIncome(it.transactionType) }.sumOf { it.amount }
+            val outSum = txs.filter { !isIncome(it.transactionType) }.sumOf { it.amount }
+            if (inSum - outSum > 0L) {
+                val sampleTx = txs.first()
+                val matched = allStudents.firstOrNull { matchesStudent(sampleTx, it) }
+                    ?: ChildStudent(
+                        id = sampleTx.studentId,
+                        name = sampleTx.studentName,
+                        nis = sampleTx.studentNis,
+                        gender = "L",
+                        age = 12,
+                        dormitory = sampleTx.studentDorm,
+                        classGrade = sampleTx.studentClass,
+                        assignedWaliUsername = "",
+                        assignedWaliName = "",
+                        schoolId = sampleTx.schoolId
+                    )
+                if (!isStudentInList(matched, claimedStudents)) {
+                    val key = studentIdentityKey(matched)
+                    if (!result.containsKey(key) && result.values.none { matchesStudentIdentity(matched, it) }) {
+                        result[key] = matched
+                    }
+                }
+            }
+        }
+
+        return result.values.sortedBy { it.name.lowercase() }
+    }
+
     fun buildSummaryStudents(
         myFosterStudents: List<ChildStudent>,
         allStudents: List<ChildStudent>,
-        transactions: List<TabunganTransaction>
+        transactions: List<TabunganTransaction>,
+        guestStudents: List<ChildStudent> = emptyList()
     ): List<ChildStudent> {
         val result = linkedMapOf<String, ChildStudent>()
-        fun studentKey(st: ChildStudent): String {
-            val cleanNis = st.nis.trim().uppercase()
-            return if (cleanNis.isNotBlank()) "nis:$cleanNis" else "id:${st.id}"
+        myFosterStudents.forEach { st -> result[studentIdentityKey(st)] = st }
+        guestStudents.forEach { st ->
+            val key = studentIdentityKey(st)
+            if (!result.containsKey(key) && result.values.none { matchesStudentIdentity(st, it) }) {
+                result[key] = st
+            }
         }
-        myFosterStudents.forEach { st -> result[studentKey(st)] = st }
         transactions.forEach { tx ->
             val key = resolveHolderKey(tx)
             if (!result.containsKey(key) && result.values.none { matchesStudent(tx, it) }) {
@@ -263,7 +365,7 @@ object TabunganHelper {
                         assignedWaliName = tx.ownerWaliName,
                         schoolId = tx.schoolId
                     )
-                result[studentKey(matched)] = matched
+                result[studentIdentityKey(matched)] = matched
             }
         }
         return result.values.sortedBy { it.name.lowercase() }

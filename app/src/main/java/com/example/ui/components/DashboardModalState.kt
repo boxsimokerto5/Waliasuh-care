@@ -95,6 +95,8 @@ class DashboardModalState {
     var showTabunganHistoryLogsSheet by mutableStateOf(false)
     var tabunganHistoryInitialTab by mutableStateOf(0)
     var tabunganStudentForDetail by mutableStateOf<ChildStudent?>(null)
+    var showAddTabunganGuestStudentSheet by mutableStateOf(false)
+    var tabunganGuestStudentToRemove by mutableStateOf<ChildStudent?>(null)
 
     // Modul Konseling Rahasia Wali Asuh (Hanya dilihat Wali Asuh bersangkutan)
     var showInputKonselingDialog by mutableStateOf(false)

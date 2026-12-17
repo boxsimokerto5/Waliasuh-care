@@ -200,6 +200,8 @@ import com.example.ui.dialogs.SholatAttendanceSheet
 import com.example.ui.dialogs.SiswaPerKecamatanSheet
 import com.example.ui.dialogs.StudentDetailDialog
 import com.example.ui.dialogs.SundayChurchScheduleSheet
+import com.example.ui.dialogs.AddTabunganGuestStudentSheet
+import com.example.ui.dialogs.RemoveTabunganGuestStudentDialog
 import com.example.ui.dialogs.TabunganHistoryLogsSheet
 import com.example.ui.dialogs.TabunganStudentDetailSheet
 import com.example.ui.dialogs.TabunganStudentListSheet
@@ -273,6 +275,7 @@ fun DashboardScreen(
     val parentExpectations by viewModel.parentExpectations.collectAsStateWithLifecycle()
     val tabunganTransactions by viewModel.tabunganTransactions.collectAsStateWithLifecycle()
     val tabunganLogs by viewModel.tabunganLogs.collectAsStateWithLifecycle()
+    val tabunganGuestStudents by viewModel.tabunganGuestStudents.collectAsStateWithLifecycle()
     val konselingRecords by viewModel.konselingRecords.collectAsStateWithLifecycle()
     val konselingLogs by viewModel.konselingLogs.collectAsStateWithLifecycle()
     val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
@@ -1747,6 +1750,7 @@ private fun DashboardInlineCategoryHubHost(
     val incomingTandemBundles by viewModel.incomingTandemRequestBundles.collectAsStateWithLifecycle()
     val tabunganTransactions by viewModel.tabunganTransactions.collectAsStateWithLifecycle()
     val tabunganLogs by viewModel.tabunganLogs.collectAsStateWithLifecycle()
+    val tabunganGuestStudents by viewModel.tabunganGuestStudents.collectAsStateWithLifecycle()
     val konselingRecords by viewModel.konselingRecords.collectAsStateWithLifecycle()
     val konselingLogs by viewModel.konselingLogs.collectAsStateWithLifecycle()
     val pelanggaranRecords by viewModel.pelanggaranRecords.collectAsStateWithLifecycle()
@@ -1855,6 +1859,7 @@ private fun DashboardInlineCategoryHubHost(
         tabunganTransactions = tabunganTransactions,
         tabunganLogs = tabunganLogs,
         claimedFosterStudents = myFosterStudents,
+        tabunganGuestStudents = tabunganGuestStudents,
         isAnakSuperAdmin = isAnakSuperAdmin,
         onOpenInputTabungan = { defaultType, targetStudent ->
             modalState.tabunganTxToEdit = null
@@ -1872,7 +1877,8 @@ private fun DashboardInlineCategoryHubHost(
             val summaryStudents = TabunganHelper.buildSummaryStudents(
                 myFosterStudents = myFosterStudents,
                 allStudents = students,
-                transactions = tabunganTransactions
+                transactions = tabunganTransactions,
+                guestStudents = tabunganGuestStudents
             )
             val pdf = PdfReportGenerator.generateTabunganSummaryPdf(
                 context = context,
@@ -1890,6 +1896,10 @@ private fun DashboardInlineCategoryHubHost(
                     Toast.LENGTH_SHORT
                 ).show()
             }
+        },
+        onOpenAddTabunganGuestStudent = { modalState.showAddTabunganGuestStudentSheet = true },
+        onRequestRemoveTabunganGuestStudent = { student ->
+            modalState.tabunganGuestStudentToRemove = student
         },
         konselingRecords = konselingRecords,
         konselingLogs = konselingLogs,
@@ -3883,11 +3893,13 @@ private fun DashboardTabunganModalsHost(
     val isEn = LocalAppStrings.current.isEnglish
     val tabunganTransactions by viewModel.tabunganTransactions.collectAsStateWithLifecycle()
     val tabunganLogs by viewModel.tabunganLogs.collectAsStateWithLifecycle()
+    val tabunganGuestStudents by viewModel.tabunganGuestStudents.collectAsStateWithLifecycle()
 
     if (modalState.showInputTabunganDialog) {
         InputTabunganDialog(
             claimedStudents = myFosterStudents,
             allStudents = students,
+            guestStudents = tabunganGuestStudents,
             transactions = tabunganTransactions,
             defaultType = modalState.inputTabunganDefaultType,
             initialStudent = modalState.inputTabunganTargetStudent,
@@ -3988,7 +4000,14 @@ private fun DashboardTabunganModalsHost(
                 modalState.showInputTabunganDialog = true
             },
             onOpenPilihAnakAsuh = { modalState.showPilihAnakAsuhSheet = true },
-            onDismiss = { modalState.showTabunganStudentListSheet = false }
+            onDismiss = { modalState.showTabunganStudentListSheet = false },
+            guestStudents = tabunganGuestStudents,
+            onOpenAddGuestStudent = {
+                modalState.showAddTabunganGuestStudentSheet = true
+            },
+            onRequestRemoveGuestStudent = { guestSt ->
+                modalState.tabunganGuestStudentToRemove = guestSt
+            }
         )
     }
 
@@ -4037,11 +4056,12 @@ private fun DashboardTabunganModalsHost(
     }
 
     if (modalState.showTabunganHistoryLogsSheet) {
-        val summaryStudents = remember(myFosterStudents, students, tabunganTransactions) {
+        val summaryStudents = remember(myFosterStudents, tabunganGuestStudents, students, tabunganTransactions) {
             TabunganHelper.buildSummaryStudents(
                 myFosterStudents = myFosterStudents,
                 allStudents = students,
-                transactions = tabunganTransactions
+                transactions = tabunganTransactions,
+                guestStudents = tabunganGuestStudents
             )
         }
         TabunganHistoryLogsSheet(
@@ -4126,6 +4146,56 @@ private fun DashboardTabunganModalsHost(
                     Text(if (isEn) "Share PDF" else "Bagikan")
                 }
             }
+        )
+    }
+
+    if (modalState.showAddTabunganGuestStudentSheet) {
+        AddTabunganGuestStudentSheet(
+            allStudents = students,
+            claimedStudents = myFosterStudents,
+            guestStudents = tabunganGuestStudents,
+            onAddGuestStudent = { pickedStudent ->
+                viewModel.addTabunganGuestSaver(pickedStudent)
+                modalState.showAddTabunganGuestStudentSheet = false
+                Toast.makeText(
+                    context,
+                    if (isEn) {
+                        "${pickedStudent.name} added to your savings participants."
+                    } else {
+                        "${pickedStudent.name} ditambahkan ke daftar penabung titipan."
+                    },
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onDismiss = { modalState.showAddTabunganGuestStudentSheet = false }
+        )
+    }
+
+    modalState.tabunganGuestStudentToRemove?.let { guestToRemove ->
+        RemoveTabunganGuestStudentDialog(
+            student = guestToRemove,
+            transactions = tabunganTransactions,
+            onConfirmRemove = { st ->
+                viewModel.removeTabunganGuestSaver(st)
+                modalState.tabunganGuestStudentToRemove = null
+                Toast.makeText(
+                    context,
+                    if (isEn) {
+                        "${st.name} removed from your savings participants."
+                    } else {
+                        "${st.name} dihapus dari daftar penabung titipan."
+                    },
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onOpenWithdrawToZero = { st ->
+                modalState.tabunganGuestStudentToRemove = null
+                modalState.tabunganTxToEdit = null
+                modalState.inputTabunganDefaultType = TabunganHelper.TYPE_OUT
+                modalState.inputTabunganTargetStudent = st
+                modalState.showInputTabunganDialog = true
+            },
+            onDismiss = { modalState.tabunganGuestStudentToRemove = null }
         )
     }
 }
