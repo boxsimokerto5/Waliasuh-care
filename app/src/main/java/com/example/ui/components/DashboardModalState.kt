@@ -196,10 +196,15 @@ class DashboardModalState {
     var activityReadyPdf by mutableStateOf<File?>(null)
     var activityReadyPdfTitle by mutableStateOf("")
 
-    // Modul Alat & Cam Scanner
+    // Modul Alat & Pengolah PDF Lokal
     var showCamScannerSheet by mutableStateOf(false)
     var camScannerAutoLaunch by mutableStateOf(false)
     var showPdfMergerSheet by mutableStateOf(false)
+    var showPdfCompressSheet by mutableStateOf(false)
+    var showPdfSplitSheet by mutableStateOf(false)
+    var showPdfToImagesSheet by mutableStateOf(false)
+    var showImagesToPdfSheet by mutableStateOf(false)
+    var showPdfSignSheet by mutableStateOf(false)
 }
 
 @Composable

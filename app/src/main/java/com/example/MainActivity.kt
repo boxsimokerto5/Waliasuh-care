@@ -1371,6 +1371,26 @@ private fun WaliAsuhCareAppContent(
                 onOpenPdfMerger = {
                     TopOnAdManager.onUserActionClick(context)
                     dashboardModalState.showPdfMergerSheet = true
+                },
+                onOpenPdfCompress = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showPdfCompressSheet = true
+                },
+                onOpenPdfSplit = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showPdfSplitSheet = true
+                },
+                onOpenPdfToImages = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showPdfToImagesSheet = true
+                },
+                onOpenImagesToPdf = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showImagesToPdfSheet = true
+                },
+                onOpenPdfSign = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showPdfSignSheet = true
                 }
             )
         }

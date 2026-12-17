@@ -235,7 +235,12 @@ fun CategoryHubOverlay(
     onOpenPresensiKategori: () -> Unit = {},
     camScanRecords: List<CamScanRecord> = emptyList(),
     onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit = {},
-    onOpenPdfMerger: () -> Unit = {}
+    onOpenPdfMerger: () -> Unit = {},
+    onOpenPdfCompress: () -> Unit = {},
+    onOpenPdfSplit: () -> Unit = {},
+    onOpenPdfToImages: () -> Unit = {},
+    onOpenImagesToPdf: () -> Unit = {},
+    onOpenPdfSign: () -> Unit = {}
 ) {
     var lastCategory by remember { mutableStateOf(category) }
     var jadwalSearchQuery by remember(category) { mutableStateOf("") }
@@ -890,7 +895,12 @@ fun CategoryHubOverlay(
                                     isEn = isEn,
                                     scanRecords = camScanRecords,
                                     onOpenCamScanner = onOpenCamScanner,
-                                    onOpenPdfMerger = onOpenPdfMerger
+                                    onOpenPdfMerger = onOpenPdfMerger,
+                                    onOpenPdfCompress = onOpenPdfCompress,
+                                    onOpenPdfSplit = onOpenPdfSplit,
+                                    onOpenPdfToImages = onOpenPdfToImages,
+                                    onOpenImagesToPdf = onOpenImagesToPdf,
+                                    onOpenPdfSign = onOpenPdfSign
                                 )
                             }
                         }

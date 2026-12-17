@@ -2175,6 +2175,26 @@ private fun DashboardInlineCategoryHubHost(
         onOpenPdfMerger = {
             TopOnAdManager.onUserActionClick(context)
             modalState.showPdfMergerSheet = true
+        },
+        onOpenPdfCompress = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showPdfCompressSheet = true
+        },
+        onOpenPdfSplit = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showPdfSplitSheet = true
+        },
+        onOpenPdfToImages = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showPdfToImagesSheet = true
+        },
+        onOpenImagesToPdf = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showImagesToPdfSheet = true
+        },
+        onOpenPdfSign = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showPdfSignSheet = true
         }
     )
 }
@@ -4429,7 +4449,14 @@ internal fun DashboardAlatModalsHost(
     waliName: String,
     isEn: Boolean
 ) {
-    if (!modalState.showCamScannerSheet && !modalState.showPdfMergerSheet) return
+    if (!modalState.showCamScannerSheet &&
+        !modalState.showPdfMergerSheet &&
+        !modalState.showPdfCompressSheet &&
+        !modalState.showPdfSplitSheet &&
+        !modalState.showPdfToImagesSheet &&
+        !modalState.showImagesToPdfSheet &&
+        !modalState.showPdfSignSheet
+    ) return
     val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
     if (modalState.showCamScannerSheet) {
         com.example.ui.dialogs.CamScannerSheet(
@@ -4471,6 +4498,41 @@ internal fun DashboardAlatModalsHost(
             camScanRecords = camScanRecords,
             isEn = isEn,
             onDismiss = { modalState.showPdfMergerSheet = false }
+        )
+    }
+    if (modalState.showPdfCompressSheet) {
+        com.example.ui.dialogs.PdfCompressSheet(
+            camScanRecords = camScanRecords,
+            isEn = isEn,
+            onDismiss = { modalState.showPdfCompressSheet = false }
+        )
+    }
+    if (modalState.showPdfSplitSheet) {
+        com.example.ui.dialogs.PdfSplitOrganizeSheet(
+            camScanRecords = camScanRecords,
+            isEn = isEn,
+            onDismiss = { modalState.showPdfSplitSheet = false }
+        )
+    }
+    if (modalState.showPdfToImagesSheet) {
+        com.example.ui.dialogs.PdfToImagesSheet(
+            camScanRecords = camScanRecords,
+            isEn = isEn,
+            onDismiss = { modalState.showPdfToImagesSheet = false }
+        )
+    }
+    if (modalState.showImagesToPdfSheet) {
+        com.example.ui.dialogs.ImagesToPdfSheet(
+            isEn = isEn,
+            onDismiss = { modalState.showImagesToPdfSheet = false }
+        )
+    }
+    if (modalState.showPdfSignSheet) {
+        com.example.ui.dialogs.PdfSignSheet(
+            camScanRecords = camScanRecords,
+            defaultSignerName = waliName.ifBlank { "Wali Asuh" },
+            isEn = isEn,
+            onDismiss = { modalState.showPdfSignSheet = false }
         )
     }
 }

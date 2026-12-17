@@ -430,6 +430,11 @@ fun ParentPortalScreen(
     var showCamScannerSheet by remember { mutableStateOf(false) }
     var camScannerAutoLaunch by remember { mutableStateOf(false) }
     var showPdfMergerSheet by remember { mutableStateOf(false) }
+    var showPdfCompressSheet by remember { mutableStateOf(false) }
+    var showPdfSplitSheet by remember { mutableStateOf(false) }
+    var showPdfToImagesSheet by remember { mutableStateOf(false) }
+    var showImagesToPdfSheet by remember { mutableStateOf(false) }
+    var showPdfSignSheet by remember { mutableStateOf(false) }
     var readyPdfDialogData by remember { mutableStateOf<ParentReadyPdfDialogData?>(null) }
     var pendingRewardPdfAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val safeTabIndex = selectedTabIndex.coerceIn(0, (visibleTabs.size - 1).coerceAtLeast(0))
@@ -1477,6 +1482,26 @@ fun ParentPortalScreen(
         onOpenPdfMerger = {
             TopOnAdManager.onUserActionClick(context)
             showPdfMergerSheet = true
+        },
+        onOpenPdfCompress = {
+            TopOnAdManager.onUserActionClick(context)
+            showPdfCompressSheet = true
+        },
+        onOpenPdfSplit = {
+            TopOnAdManager.onUserActionClick(context)
+            showPdfSplitSheet = true
+        },
+        onOpenPdfToImages = {
+            TopOnAdManager.onUserActionClick(context)
+            showPdfToImagesSheet = true
+        },
+        onOpenImagesToPdf = {
+            TopOnAdManager.onUserActionClick(context)
+            showImagesToPdfSheet = true
+        },
+        onOpenPdfSign = {
+            TopOnAdManager.onUserActionClick(context)
+            showPdfSignSheet = true
         }
     )
     }
@@ -1594,6 +1619,41 @@ fun ParentPortalScreen(
             camScanRecords = camScanRecords,
             isEn = isEn,
             onDismiss = { showPdfMergerSheet = false }
+        )
+    }
+    if (showPdfCompressSheet) {
+        com.example.ui.dialogs.PdfCompressSheet(
+            camScanRecords = camScanRecords,
+            isEn = isEn,
+            onDismiss = { showPdfCompressSheet = false }
+        )
+    }
+    if (showPdfSplitSheet) {
+        com.example.ui.dialogs.PdfSplitOrganizeSheet(
+            camScanRecords = camScanRecords,
+            isEn = isEn,
+            onDismiss = { showPdfSplitSheet = false }
+        )
+    }
+    if (showPdfToImagesSheet) {
+        com.example.ui.dialogs.PdfToImagesSheet(
+            camScanRecords = camScanRecords,
+            isEn = isEn,
+            onDismiss = { showPdfToImagesSheet = false }
+        )
+    }
+    if (showImagesToPdfSheet) {
+        com.example.ui.dialogs.ImagesToPdfSheet(
+            isEn = isEn,
+            onDismiss = { showImagesToPdfSheet = false }
+        )
+    }
+    if (showPdfSignSheet) {
+        com.example.ui.dialogs.PdfSignSheet(
+            camScanRecords = camScanRecords,
+            defaultSignerName = student?.name?.let { "Wali $it" } ?: "Orang Tua",
+            isEn = isEn,
+            onDismiss = { showPdfSignSheet = false }
         )
     }
     readyPdfDialogData?.let { pdfData ->

@@ -1,7 +1,6 @@
 package com.example.ui.dialogs
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -833,15 +832,14 @@ fun PdfMergerSheet(
                                                 )
                                                 result.onSuccess { merged ->
                                                     mergeResult = merged
-                                                    Toast.makeText(
+                                                    showMainThreadToast(
                                                         context,
                                                         if (isEn) {
                                                             "Downloaded: ${merged.savedLocationLabel}"
                                                         } else {
                                                             "Berhasil didownload: ${merged.savedLocationLabel}"
-                                                        },
-                                                        Toast.LENGTH_LONG
-                                                    ).show()
+                                                        }
+                                                    )
                                                 }.onFailure { err ->
                                                     errorMessage = err.message ?: if (isEn) {
                                                         "Failed to merge PDFs."

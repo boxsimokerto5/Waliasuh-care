@@ -31,18 +31,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -76,14 +73,19 @@ fun LazyListScope.alatCategoryItems(
     isEn: Boolean,
     scanRecords: List<CamScanRecord>,
     onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit,
-    onOpenPdfMerger: () -> Unit = {}
+    onOpenPdfMerger: () -> Unit = {},
+    onOpenPdfCompress: () -> Unit = {},
+    onOpenPdfSplit: () -> Unit = {},
+    onOpenPdfToImages: () -> Unit = {},
+    onOpenImagesToPdf: () -> Unit = {},
+    onOpenPdfSign: () -> Unit = {}
 ) {
     val totalDocs = scanRecords.size
     val totalBytes = scanRecords.sumOf { it.totalSizeBytes }
 
     item {
         Text(
-            text = if (isEn) "Available Tools" else "Daftar Alat Tersedia",
+            text = if (isEn) "Scanner & Camera" else "Pemindai Dokumen",
             fontSize = 13.sp,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onBackground,
@@ -131,10 +133,137 @@ fun LazyListScope.alatCategoryItems(
     }
 
     item {
-        PdfMergerFeaturedCard(
-            isEn = isEn,
-            onClick = onOpenPdfMerger
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, start = 2.dp, end = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isEn) "Local PDF Utilities" else "Pengolah PDF Lokal",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFFFEE2E2)
+            ) {
+                Text(
+                    text = if (isEn) "Device Only • No DB" else "Di HP • Tanpa Database",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFB91C1C),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+
+    item {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CartoonMenuCard(
+                title = "PDF Merger",
+                subtitle = if (isEn) "Combine 2+ PDFs locally" else "Gabung 2+ file PDF",
+                imageRes = R.drawable.img_menu_pdf_merger_1797463345762,
+                badgeText = if (isEn) "Merge PDF" else "Gabung PDF",
+                badgeBg = Color(0xFFFEE2E2),
+                badgeColor = Color(0xFFB91C1C),
+                bgGradient = listOf(Color(0xFFFFF1F2), Color(0xFFFFE4E6)),
+                borderColor = Color(0xFFFECDD3),
+                onClick = onOpenPdfMerger,
+                testTag = "card_alat_pdf_merger",
+                modifier = Modifier.weight(1f)
+            )
+
+            CartoonMenuCard(
+                title = if (isEn) "Compress PDF" else "Kompres PDF",
+                subtitle = if (isEn) "Shrink size for WA & portal" else "Perkecil ukuran MB file",
+                imageRes = R.drawable.menu_pdf_compress_1797475367238,
+                badgeText = if (isEn) "Reduce MB" else "Hemat Kuota",
+                badgeBg = Color(0xFFFEF3C7),
+                badgeColor = Color(0xFFB45309),
+                bgGradient = listOf(Color(0xFFFFFBEB), Color(0xFFFEF3C7)),
+                borderColor = Color(0xFFFDE68A),
+                onClick = onOpenPdfCompress,
+                testTag = "card_alat_pdf_compress",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    item {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CartoonMenuCard(
+                title = if (isEn) "Split & Arrange" else "Pisah & Atur PDF",
+                subtitle = if (isEn) "Pick, delete & rotate pages" else "Pilih, hapus & putar halaman",
+                imageRes = R.drawable.menu_pdf_split_1797475367206,
+                badgeText = if (isEn) "Split & Rotate" else "Pisah Halaman",
+                badgeBg = Color(0xFFE0F2FE),
+                badgeColor = Color(0xFF0369A1),
+                bgGradient = listOf(Color(0xFFF0F9FF), Color(0xFFE0F2FE)),
+                borderColor = Color(0xFFBAE6FD),
+                onClick = onOpenPdfSplit,
+                testTag = "card_alat_pdf_split",
+                modifier = Modifier.weight(1f)
+            )
+
+            CartoonMenuCard(
+                title = if (isEn) "PDF to Images" else "PDF ke Gambar",
+                subtitle = if (isEn) "Save pages as JPG to gallery" else "Ekspor halaman ke Galeri",
+                imageRes = R.drawable.menu_pdf_images_1797475369262,
+                badgeText = "JPG Galeri",
+                badgeBg = Color(0xFFD1FAE5),
+                badgeColor = Color(0xFF047857),
+                bgGradient = listOf(Color(0xFFECFDF5), Color(0xFFD1FAE5)),
+                borderColor = Color(0xFFA7F3D0),
+                onClick = onOpenPdfToImages,
+                testTag = "card_alat_pdf_to_img",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    item {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CartoonMenuCard(
+                title = if (isEn) "Images to PDF" else "Foto ke PDF",
+                subtitle = if (isEn) "Convert gallery photos to PDF" else "Susun foto galeri jadi PDF",
+                imageRes = R.drawable.menu_images_pdf_1797475368096,
+                badgeText = if (isEn) "Gallery -> PDF" else "Galeri -> PDF",
+                badgeBg = Color(0xFFEDE9FE),
+                badgeColor = Color(0xFF5B21B6),
+                bgGradient = listOf(Color(0xFFF5F3FF), Color(0xFFEDE9FE)),
+                borderColor = Color(0xFFDDD6FE),
+                onClick = onOpenImagesToPdf,
+                testTag = "card_alat_img_to_pdf",
+                modifier = Modifier.weight(1f)
+            )
+
+            CartoonMenuCard(
+                title = if (isEn) "Sign PDF" else "Tanda Tangan PDF",
+                subtitle = if (isEn) "Draw signature & stamp page" else "Tanda tangan & stempel HP",
+                imageRes = R.drawable.menu_pdf_sign_1797475367952,
+                badgeText = if (isEn) "Sign & Stamp" else "TTD & Stempel",
+                badgeBg = Color(0xFFDBEAFE),
+                badgeColor = Color(0xFF1D4ED8),
+                bgGradient = listOf(Color(0xFFEFF6FF), Color(0xFFDBEAFE)),
+                borderColor = Color(0xFFBFDBFE),
+                onClick = onOpenPdfSign,
+                testTag = "card_alat_pdf_sign",
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 
     item {
@@ -244,122 +373,20 @@ fun LazyListScope.alatCategoryItems(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isEn) "Local Utilities Hub" else "Pusat Alat & Utilitas",
+                        text = if (isEn) "Local Utilities Hub" else "Pusat Alat & Pengolah PDF",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = if (isEn) {
-                            "Use Cam Scanner & PDF Merger directly on your device."
+                            "All PDF tools process offline on your phone and download straight to device storage without saving to any database."
                         } else {
-                            "Gunakan Cam Scanner & PDF Merger langsung dari perangkat masing-masing."
+                            "Seluruh alat pengolah PDF diproses lokal di HP dan hasilnya langsung didownload ke perangkat tanpa disimpan ke database."
                         },
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PdfMergerFeaturedCard(
-    isEn: Boolean,
-    onClick: () -> Unit
-) {
-    ElevatedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .testTag("card_alat_pdf_merger"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brush.horizontalGradient(listOf(Color(0xFFFFF1F2), Color(0xFFFFE4E6))))
-                .border(1.dp, Color(0xFFFECDD3), RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .shadow(4.dp, CircleShape, spotColor = Color(0xFFDC2626).copy(alpha = 0.28f))
-                    .clip(CircleShape)
-                    .background(Color.White),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_menu_pdf_merger_1797463345762),
-                    contentDescription = "PDF Merger",
-                    modifier = Modifier.size(54.dp),
-                    contentScale = ContentScale.Crop
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "PDF Merger",
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFFFEE2E2)
-                    ) {
-                        Text(
-                            text = if (isEn) "Device Only" else "Tanpa Database",
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFB91C1C),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-                Text(
-                    text = if (isEn) {
-                        "Combine 2 or more PDF files locally & download directly to your phone"
-                    } else {
-                        "Gabungkan 2+ file PDF di perangkat & download langsung ke HP"
-                    },
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Surface(
-                shape = CircleShape,
-                color = Color(0xFFDC2626).copy(alpha = 0.12f),
-                modifier = Modifier.size(36.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.MergeType,
-                        contentDescription = null,
-                        tint = Color(0xFFB91C1C),
-                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -413,7 +440,12 @@ fun ParentAlatHubOverlay(
     scanRecords: List<CamScanRecord>,
     onDismiss: () -> Unit,
     onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit,
-    onOpenPdfMerger: () -> Unit = {}
+    onOpenPdfMerger: () -> Unit = {},
+    onOpenPdfCompress: () -> Unit = {},
+    onOpenPdfSplit: () -> Unit = {},
+    onOpenPdfToImages: () -> Unit = {},
+    onOpenImagesToPdf: () -> Unit = {},
+    onOpenPdfSign: () -> Unit = {}
 ) {
     if (visible) {
         BackHandler { onDismiss() }
@@ -612,7 +644,12 @@ fun ParentAlatHubOverlay(
                                 isEn = isEn,
                                 scanRecords = scanRecords,
                                 onOpenCamScanner = onOpenCamScanner,
-                                onOpenPdfMerger = onOpenPdfMerger
+                                onOpenPdfMerger = onOpenPdfMerger,
+                                onOpenPdfCompress = onOpenPdfCompress,
+                                onOpenPdfSplit = onOpenPdfSplit,
+                                onOpenPdfToImages = onOpenPdfToImages,
+                                onOpenImagesToPdf = onOpenImagesToPdf,
+                                onOpenPdfSign = onOpenPdfSign
                             )
                         }
                     }
