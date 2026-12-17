@@ -161,6 +161,7 @@ class MainActivity : ComponentActivity() {
         NotificationHelper.createNotificationChannel(applicationContext)
         NotificationHelper.createParentNotificationChannel(applicationContext)
         NotificationHelper.createWaliNotificationChannel(applicationContext)
+        com.example.util.DownloadNotificationHelper.ensureChannel(applicationContext)
         TopOnAdManager.init(this)
         inAppUpdateCoordinator = InAppUpdateCoordinator(applicationContext).also { coordinator ->
             coordinator.registerListener()

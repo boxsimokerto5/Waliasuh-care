@@ -213,80 +213,100 @@ object PdfToolboxHelper {
             val finalDisplayName = "${safeBase}_$suffix.pdf"
             val tempFile = File(cacheDir, "$TEMP_PREFIX$finalDisplayName")
 
-            val outPdf = PdfDocument()
-            var renderedPages = 0
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "Compress PDF" else "Kompres PDF",
+                isEn = isEn,
+                initialTotalSteps = source.pageCount.coerceAtLeast(1)
+            )
             try {
-                openDescriptor(context, source, isEn).use { pfd ->
-                    PdfRenderer(pfd).use { renderer ->
-                        val total = renderer.pageCount.coerceAtLeast(1)
-                        for (idx in 0 until renderer.pageCount) {
-                            val srcPage = renderer.openPage(idx)
-                            val w = srcPage.width.coerceAtLeast(1)
-                            val h = srcPage.height.coerceAtLeast(1)
-                            val scale = (level.maxSidePx.toFloat() / max(w, h).toFloat()).coerceAtMost(1.8f)
-                            val tw = (w * scale).roundToInt().coerceIn(120, level.maxSidePx)
-                            val th = (h * scale).roundToInt().coerceIn(120, level.maxSidePx)
-                            val rawBitmap = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
-                            try {
-                                rawBitmap.eraseColor(Color.WHITE)
-                                srcPage.render(rawBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                            } finally {
-                                srcPage.close()
-                            }
+                val outPdf = PdfDocument()
+                var renderedPages = 0
+                try {
+                    openDescriptor(context, source, isEn).use { pfd ->
+                        PdfRenderer(pfd).use { renderer ->
+                            val total = renderer.pageCount.coerceAtLeast(1)
+                            for (idx in 0 until renderer.pageCount) {
+                                val srcPage = renderer.openPage(idx)
+                                val w = srcPage.width.coerceAtLeast(1)
+                                val h = srcPage.height.coerceAtLeast(1)
+                                val scale = (level.maxSidePx.toFloat() / max(w, h).toFloat()).coerceAtMost(1.8f)
+                                val tw = (w * scale).roundToInt().coerceIn(120, level.maxSidePx)
+                                val th = (h * scale).roundToInt().coerceIn(120, level.maxSidePx)
+                                val rawBitmap = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
+                                try {
+                                    rawBitmap.eraseColor(Color.WHITE)
+                                    srcPage.render(rawBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                                } finally {
+                                    srcPage.close()
+                                }
 
-                            val jpegBytes = ByteArrayOutputStream().use { baos ->
-                                rawBitmap.compress(Bitmap.CompressFormat.JPEG, level.jpegQuality, baos)
-                                rawBitmap.recycle()
-                                baos.toByteArray()
-                            }
-                            val compressedBmp = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
-                                ?: error(if (isEn) "Failed to re-encode page ${idx + 1}" else "Gagal memproses halaman ${idx + 1}")
+                                val jpegBytes = ByteArrayOutputStream().use { baos ->
+                                    rawBitmap.compress(Bitmap.CompressFormat.JPEG, level.jpegQuality, baos)
+                                    rawBitmap.recycle()
+                                    baos.toByteArray()
+                                }
+                                val compressedBmp = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
+                                    ?: error(if (isEn) "Failed to re-encode page ${idx + 1}" else "Gagal memproses halaman ${idx + 1}")
 
-                            renderedPages++
-                            val pageInfo = PdfDocument.PageInfo.Builder(
-                                compressedBmp.width.coerceAtLeast(1),
-                                compressedBmp.height.coerceAtLeast(1),
-                                renderedPages
-                            ).create()
-                            val outPage = outPdf.startPage(pageInfo)
-                            try {
-                                outPage.canvas.drawColor(Color.WHITE)
-                                outPage.canvas.drawBitmap(compressedBmp, 0f, 0f, null)
-                            } finally {
-                                outPdf.finishPage(outPage)
-                                compressedBmp.recycle()
+                                renderedPages++
+                                val pageInfo = PdfDocument.PageInfo.Builder(
+                                    compressedBmp.width.coerceAtLeast(1),
+                                    compressedBmp.height.coerceAtLeast(1),
+                                    renderedPages
+                                ).create()
+                                val outPage = outPdf.startPage(pageInfo)
+                                try {
+                                    outPage.canvas.drawColor(Color.WHITE)
+                                    outPage.canvas.drawBitmap(compressedBmp, 0f, 0f, null)
+                                } finally {
+                                    outPdf.finishPage(outPage)
+                                    compressedBmp.recycle()
+                                }
+                                onProgress(renderedPages, total)
+                                notifSession.updateProgress(renderedPages, total, if (isEn) "pages" else "hal")
                             }
-                            onProgress(renderedPages, total)
                         }
                     }
+                    FileOutputStream(tempFile).use { fos -> outPdf.writeTo(fos) }
+                } finally {
+                    outPdf.close()
                 }
-                FileOutputStream(tempFile).use { fos -> outPdf.writeTo(fos) }
-            } finally {
-                outPdf.close()
-            }
 
-            if (!tempFile.exists() || tempFile.length() <= 0L) {
-                error(if (isEn) "Failed to build compressed PDF." else "Gagal membuat PDF terkompresi.")
-            }
+                if (!tempFile.exists() || tempFile.length() <= 0L) {
+                    error(if (isEn) "Failed to build compressed PDF." else "Gagal membuat PDF terkompresi.")
+                }
 
-            val savedLabel = savePdfToDeviceDownloads(context, finalDisplayName, tempFile)
-            val originalSize = source.sizeBytes.coerceAtLeast(tempFile.length())
-            val newSize = tempFile.length()
-            val savedPct = if (originalSize > 0L && newSize < originalSize) {
-                (((originalSize - newSize) * 100.0) / originalSize).roundToInt().coerceIn(0, 99)
-            } else {
-                0
-            }
+                val savedLabel = savePdfToDeviceDownloads(context, finalDisplayName, tempFile)
+                val originalSize = source.sizeBytes.coerceAtLeast(tempFile.length())
+                val newSize = tempFile.length()
+                val savedPct = if (originalSize > 0L && newSize < originalSize) {
+                    (((originalSize - newSize) * 100.0) / originalSize).roundToInt().coerceIn(0, 99)
+                } else {
+                    0
+                }
 
-            PdfCompressionOutputResult(
-                cachePdfFile = tempFile,
-                savedLocationLabel = savedLabel,
-                fileName = finalDisplayName,
-                originalSizeBytes = source.sizeBytes,
-                compressedSizeBytes = newSize,
-                totalPages = renderedPages,
-                savedPercent = savedPct
-            )
+                notifSession.complete(
+                    fileName = finalDisplayName,
+                    savedLocationLabel = savedLabel,
+                    previewFile = tempFile,
+                    mimeType = "application/pdf",
+                    extraSummary = "${PdfMergerHelper.formatFileSize(newSize)} ($savedPct% ${if (isEn) "smaller" else "lebih hemat"})"
+                )
+
+                PdfCompressionOutputResult(
+                    cachePdfFile = tempFile,
+                    savedLocationLabel = savedLabel,
+                    fileName = finalDisplayName,
+                    originalSizeBytes = source.sizeBytes,
+                    compressedSizeBytes = newSize,
+                    totalPages = renderedPages,
+                    savedPercent = savedPct
+                )
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
+            }
         }
     }
 
@@ -308,50 +328,69 @@ object PdfToolboxHelper {
             val finalDisplayName = "${safeBase}_$suffix.pdf"
             val tempFile = File(cacheDir, "$TEMP_PREFIX$finalDisplayName")
 
-            val outPdf = PdfDocument()
-            var written = 0
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "Arrange PDF" else "Atur Halaman PDF",
+                isEn = isEn,
+                initialTotalSteps = pageSpecs.size.coerceAtLeast(1)
+            )
             try {
-                openDescriptor(context, source, isEn).use { pfd ->
-                    PdfRenderer(pfd).use { renderer ->
-                        val total = pageSpecs.size
-                        pageSpecs.forEach { spec ->
-                            if (spec.originalZeroIndex !in 0 until renderer.pageCount) return@forEach
-                            val rendered = renderTransformedPageBitmap(renderer, spec.originalZeroIndex, spec.rotationDegrees)
-                            written++
-                            val pageInfo = PdfDocument.PageInfo.Builder(
-                                rendered.width.coerceAtLeast(1),
-                                rendered.height.coerceAtLeast(1),
-                                written
-                            ).create()
-                            val outPage = outPdf.startPage(pageInfo)
-                            try {
-                                outPage.canvas.drawColor(Color.WHITE)
-                                outPage.canvas.drawBitmap(rendered, 0f, 0f, null)
-                            } finally {
-                                outPdf.finishPage(outPage)
-                                rendered.recycle()
+                val outPdf = PdfDocument()
+                var written = 0
+                try {
+                    openDescriptor(context, source, isEn).use { pfd ->
+                        PdfRenderer(pfd).use { renderer ->
+                            val total = pageSpecs.size
+                            pageSpecs.forEach { spec ->
+                                if (spec.originalZeroIndex !in 0 until renderer.pageCount) return@forEach
+                                val rendered = renderTransformedPageBitmap(renderer, spec.originalZeroIndex, spec.rotationDegrees)
+                                written++
+                                val pageInfo = PdfDocument.PageInfo.Builder(
+                                    rendered.width.coerceAtLeast(1),
+                                    rendered.height.coerceAtLeast(1),
+                                    written
+                                ).create()
+                                val outPage = outPdf.startPage(pageInfo)
+                                try {
+                                    outPage.canvas.drawColor(Color.WHITE)
+                                    outPage.canvas.drawBitmap(rendered, 0f, 0f, null)
+                                } finally {
+                                    outPdf.finishPage(outPage)
+                                    rendered.recycle()
+                                }
+                                onProgress(written, total)
+                                notifSession.updateProgress(written, total, if (isEn) "pages" else "hal")
                             }
-                            onProgress(written, total)
                         }
                     }
+                    if (written <= 0) {
+                        error(if (isEn) "No valid pages selected." else "Tidak ada halaman valid yang dipilih.")
+                    }
+                    FileOutputStream(tempFile).use { fos -> outPdf.writeTo(fos) }
+                } finally {
+                    outPdf.close()
                 }
-                if (written <= 0) {
-                    error(if (isEn) "No valid pages selected." else "Tidak ada halaman valid yang dipilih.")
-                }
-                FileOutputStream(tempFile).use { fos -> outPdf.writeTo(fos) }
-            } finally {
-                outPdf.close()
-            }
 
-            val savedLabel = savePdfToDeviceDownloads(context, finalDisplayName, tempFile)
-            PdfMergeOutputResult(
-                cachePdfFile = tempFile,
-                savedLocationLabel = savedLabel,
-                fileName = finalDisplayName,
-                totalFilesMerged = 1,
-                totalPages = written,
-                outputSizeBytes = tempFile.length()
-            )
+                val savedLabel = savePdfToDeviceDownloads(context, finalDisplayName, tempFile)
+                notifSession.complete(
+                    fileName = finalDisplayName,
+                    savedLocationLabel = savedLabel,
+                    previewFile = tempFile,
+                    mimeType = "application/pdf",
+                    extraSummary = "$written ${if (isEn) "pages" else "halaman"} • ${PdfMergerHelper.formatFileSize(tempFile.length())}"
+                )
+                PdfMergeOutputResult(
+                    cachePdfFile = tempFile,
+                    savedLocationLabel = savedLabel,
+                    fileName = finalDisplayName,
+                    totalFilesMerged = 1,
+                    totalPages = written,
+                    outputSizeBytes = tempFile.length()
+                )
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
+            }
         }
     }
 
@@ -373,49 +412,67 @@ object PdfToolboxHelper {
             val outFiles = mutableListOf<File>()
             val outLabels = mutableListOf<String>()
 
-            openDescriptor(context, source, isEn).use { pfd ->
-                PdfRenderer(pfd).use { renderer ->
-                    val total = pageSpecs.size
-                    pageSpecs.forEachIndexed { idx, spec ->
-                        if (spec.originalZeroIndex !in 0 until renderer.pageCount) return@forEachIndexed
-                        val singleName = "${safeBase}_Hal${spec.originalZeroIndex + 1}_$suffix.pdf"
-                        val tempFile = File(cacheDir, "$TEMP_PREFIX$singleName")
-                        val doc = PdfDocument()
-                        try {
-                            val rendered = renderTransformedPageBitmap(renderer, spec.originalZeroIndex, spec.rotationDegrees)
-                            val info = PdfDocument.PageInfo.Builder(
-                                rendered.width.coerceAtLeast(1),
-                                rendered.height.coerceAtLeast(1),
-                                1
-                            ).create()
-                            val outPage = doc.startPage(info)
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "Split PDF" else "Pisah Halaman PDF",
+                isEn = isEn,
+                initialTotalSteps = pageSpecs.size.coerceAtLeast(1)
+            )
+            try {
+                openDescriptor(context, source, isEn).use { pfd ->
+                    PdfRenderer(pfd).use { renderer ->
+                        val total = pageSpecs.size
+                        pageSpecs.forEachIndexed { idx, spec ->
+                            if (spec.originalZeroIndex !in 0 until renderer.pageCount) return@forEachIndexed
+                            val singleName = "${safeBase}_Hal${spec.originalZeroIndex + 1}_$suffix.pdf"
+                            val tempFile = File(cacheDir, "$TEMP_PREFIX$singleName")
+                            val doc = PdfDocument()
                             try {
-                                outPage.canvas.drawColor(Color.WHITE)
-                                outPage.canvas.drawBitmap(rendered, 0f, 0f, null)
+                                val rendered = renderTransformedPageBitmap(renderer, spec.originalZeroIndex, spec.rotationDegrees)
+                                val info = PdfDocument.PageInfo.Builder(
+                                    rendered.width.coerceAtLeast(1),
+                                    rendered.height.coerceAtLeast(1),
+                                    1
+                                ).create()
+                                val outPage = doc.startPage(info)
+                                try {
+                                    outPage.canvas.drawColor(Color.WHITE)
+                                    outPage.canvas.drawBitmap(rendered, 0f, 0f, null)
+                                } finally {
+                                    doc.finishPage(outPage)
+                                    rendered.recycle()
+                                }
+                                FileOutputStream(tempFile).use { fos -> doc.writeTo(fos) }
                             } finally {
-                                doc.finishPage(outPage)
-                                rendered.recycle()
+                                doc.close()
                             }
-                            FileOutputStream(tempFile).use { fos -> doc.writeTo(fos) }
-                        } finally {
-                            doc.close()
+                            if (tempFile.exists() && tempFile.length() > 0L) {
+                                outFiles.add(tempFile)
+                                outLabels.add(savePdfToDeviceDownloads(context, singleName, tempFile))
+                            }
+                            onProgress(idx + 1, total)
+                            notifSession.updateProgress(idx + 1, total, if (isEn) "files" else "file")
                         }
-                        if (tempFile.exists() && tempFile.length() > 0L) {
-                            outFiles.add(tempFile)
-                            outLabels.add(savePdfToDeviceDownloads(context, singleName, tempFile))
-                        }
-                        onProgress(idx + 1, total)
                     }
                 }
+                if (outFiles.isEmpty()) {
+                    error(if (isEn) "No PDF pages could be split." else "Tidak ada halaman PDF yang berhasil dipisah.")
+                }
+                notifSession.complete(
+                    fileName = "${safeBase}_$suffix (${outFiles.size} PDF)",
+                    savedLocationLabel = outLabels.firstOrNull() ?: "Download/WaliAsuhCare",
+                    previewFile = outFiles.firstOrNull(),
+                    mimeType = "application/pdf"
+                )
+                PdfSplitBatchResult(
+                    cachePdfFiles = outFiles,
+                    savedLocationLabels = outLabels,
+                    totalPagesExported = outFiles.size
+                )
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
             }
-            if (outFiles.isEmpty()) {
-                error(if (isEn) "No PDF pages could be split." else "Tidak ada halaman PDF yang berhasil dipisah.")
-            }
-            PdfSplitBatchResult(
-                cachePdfFiles = outFiles,
-                savedLocationLabels = outLabels,
-                totalPagesExported = outFiles.size
-            )
         }
     }
 
@@ -440,53 +497,72 @@ object PdfToolboxHelper {
             val savedFiles = mutableListOf<File>()
             var gallerySavedCount = 0
 
-            openDescriptor(context, source, isEn).use { pfd ->
-                PdfRenderer(pfd).use { renderer ->
-                    val validIndices = selectedZeroIndices.filter { it in 0 until renderer.pageCount }
-                    if (validIndices.isEmpty()) {
-                        error(if (isEn) "Selected pages are invalid." else "Halaman terpilih tidak valid.")
-                    }
-                    validIndices.forEachIndexed { orderIdx, pageIdx ->
-                        val page = renderer.openPage(pageIdx)
-                        val bmp = try {
-                            val w = page.width.coerceAtLeast(1)
-                            val h = page.height.coerceAtLeast(1)
-                            val scale = (maxSide.toFloat() / max(w, h).toFloat()).coerceAtMost(2.5f)
-                            val tw = (w * scale).roundToInt().coerceIn(1, maxSide)
-                            val th = (h * scale).roundToInt().coerceIn(1, maxSide)
-                            Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888).also { bitmap ->
-                                bitmap.eraseColor(Color.WHITE)
-                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "PDF to Images" else "PDF ke Gambar",
+                isEn = isEn,
+                initialTotalSteps = selectedZeroIndices.size.coerceAtLeast(1)
+            )
+            try {
+                openDescriptor(context, source, isEn).use { pfd ->
+                    PdfRenderer(pfd).use { renderer ->
+                        val validIndices = selectedZeroIndices.filter { it in 0 until renderer.pageCount }
+                        if (validIndices.isEmpty()) {
+                            error(if (isEn) "Selected pages are invalid." else "Halaman terpilih tidak valid.")
+                        }
+                        validIndices.forEachIndexed { orderIdx, pageIdx ->
+                            val page = renderer.openPage(pageIdx)
+                            val bmp = try {
+                                val w = page.width.coerceAtLeast(1)
+                                val h = page.height.coerceAtLeast(1)
+                                val scale = (maxSide.toFloat() / max(w, h).toFloat()).coerceAtMost(2.5f)
+                                val tw = (w * scale).roundToInt().coerceIn(1, maxSide)
+                                val th = (h * scale).roundToInt().coerceIn(1, maxSide)
+                                Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888).also { bitmap ->
+                                    bitmap.eraseColor(Color.WHITE)
+                                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                                }
+                            } finally {
+                                page.close()
                             }
-                        } finally {
-                            page.close()
-                        }
 
-                        val fileName = "${safeBase}_Hal${pageIdx + 1}_$stamp.jpg"
-                        val cacheImg = File(cacheDir, fileName)
-                        FileOutputStream(cacheImg).use { fos ->
-                            bmp.compress(Bitmap.CompressFormat.JPEG, quality, fos)
-                        }
-                        bmp.recycle()
+                            val fileName = "${safeBase}_Hal${pageIdx + 1}_$stamp.jpg"
+                            val cacheImg = File(cacheDir, fileName)
+                            FileOutputStream(cacheImg).use { fos ->
+                                bmp.compress(Bitmap.CompressFormat.JPEG, quality, fos)
+                            }
+                            bmp.recycle()
 
-                        if (cacheImg.exists() && cacheImg.length() > 0L) {
-                            savedFiles.add(cacheImg)
-                            saveJpgToGalleryPictures(context, fileName, cacheImg)
-                            gallerySavedCount++
+                            if (cacheImg.exists() && cacheImg.length() > 0L) {
+                                savedFiles.add(cacheImg)
+                                saveJpgToGalleryPictures(context, fileName, cacheImg)
+                                gallerySavedCount++
+                            }
+                            onProgress(orderIdx + 1, validIndices.size)
+                            notifSession.updateProgress(orderIdx + 1, validIndices.size, "JPG")
                         }
-                        onProgress(orderIdx + 1, validIndices.size)
                     }
                 }
-            }
 
-            if (gallerySavedCount <= 0) {
-                error(if (isEn) "Failed to export PDF pages." else "Gagal mengekspor halaman PDF ke gambar.")
+                if (gallerySavedCount <= 0) {
+                    error(if (isEn) "Failed to export PDF pages." else "Gagal mengekspor halaman PDF ke gambar.")
+                }
+                val locationLabel = "Pictures/WaliAsuhCare ($gallerySavedCount JPG)"
+                notifSession.complete(
+                    fileName = if (gallerySavedCount == 1) savedFiles.first().name else "${safeBase}_$stamp ($gallerySavedCount JPG)",
+                    savedLocationLabel = locationLabel,
+                    previewFile = savedFiles.firstOrNull(),
+                    mimeType = "image/jpeg"
+                )
+                PdfToImagesOutputResult(
+                    cacheImageFiles = savedFiles,
+                    savedCount = gallerySavedCount,
+                    savedLocationLabel = locationLabel
+                )
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
             }
-            PdfToImagesOutputResult(
-                cacheImageFiles = savedFiles,
-                savedCount = gallerySavedCount,
-                savedLocationLabel = "Pictures/WaliAsuhCare ($gallerySavedCount JPG)"
-            )
         }
     }
 
@@ -529,71 +605,90 @@ object PdfToolboxHelper {
             val finalDisplayName = "${safeBase}_$suffix.pdf"
             val tempFile = File(cacheDir, "$TEMP_PREFIX$finalDisplayName")
 
-            val outPdf = PdfDocument()
-            var pagesWritten = 0
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            try {
-                images.forEachIndexed { idx, img ->
-                    val bitmap = decodeUriBitmap(context, img.uri, maxSidePx = 1800) ?: return@forEachIndexed
-                    pagesWritten++
-                    try {
-                        if (pageMode == ImageToPdfPageMode.A4_PORTRAIT) {
-                            val pageInfo = PdfDocument.PageInfo.Builder(A4_WIDTH_PX, A4_HEIGHT_PX, pagesWritten).create()
-                            val page = outPdf.startPage(pageInfo)
-                            try {
-                                page.canvas.drawColor(Color.WHITE)
-                                val margin = 52f
-                                val availW = A4_WIDTH_PX - margin * 2f
-                                val availH = A4_HEIGHT_PX - margin * 2f
-                                val fitScale = minOf(availW / bitmap.width.toFloat(), availH / bitmap.height.toFloat())
-                                val drawW = bitmap.width * fitScale
-                                val drawH = bitmap.height * fitScale
-                                val left = (A4_WIDTH_PX - drawW) / 2f
-                                val top = (A4_HEIGHT_PX - drawH) / 2f
-                                page.canvas.drawBitmap(
-                                    bitmap,
-                                    null,
-                                    RectF(left, top, left + drawW, top + drawH),
-                                    paint
-                                )
-                            } finally {
-                                outPdf.finishPage(page)
-                            }
-                        } else {
-                            val pw = bitmap.width.coerceAtLeast(100)
-                            val ph = bitmap.height.coerceAtLeast(100)
-                            val pageInfo = PdfDocument.PageInfo.Builder(pw, ph, pagesWritten).create()
-                            val page = outPdf.startPage(pageInfo)
-                            try {
-                                page.canvas.drawColor(Color.WHITE)
-                                page.canvas.drawBitmap(bitmap, 0f, 0f, paint)
-                            } finally {
-                                outPdf.finishPage(page)
-                            }
-                        }
-                    } finally {
-                        bitmap.recycle()
-                    }
-                    onProgress(idx + 1, images.size)
-                }
-
-                if (pagesWritten <= 0) {
-                    error(if (isEn) "Unable to decode selected images." else "Gambar yang dipilih tidak dapat diproses.")
-                }
-                FileOutputStream(tempFile).use { fos -> outPdf.writeTo(fos) }
-            } finally {
-                outPdf.close()
-            }
-
-            val savedLabel = savePdfToDeviceDownloads(context, finalDisplayName, tempFile)
-            PdfMergeOutputResult(
-                cachePdfFile = tempFile,
-                savedLocationLabel = savedLabel,
-                fileName = finalDisplayName,
-                totalFilesMerged = images.size,
-                totalPages = pagesWritten,
-                outputSizeBytes = tempFile.length()
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "Images to PDF" else "Foto ke PDF",
+                isEn = isEn,
+                initialTotalSteps = images.size.coerceAtLeast(1)
             )
+            try {
+                val outPdf = PdfDocument()
+                var pagesWritten = 0
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                try {
+                    images.forEachIndexed { idx, img ->
+                        val bitmap = decodeUriBitmap(context, img.uri, maxSidePx = 1800) ?: return@forEachIndexed
+                        pagesWritten++
+                        try {
+                            if (pageMode == ImageToPdfPageMode.A4_PORTRAIT) {
+                                val pageInfo = PdfDocument.PageInfo.Builder(A4_WIDTH_PX, A4_HEIGHT_PX, pagesWritten).create()
+                                val page = outPdf.startPage(pageInfo)
+                                try {
+                                    page.canvas.drawColor(Color.WHITE)
+                                    val margin = 52f
+                                    val availW = A4_WIDTH_PX - margin * 2f
+                                    val availH = A4_HEIGHT_PX - margin * 2f
+                                    val fitScale = minOf(availW / bitmap.width.toFloat(), availH / bitmap.height.toFloat())
+                                    val drawW = bitmap.width * fitScale
+                                    val drawH = bitmap.height * fitScale
+                                    val left = (A4_WIDTH_PX - drawW) / 2f
+                                    val top = (A4_HEIGHT_PX - drawH) / 2f
+                                    page.canvas.drawBitmap(
+                                        bitmap,
+                                        null,
+                                        RectF(left, top, left + drawW, top + drawH),
+                                        paint
+                                    )
+                                } finally {
+                                    outPdf.finishPage(page)
+                                }
+                            } else {
+                                val pw = bitmap.width.coerceAtLeast(100)
+                                val ph = bitmap.height.coerceAtLeast(100)
+                                val pageInfo = PdfDocument.PageInfo.Builder(pw, ph, pagesWritten).create()
+                                val page = outPdf.startPage(pageInfo)
+                                try {
+                                    page.canvas.drawColor(Color.WHITE)
+                                    page.canvas.drawBitmap(bitmap, 0f, 0f, paint)
+                                } finally {
+                                    outPdf.finishPage(page)
+                                }
+                            }
+                        } finally {
+                            bitmap.recycle()
+                        }
+                        onProgress(idx + 1, images.size)
+                        notifSession.updateProgress(idx + 1, images.size, if (isEn) "photos" else "foto")
+                    }
+
+                    if (pagesWritten <= 0) {
+                        error(if (isEn) "Unable to decode selected images." else "Gambar yang dipilih tidak dapat diproses.")
+                    }
+                    FileOutputStream(tempFile).use { fos -> outPdf.writeTo(fos) }
+                } finally {
+                    outPdf.close()
+                }
+
+                val savedLabel = savePdfToDeviceDownloads(context, finalDisplayName, tempFile)
+                notifSession.complete(
+                    fileName = finalDisplayName,
+                    savedLocationLabel = savedLabel,
+                    previewFile = tempFile,
+                    mimeType = "application/pdf",
+                    extraSummary = "$pagesWritten ${if (isEn) "pages" else "halaman"} • ${PdfMergerHelper.formatFileSize(tempFile.length())}"
+                )
+                PdfMergeOutputResult(
+                    cachePdfFile = tempFile,
+                    savedLocationLabel = savedLabel,
+                    fileName = finalDisplayName,
+                    totalFilesMerged = images.size,
+                    totalPages = pagesWritten,
+                    outputSizeBytes = tempFile.length()
+                )
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
+            }
         }
     }
 
@@ -620,56 +715,75 @@ object PdfToolboxHelper {
             val finalDisplayName = "${safeBase}_$suffix.pdf"
             val tempFile = File(cacheDir, "$TEMP_PREFIX$finalDisplayName")
 
-            val outPdf = PdfDocument()
-            var written = 0
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "Sign PDF" else "Tanda Tangan PDF",
+                isEn = isEn,
+                initialTotalSteps = source.pageCount.coerceAtLeast(1)
+            )
             try {
-                openDescriptor(context, source, isEn).use { pfd ->
-                    PdfRenderer(pfd).use { renderer ->
-                        val total = renderer.pageCount.coerceAtLeast(1)
-                        val safeTargetPage = placement.targetZeroBasedPage.coerceIn(0, renderer.pageCount - 1)
-                        for (idx in 0 until renderer.pageCount) {
-                            val pageBmp = renderTransformedPageBitmap(renderer, idx, 0)
-                            written++
-                            val pageInfo = PdfDocument.PageInfo.Builder(
-                                pageBmp.width.coerceAtLeast(1),
-                                pageBmp.height.coerceAtLeast(1),
-                                written
-                            ).create()
-                            val outPage = outPdf.startPage(pageInfo)
-                            try {
-                                outPage.canvas.drawColor(Color.WHITE)
-                                outPage.canvas.drawBitmap(pageBmp, 0f, 0f, null)
-                                if (idx == safeTargetPage) {
-                                    drawSignatureOverlayOnCanvas(
-                                        canvas = outPage.canvas,
-                                        pageWidth = pageBmp.width.toFloat(),
-                                        pageHeight = pageBmp.height.toFloat(),
-                                        strokes = strokes,
-                                        placement = placement
-                                    )
+                val outPdf = PdfDocument()
+                var written = 0
+                try {
+                    openDescriptor(context, source, isEn).use { pfd ->
+                        PdfRenderer(pfd).use { renderer ->
+                            val total = renderer.pageCount.coerceAtLeast(1)
+                            val safeTargetPage = placement.targetZeroBasedPage.coerceIn(0, renderer.pageCount - 1)
+                            for (idx in 0 until renderer.pageCount) {
+                                val pageBmp = renderTransformedPageBitmap(renderer, idx, 0)
+                                written++
+                                val pageInfo = PdfDocument.PageInfo.Builder(
+                                    pageBmp.width.coerceAtLeast(1),
+                                    pageBmp.height.coerceAtLeast(1),
+                                    written
+                                ).create()
+                                val outPage = outPdf.startPage(pageInfo)
+                                try {
+                                    outPage.canvas.drawColor(Color.WHITE)
+                                    outPage.canvas.drawBitmap(pageBmp, 0f, 0f, null)
+                                    if (idx == safeTargetPage) {
+                                        drawSignatureOverlayOnCanvas(
+                                            canvas = outPage.canvas,
+                                            pageWidth = pageBmp.width.toFloat(),
+                                            pageHeight = pageBmp.height.toFloat(),
+                                            strokes = strokes,
+                                            placement = placement
+                                        )
+                                    }
+                                } finally {
+                                    outPdf.finishPage(outPage)
+                                    pageBmp.recycle()
                                 }
-                            } finally {
-                                outPdf.finishPage(outPage)
-                                pageBmp.recycle()
+                                onProgress(written, total)
+                                notifSession.updateProgress(written, total, if (isEn) "pages" else "hal")
                             }
-                            onProgress(written, total)
                         }
                     }
+                    FileOutputStream(tempFile).use { fos -> outPdf.writeTo(fos) }
+                } finally {
+                    outPdf.close()
                 }
-                FileOutputStream(tempFile).use { fos -> outPdf.writeTo(fos) }
-            } finally {
-                outPdf.close()
-            }
 
-            val savedLabel = savePdfToDeviceDownloads(context, finalDisplayName, tempFile)
-            PdfMergeOutputResult(
-                cachePdfFile = tempFile,
-                savedLocationLabel = savedLabel,
-                fileName = finalDisplayName,
-                totalFilesMerged = 1,
-                totalPages = written,
-                outputSizeBytes = tempFile.length()
-            )
+                val savedLabel = savePdfToDeviceDownloads(context, finalDisplayName, tempFile)
+                notifSession.complete(
+                    fileName = finalDisplayName,
+                    savedLocationLabel = savedLabel,
+                    previewFile = tempFile,
+                    mimeType = "application/pdf",
+                    extraSummary = "$written ${if (isEn) "pages" else "halaman"} • ${PdfMergerHelper.formatFileSize(tempFile.length())}"
+                )
+                PdfMergeOutputResult(
+                    cachePdfFile = tempFile,
+                    savedLocationLabel = savedLabel,
+                    fileName = finalDisplayName,
+                    totalFilesMerged = 1,
+                    totalPages = written,
+                    outputSizeBytes = tempFile.length()
+                )
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
+            }
         }
     }
 

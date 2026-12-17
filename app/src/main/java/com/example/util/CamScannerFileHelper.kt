@@ -429,7 +429,8 @@ object CamScannerFileHelper {
         context: Context,
         title: String,
         pagePaths: List<String>,
-        singlePageIndex: Int? = null
+        singlePageIndex: Int? = null,
+        isEn: Boolean = false
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val safeName = CamScanHelper.sanitizeFileName(title)
@@ -438,100 +439,148 @@ object CamScannerFileHelper {
             } else {
                 pagePaths.indices.toList()
             }
-            var savedCount = 0
-            indices.forEach { idx ->
-                val src = File(pagePaths[idx])
-                if (!src.exists() || src.length() <= 0L) return@forEach
-                val pageSuffix = if (pagePaths.size > 1) "_Hal${idx + 1}" else ""
-                val displayName = "${safeName}${pageSuffix}_${System.currentTimeMillis() % 10000}.jpg"
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "Cam Scanner JPG" else "JPG Cam Scanner",
+                isEn = isEn,
+                initialTotalSteps = indices.size.coerceAtLeast(1)
+            )
+            try {
+                var savedCount = 0
+                var firstPreviewFile: File? = null
+                var lastDisplayName = "${safeName}.jpg"
+                indices.forEachIndexed { orderIdx, idx ->
+                    val src = File(pagePaths[idx])
+                    if (!src.exists() || src.length() <= 0L) return@forEachIndexed
+                    val pageSuffix = if (pagePaths.size > 1) "_Hal${idx + 1}" else ""
+                    val displayName = "${safeName}${pageSuffix}_${System.currentTimeMillis() % 10000}.jpg"
+                    lastDisplayName = displayName
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                    !Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
-                ) {
-                    val resolver = context.contentResolver
-                    val values = ContentValues().apply {
-                        put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
-                        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/WaliAsuhCare")
-                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                        !Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+                    ) {
+                        val resolver = context.contentResolver
+                        val values = ContentValues().apply {
+                            put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+                            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/WaliAsuhCare")
+                            put(MediaStore.Images.Media.IS_PENDING, 1)
+                        }
+                        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                            ?: error("MediaStore insert failed")
+                        try {
+                            resolver.openOutputStream(uri)?.use { out ->
+                                src.inputStream().use { input -> input.copyTo(out) }
+                            } ?: error("Cannot open stream")
+                            resolver.update(
+                                uri,
+                                ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                                null,
+                                null
+                            )
+                            if (firstPreviewFile == null) firstPreviewFile = src
+                            savedCount++
+                        } catch (e: Exception) {
+                            runCatching { resolver.delete(uri, null, null) }
+                            throw e
+                        }
+                    } else {
+                        val dir = File(
+                            context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir,
+                            "WaliAsuhCare"
+                        ).apply { mkdirs() }
+                        val dest = File(dir, displayName)
+                        src.copyTo(dest, overwrite = true)
+                        if (dest.exists() && dest.length() > 0L) {
+                            if (firstPreviewFile == null) firstPreviewFile = src
+                            savedCount++
+                        }
                     }
-                    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                        ?: error("MediaStore insert failed")
-                    try {
-                        resolver.openOutputStream(uri)?.use { out ->
-                            src.inputStream().use { input -> input.copyTo(out) }
-                        } ?: error("Cannot open stream")
-                        resolver.update(
-                            uri,
-                            ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
-                            null,
-                            null
-                        )
-                        savedCount++
-                    } catch (e: Exception) {
-                        runCatching { resolver.delete(uri, null, null) }
-                        throw e
-                    }
-                } else {
-                    val dir = File(
-                        context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir,
-                        "WaliAsuhCare"
-                    ).apply { mkdirs() }
-                    val dest = File(dir, displayName)
-                    src.copyTo(dest, overwrite = true)
-                    if (dest.exists() && dest.length() > 0L) savedCount++
+                    notifSession.updateProgress(
+                        orderIdx + 1,
+                        indices.size.coerceAtLeast(1),
+                        if (isEn) "photos" else "foto"
+                    )
                 }
+                if (savedCount <= 0) error("Tidak ada file gambar valid")
+                notifSession.complete(
+                    fileName = if (savedCount == 1) lastDisplayName else "$safeName ($savedCount JPG)",
+                    savedLocationLabel = "Pictures/WaliAsuhCare",
+                    previewFile = firstPreviewFile,
+                    mimeType = "image/jpeg"
+                )
+                savedCount
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
             }
-            if (savedCount <= 0) error("Tidak ada file gambar valid")
-            savedCount
         }
     }
 
     suspend fun savePdfToDownloads(
         context: Context,
         title: String,
-        pdfFile: File
+        pdfFile: File,
+        isEn: Boolean = false
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             if (!pdfFile.exists() || pdfFile.length() <= 0L) error("File PDF tidak valid")
             val safeName = CamScanHelper.sanitizeFileName(title)
             val displayName = "${safeName}_${System.currentTimeMillis() % 10000}.pdf"
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                !Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
-            ) {
-                val resolver = context.contentResolver
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, displayName)
-                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
-                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/WaliAsuhCare")
-                    put(MediaStore.Downloads.IS_PENDING, 1)
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "Cam Scanner PDF" else "PDF Cam Scanner",
+                isEn = isEn,
+                initialTotalSteps = 1
+            )
+            try {
+                val savedLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                    !Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+                ) {
+                    val resolver = context.contentResolver
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                        put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                        put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/WaliAsuhCare")
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: error("MediaStore Downloads insert failed")
+                    try {
+                        resolver.openOutputStream(uri)?.use { out ->
+                            pdfFile.inputStream().use { input -> input.copyTo(out) }
+                        } ?: error("Cannot open stream")
+                        resolver.update(
+                            uri,
+                            ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) },
+                            null,
+                            null
+                        )
+                        "Download/WaliAsuhCare/$displayName"
+                    } catch (e: Exception) {
+                        runCatching { resolver.delete(uri, null, null) }
+                        throw e
+                    }
+                } else {
+                    val dir = File(
+                        context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
+                        "WaliAsuhCare"
+                    ).apply { mkdirs() }
+                    val dest = File(dir, displayName)
+                    pdfFile.copyTo(dest, overwrite = true)
+                    dest.absolutePath
                 }
-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: error("MediaStore Downloads insert failed")
-                try {
-                    resolver.openOutputStream(uri)?.use { out ->
-                        pdfFile.inputStream().use { input -> input.copyTo(out) }
-                    } ?: error("Cannot open stream")
-                    resolver.update(
-                        uri,
-                        ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) },
-                        null,
-                        null
-                    )
-                    "Download/WaliAsuhCare/$displayName"
-                } catch (e: Exception) {
-                    runCatching { resolver.delete(uri, null, null) }
-                    throw e
-                }
-            } else {
-                val dir = File(
-                    context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
-                    "WaliAsuhCare"
-                ).apply { mkdirs() }
-                val dest = File(dir, displayName)
-                pdfFile.copyTo(dest, overwrite = true)
-                dest.absolutePath
+                notifSession.complete(
+                    fileName = displayName,
+                    savedLocationLabel = "Download/WaliAsuhCare/$displayName",
+                    previewFile = pdfFile,
+                    mimeType = "application/pdf",
+                    extraSummary = PdfMergerHelper.formatFileSize(pdfFile.length())
+                )
+                savedLabel
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
             }
         }
     }

@@ -192,41 +192,60 @@ object LocalFieldUtilitiesHelper {
         isEn: Boolean = false
     ): Result<LocalImageOutputResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val rawSize = queryUriMetadata(context, sourceUri).second.coerceAtLeast(0L)
-            val decoded = decodeUriBitmap(context, sourceUri, maxSidePx = 2200)
-                ?: error(if (isEn) "Failed to read selected photo." else "Gagal membaca foto yang dipilih.")
-            val stamped = decoded.copy(Bitmap.Config.ARGB_8888, true).also {
-                if (it !== decoded) decoded.recycle()
-            }
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "Timestamp Photo" else "Foto Stempel Waktu",
+                isEn = isEn,
+                initialTotalSteps = 1
+            )
             try {
-                drawTimestampOverlayOnBitmap(
-                    bitmap = stamped,
-                    dateTimeText = dateTimeText,
-                    activityCaption = activityCaption,
-                    locationLabel = locationLabel,
-                    position = position,
-                    style = style
-                )
-                val cacheDir = ensureShareCacheDir(context)
-                val safeBase = PdfMergerHelper.sanitizeOutputBaseName(outputBaseName)
-                val suffix = (System.currentTimeMillis() % 10000L).toString().padStart(4, '0')
-                val displayName = "${safeBase}_$suffix.jpg"
-                val cacheFile = File(cacheDir, displayName)
-                FileOutputStream(cacheFile).use { out ->
-                    stamped.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                val rawSize = queryUriMetadata(context, sourceUri).second.coerceAtLeast(0L)
+                val decoded = decodeUriBitmap(context, sourceUri, maxSidePx = 2200)
+                    ?: error(if (isEn) "Failed to read selected photo." else "Gagal membaca foto yang dipilih.")
+                val stamped = decoded.copy(Bitmap.Config.ARGB_8888, true).also {
+                    if (it !== decoded) decoded.recycle()
                 }
-                if (!cacheFile.exists() || cacheFile.length() <= 0L) {
-                    error(if (isEn) "Failed to write stamped JPG." else "Gagal menyimpan file JPG hasil stempel.")
+                try {
+                    drawTimestampOverlayOnBitmap(
+                        bitmap = stamped,
+                        dateTimeText = dateTimeText,
+                        activityCaption = activityCaption,
+                        locationLabel = locationLabel,
+                        position = position,
+                        style = style
+                    )
+                    val cacheDir = ensureShareCacheDir(context)
+                    val safeBase = PdfMergerHelper.sanitizeOutputBaseName(outputBaseName)
+                    val suffix = (System.currentTimeMillis() % 10000L).toString().padStart(4, '0')
+                    val displayName = "${safeBase}_$suffix.jpg"
+                    val cacheFile = File(cacheDir, displayName)
+                    FileOutputStream(cacheFile).use { out ->
+                        stamped.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                    }
+                    if (!cacheFile.exists() || cacheFile.length() <= 0L) {
+                        error(if (isEn) "Failed to write stamped JPG." else "Gagal menyimpan file JPG hasil stempel.")
+                    }
+                    saveJpgToGalleryPictures(context, displayName, cacheFile)
+                    val savedLabel = "Pictures/WaliAsuhCare/$displayName"
+                    notifSession.complete(
+                        fileName = displayName,
+                        savedLocationLabel = savedLabel,
+                        previewFile = cacheFile,
+                        mimeType = "image/jpeg",
+                        extraSummary = PdfMergerHelper.formatFileSize(cacheFile.length())
+                    )
+                    LocalImageOutputResult(
+                        cacheImageFiles = listOf(cacheFile),
+                        savedLocationLabel = savedLabel,
+                        totalInputBytes = rawSize,
+                        totalOutputBytes = cacheFile.length()
+                    )
+                } finally {
+                    stamped.recycle()
                 }
-                saveJpgToGalleryPictures(context, displayName, cacheFile)
-                LocalImageOutputResult(
-                    cacheImageFiles = listOf(cacheFile),
-                    savedLocationLabel = "Pictures/WaliAsuhCare/$displayName",
-                    totalInputBytes = rawSize,
-                    totalOutputBytes = cacheFile.length()
-                )
-            } finally {
-                stamped.recycle()
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
             }
         }
     }
@@ -269,41 +288,60 @@ object LocalFieldUtilitiesHelper {
             if (activeUris.size < 2) {
                 error(if (isEn) "Pick at least 2 photos to combine." else "Pilih minimal 2 foto untuk digabung.")
             }
-            val totalIn = activeUris.sumOf { queryUriMetadata(context, it).second.coerceAtLeast(0L) }
-            val bitmaps = activeUris.mapNotNull { decodeUriBitmap(context, it, maxSidePx = 1600) }
-            if (bitmaps.size < 2) {
-                bitmaps.forEach { it.recycle() }
-                error(if (isEn) "Unable to decode selected photos." else "Foto yang dipilih tidak dapat diproses.")
-            }
-            val collage = try {
-                buildPhotoCollageBitmap(
-                    bitmaps = bitmaps,
-                    layout = layout,
-                    captions = captions,
-                    addSpacing = addSpacing,
-                    canvasWidth = 1800
-                )
-            } finally {
-                bitmaps.forEach { it.recycle() }
-            }
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "Photo Collage" else "Kolase Foto",
+                isEn = isEn,
+                initialTotalSteps = activeUris.size
+            )
             try {
-                val cacheDir = ensureShareCacheDir(context)
-                val safeBase = PdfMergerHelper.sanitizeOutputBaseName(outputBaseName)
-                val suffix = (System.currentTimeMillis() % 10000L).toString().padStart(4, '0')
-                val displayName = "${safeBase}_$suffix.jpg"
-                val cacheFile = File(cacheDir, displayName)
-                FileOutputStream(cacheFile).use { out ->
-                    collage.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                val totalIn = activeUris.sumOf { queryUriMetadata(context, it).second.coerceAtLeast(0L) }
+                val bitmaps = activeUris.mapNotNull { decodeUriBitmap(context, it, maxSidePx = 1600) }
+                if (bitmaps.size < 2) {
+                    bitmaps.forEach { it.recycle() }
+                    error(if (isEn) "Unable to decode selected photos." else "Foto yang dipilih tidak dapat diproses.")
                 }
-                saveJpgToGalleryPictures(context, displayName, cacheFile)
-                LocalImageOutputResult(
-                    cacheImageFiles = listOf(cacheFile),
-                    savedLocationLabel = "Pictures/WaliAsuhCare/$displayName",
-                    totalInputBytes = totalIn,
-                    totalOutputBytes = cacheFile.length()
-                )
-            } finally {
-                collage.recycle()
+                val collage = try {
+                    buildPhotoCollageBitmap(
+                        bitmaps = bitmaps,
+                        layout = layout,
+                        captions = captions,
+                        addSpacing = addSpacing,
+                        canvasWidth = 1800
+                    )
+                } finally {
+                    bitmaps.forEach { it.recycle() }
+                }
+                try {
+                    val cacheDir = ensureShareCacheDir(context)
+                    val safeBase = PdfMergerHelper.sanitizeOutputBaseName(outputBaseName)
+                    val suffix = (System.currentTimeMillis() % 10000L).toString().padStart(4, '0')
+                    val displayName = "${safeBase}_$suffix.jpg"
+                    val cacheFile = File(cacheDir, displayName)
+                    FileOutputStream(cacheFile).use { out ->
+                        collage.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                    }
+                    saveJpgToGalleryPictures(context, displayName, cacheFile)
+                    val savedLabel = "Pictures/WaliAsuhCare/$displayName"
+                    notifSession.complete(
+                        fileName = displayName,
+                        savedLocationLabel = savedLabel,
+                        previewFile = cacheFile,
+                        mimeType = "image/jpeg",
+                        extraSummary = PdfMergerHelper.formatFileSize(cacheFile.length())
+                    )
+                    LocalImageOutputResult(
+                        cacheImageFiles = listOf(cacheFile),
+                        savedLocationLabel = savedLabel,
+                        totalInputBytes = totalIn,
+                        totalOutputBytes = cacheFile.length()
+                    )
+                } finally {
+                    collage.recycle()
+                }
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
             }
         }
     }
@@ -320,54 +358,74 @@ object LocalFieldUtilitiesHelper {
             if (items.isEmpty()) {
                 error(if (isEn) "Select at least 1 photo first." else "Pilih minimal 1 foto terlebih dahulu.")
             }
-            val cacheDir = ensureShareCacheDir(context)
-            val safeBase = PdfMergerHelper.sanitizeOutputBaseName(outputBaseName)
-            val stamp = (System.currentTimeMillis() % 10000L).toString().padStart(4, '0')
-            val outFiles = mutableListOf<File>()
-            var totalIn = 0L
-            var totalOut = 0L
-
-            items.forEachIndexed { idx, item ->
-                val itemSize = if (item.sizeBytes > 0L) {
-                    item.sizeBytes
-                } else {
-                    queryUriMetadata(context, item.uri).second.coerceAtLeast(0L)
-                }
-                totalIn += itemSize
-
-                val bmp = decodeUriBitmap(context, item.uri, maxSidePx = preset.maxSidePx)
-                if (bmp != null) {
-                    try {
-                        val fileName = if (items.size == 1) {
-                            "${safeBase}_$stamp.jpg"
-                        } else {
-                            "${safeBase}_${idx + 1}_$stamp.jpg"
-                        }
-                        val cacheFile = File(cacheDir, fileName)
-                        FileOutputStream(cacheFile).use { out ->
-                            bmp.compress(Bitmap.CompressFormat.JPEG, preset.jpegQuality, out)
-                        }
-                        if (cacheFile.exists() && cacheFile.length() > 0L) {
-                            saveJpgToGalleryPictures(context, fileName, cacheFile)
-                            outFiles.add(cacheFile)
-                            totalOut += cacheFile.length()
-                        }
-                    } finally {
-                        bmp.recycle()
-                    }
-                }
-                onProgress(idx + 1, items.size)
-            }
-
-            if (outFiles.isEmpty()) {
-                error(if (isEn) "Failed to compress selected photos." else "Gagal mengompres foto yang dipilih.")
-            }
-            LocalImageOutputResult(
-                cacheImageFiles = outFiles,
-                savedLocationLabel = "Pictures/WaliAsuhCare (${outFiles.size} JPG)",
-                totalInputBytes = totalIn,
-                totalOutputBytes = totalOut
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "Compress Photos" else "Kompres Foto",
+                isEn = isEn,
+                initialTotalSteps = items.size
             )
+            try {
+                val cacheDir = ensureShareCacheDir(context)
+                val safeBase = PdfMergerHelper.sanitizeOutputBaseName(outputBaseName)
+                val stamp = (System.currentTimeMillis() % 10000L).toString().padStart(4, '0')
+                val outFiles = mutableListOf<File>()
+                var totalIn = 0L
+                var totalOut = 0L
+
+                items.forEachIndexed { idx, item ->
+                    val itemSize = if (item.sizeBytes > 0L) {
+                        item.sizeBytes
+                    } else {
+                        queryUriMetadata(context, item.uri).second.coerceAtLeast(0L)
+                    }
+                    totalIn += itemSize
+
+                    val bmp = decodeUriBitmap(context, item.uri, maxSidePx = preset.maxSidePx)
+                    if (bmp != null) {
+                        try {
+                            val fileName = if (items.size == 1) {
+                                "${safeBase}_$stamp.jpg"
+                            } else {
+                                "${safeBase}_${idx + 1}_$stamp.jpg"
+                            }
+                            val cacheFile = File(cacheDir, fileName)
+                            FileOutputStream(cacheFile).use { out ->
+                                bmp.compress(Bitmap.CompressFormat.JPEG, preset.jpegQuality, out)
+                            }
+                            if (cacheFile.exists() && cacheFile.length() > 0L) {
+                                saveJpgToGalleryPictures(context, fileName, cacheFile)
+                                outFiles.add(cacheFile)
+                                totalOut += cacheFile.length()
+                            }
+                        } finally {
+                            bmp.recycle()
+                        }
+                    }
+                    onProgress(idx + 1, items.size)
+                    notifSession.updateProgress(idx + 1, items.size, if (isEn) "photos" else "foto")
+                }
+
+                if (outFiles.isEmpty()) {
+                    error(if (isEn) "Failed to compress selected photos." else "Gagal mengompres foto yang dipilih.")
+                }
+                val savedLabel = "Pictures/WaliAsuhCare (${outFiles.size} JPG)"
+                notifSession.complete(
+                    fileName = if (outFiles.size == 1) outFiles.first().name else "${safeBase}_$stamp (${outFiles.size} JPG)",
+                    savedLocationLabel = savedLabel,
+                    previewFile = outFiles.firstOrNull(),
+                    mimeType = "image/jpeg",
+                    extraSummary = PdfMergerHelper.formatFileSize(totalOut)
+                )
+                LocalImageOutputResult(
+                    cacheImageFiles = outFiles,
+                    savedLocationLabel = savedLabel,
+                    totalInputBytes = totalIn,
+                    totalOutputBytes = totalOut
+                )
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
+            }
         }
     }
 
@@ -473,24 +531,43 @@ object LocalFieldUtilitiesHelper {
         runCatching {
             val bmp = generateQrBitmap(content = content, caption = caption, sizePx = 960)
                 ?: error(if (isEn) "Enter text or URL to generate QR." else "Masukkan teks atau tautan untuk membuat QR.")
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "QR Code Image" else "Gambar QR Code",
+                isEn = isEn,
+                initialTotalSteps = 1
+            )
             try {
-                val cacheDir = ensureShareCacheDir(context)
-                val safeBase = PdfMergerHelper.sanitizeOutputBaseName(outputBaseName)
-                val suffix = (System.currentTimeMillis() % 10000L).toString().padStart(4, '0')
-                val displayName = "${safeBase}_$suffix.jpg"
-                val cacheFile = File(cacheDir, displayName)
-                FileOutputStream(cacheFile).use { out ->
-                    bmp.compress(Bitmap.CompressFormat.JPEG, 95, out)
+                try {
+                    val cacheDir = ensureShareCacheDir(context)
+                    val safeBase = PdfMergerHelper.sanitizeOutputBaseName(outputBaseName)
+                    val suffix = (System.currentTimeMillis() % 10000L).toString().padStart(4, '0')
+                    val displayName = "${safeBase}_$suffix.jpg"
+                    val cacheFile = File(cacheDir, displayName)
+                    FileOutputStream(cacheFile).use { out ->
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 95, out)
+                    }
+                    saveJpgToGalleryPictures(context, displayName, cacheFile)
+                    val savedLabel = "Pictures/WaliAsuhCare/$displayName"
+                    notifSession.complete(
+                        fileName = displayName,
+                        savedLocationLabel = savedLabel,
+                        previewFile = cacheFile,
+                        mimeType = "image/jpeg",
+                        extraSummary = PdfMergerHelper.formatFileSize(cacheFile.length())
+                    )
+                    LocalImageOutputResult(
+                        cacheImageFiles = listOf(cacheFile),
+                        savedLocationLabel = savedLabel,
+                        totalInputBytes = 0L,
+                        totalOutputBytes = cacheFile.length()
+                    )
+                } finally {
+                    bmp.recycle()
                 }
-                saveJpgToGalleryPictures(context, displayName, cacheFile)
-                LocalImageOutputResult(
-                    cacheImageFiles = listOf(cacheFile),
-                    savedLocationLabel = "Pictures/WaliAsuhCare/$displayName",
-                    totalInputBytes = 0L,
-                    totalOutputBytes = cacheFile.length()
-                )
-            } finally {
-                bmp.recycle()
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
             }
         }
     }

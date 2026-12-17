@@ -205,93 +205,117 @@ object PdfMergerHelper {
             val tempCacheFile = File(cacheDir, "${CACHE_FILE_PREFIX}${finalDisplayName}")
 
             val estimatedTotalPages = sources.sumOf { it.pageCount.coerceAtLeast(1) }.coerceAtLeast(1)
+            val notifSession = DownloadNotificationHelper.begin(
+                context = context,
+                taskTitle = if (isEn) "PDF Merger" else "Gabung PDF",
+                isEn = isEn,
+                initialTotalSteps = estimatedTotalPages
+            )
             var currentPageNumber = 0
             val outPdf = PdfDocument()
 
             try {
-                sources.forEach { source ->
-                    val pfd = openDescriptorForSource(context, source, isEn)
-                    pfd.use { descriptor ->
-                        val renderer = try {
-                            PdfRenderer(descriptor)
-                        } catch (_: SecurityException) {
-                            error(
-                                if (isEn) {
-                                    "\"${source.displayName}\" is password-protected."
-                                } else {
-                                    "\"${source.displayName}\" terkunci password."
-                                }
-                            )
-                        }
-                        renderer.use { pdfRenderer ->
-                            for (pageIdx in 0 until pdfRenderer.pageCount) {
-                                val srcPage = pdfRenderer.openPage(pageIdx)
-                                val srcW = srcPage.width.coerceAtLeast(1)
-                                val srcH = srcPage.height.coerceAtLeast(1)
-                                val maxSrcSide = max(srcW, srcH).toFloat()
-                                val desiredScale = RENDER_SCALE_MULTIPLIER.coerceAtMost(
-                                    (MAX_PAGE_SIDE_PX / maxSrcSide).coerceAtLeast(1f)
+                try {
+                    sources.forEach { source ->
+                        val pfd = openDescriptorForSource(context, source, isEn)
+                        pfd.use { descriptor ->
+                            val renderer = try {
+                                PdfRenderer(descriptor)
+                            } catch (_: SecurityException) {
+                                error(
+                                    if (isEn) {
+                                        "\"${source.displayName}\" is password-protected."
+                                    } else {
+                                        "\"${source.displayName}\" terkunci password."
+                                    }
                                 )
-                                val targetW = (srcW * desiredScale).roundToInt().coerceIn(1, MAX_PAGE_SIDE_PX)
-                                val targetH = (srcH * desiredScale).roundToInt().coerceIn(1, MAX_PAGE_SIDE_PX)
+                            }
+                            renderer.use { pdfRenderer ->
+                                for (pageIdx in 0 until pdfRenderer.pageCount) {
+                                    val srcPage = pdfRenderer.openPage(pageIdx)
+                                    val srcW = srcPage.width.coerceAtLeast(1)
+                                    val srcH = srcPage.height.coerceAtLeast(1)
+                                    val maxSrcSide = max(srcW, srcH).toFloat()
+                                    val desiredScale = RENDER_SCALE_MULTIPLIER.coerceAtMost(
+                                        (MAX_PAGE_SIDE_PX / maxSrcSide).coerceAtLeast(1f)
+                                    )
+                                    val targetW = (srcW * desiredScale).roundToInt().coerceIn(1, MAX_PAGE_SIDE_PX)
+                                    val targetH = (srcH * desiredScale).roundToInt().coerceIn(1, MAX_PAGE_SIDE_PX)
 
-                                val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-                                try {
-                                    bitmap.eraseColor(Color.WHITE)
-                                    srcPage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                                } finally {
-                                    srcPage.close()
-                                }
+                                    val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                                    try {
+                                        bitmap.eraseColor(Color.WHITE)
+                                        srcPage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                                    } finally {
+                                        srcPage.close()
+                                    }
 
-                                currentPageNumber++
-                                val pageInfo = PdfDocument.PageInfo.Builder(
-                                    targetW,
-                                    targetH,
-                                    currentPageNumber
-                                ).create()
-                                val outPage = outPdf.startPage(pageInfo)
-                                try {
-                                    outPage.canvas.drawColor(Color.WHITE)
-                                    outPage.canvas.drawBitmap(bitmap, 0f, 0f, null)
-                                } finally {
-                                    outPdf.finishPage(outPage)
-                                    bitmap.recycle()
+                                    currentPageNumber++
+                                    val pageInfo = PdfDocument.PageInfo.Builder(
+                                        targetW,
+                                        targetH,
+                                        currentPageNumber
+                                    ).create()
+                                    val outPage = outPdf.startPage(pageInfo)
+                                    try {
+                                        outPage.canvas.drawColor(Color.WHITE)
+                                        outPage.canvas.drawBitmap(bitmap, 0f, 0f, null)
+                                    } finally {
+                                        outPdf.finishPage(outPage)
+                                        bitmap.recycle()
+                                    }
+                                    onProgress(currentPageNumber, estimatedTotalPages)
+                                    notifSession.updateProgress(
+                                        currentPageNumber,
+                                        estimatedTotalPages,
+                                        if (isEn) "pages" else "hal"
+                                    )
                                 }
-                                onProgress(currentPageNumber, estimatedTotalPages)
                             }
                         }
                     }
+
+                    if (currentPageNumber <= 0) {
+                        error(if (isEn) "No pages could be merged." else "Tidak ada halaman yang berhasil digabungkan.")
+                    }
+
+                    FileOutputStream(tempCacheFile).use { fos ->
+                        outPdf.writeTo(fos)
+                    }
+                } finally {
+                    outPdf.close()
                 }
 
-                if (currentPageNumber <= 0) {
-                    error(if (isEn) "No pages could be merged." else "Tidak ada halaman yang berhasil digabungkan.")
+                if (!tempCacheFile.exists() || tempCacheFile.length() <= 0L) {
+                    error(if (isEn) "Failed to write merged PDF." else "Gagal membuat file PDF gabungan.")
                 }
 
-                FileOutputStream(tempCacheFile).use { fos ->
-                    outPdf.writeTo(fos)
-                }
-            } finally {
-                outPdf.close()
+                val savedLocation = saveMergedPdfToDeviceDownloads(
+                    context = context,
+                    displayName = finalDisplayName,
+                    sourcePdf = tempCacheFile
+                )
+
+                notifSession.complete(
+                    fileName = finalDisplayName,
+                    savedLocationLabel = savedLocation,
+                    previewFile = tempCacheFile,
+                    mimeType = "application/pdf",
+                    extraSummary = "$currentPageNumber ${if (isEn) "pages" else "halaman"} • ${formatFileSize(tempCacheFile.length())}"
+                )
+
+                PdfMergeOutputResult(
+                    cachePdfFile = tempCacheFile,
+                    savedLocationLabel = savedLocation,
+                    fileName = finalDisplayName,
+                    totalFilesMerged = sources.size,
+                    totalPages = currentPageNumber,
+                    outputSizeBytes = tempCacheFile.length()
+                )
+            } catch (t: Throwable) {
+                notifSession.fail(t.message)
+                throw t
             }
-
-            if (!tempCacheFile.exists() || tempCacheFile.length() <= 0L) {
-                error(if (isEn) "Failed to write merged PDF." else "Gagal membuat file PDF gabungan.")
-            }
-
-            val savedLocation = saveMergedPdfToDeviceDownloads(
-                context = context,
-                displayName = finalDisplayName,
-                sourcePdf = tempCacheFile
-            )
-
-            PdfMergeOutputResult(
-                cachePdfFile = tempCacheFile,
-                savedLocationLabel = savedLocation,
-                fileName = finalDisplayName,
-                totalFilesMerged = sources.size,
-                totalPages = currentPageNumber,
-                outputSizeBytes = tempCacheFile.length()
-            )
         }
     }
 

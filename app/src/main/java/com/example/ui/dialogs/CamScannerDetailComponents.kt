@@ -685,7 +685,8 @@ fun CamScanDetailView(
                                     val res = CamScannerFileHelper.saveJpgsToGallery(
                                         context = context,
                                         title = record.title,
-                                        pagePaths = pagePaths
+                                        pagePaths = pagePaths,
+                                        isEn = isEn
                                     )
                                     val msg = res.fold(
                                         onSuccess = { count ->
@@ -733,7 +734,7 @@ fun CamScanDetailView(
                                         forShareCache = true
                                     )
                                     if (pdfFile != null) {
-                                        val res = CamScannerFileHelper.savePdfToDownloads(context, record.title, pdfFile)
+                                        val res = CamScannerFileHelper.savePdfToDownloads(context, record.title, pdfFile, isEn = isEn)
                                         val msg = res.fold(
                                             onSuccess = { path ->
                                                 if (isEn) "PDF saved: $path" else "PDF disimpan ke $path"
