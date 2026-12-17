@@ -2278,47 +2278,65 @@ private fun DashboardMedicalAndShiftModalsHost(
             currentUsername = currentUsername,
             currentWaliName = waliName,
             onDismiss = { modalState.showCreateDialog = false },
-            onConfirm = { student, faskes, complaint, planDate, time, escort, notes ->
+            onConfirmWithDocs = { student, faskes, complaint, planDate, time, escort, notes, docPaths, docUrls ->
                 TopOnAdManager.onUserActionClick(context)
-                viewModel.createTreatmentPlan(student, faskes, complaint, planDate, time, escort, notes)
+                viewModel.createTreatmentPlan(
+                    student = student,
+                    faskes = faskes,
+                    complaint = complaint,
+                    planDate = planDate,
+                    departureTime = time,
+                    escortName = escort,
+                    notes = notes,
+                    controlDocLocalPaths = docPaths,
+                    controlDocUrls = docUrls
+                )
                 modalState.showCreateDialog = false
             }
         )
     }
 
     selectedPlanForDetail?.let { detailRecord ->
+        val livePlanRecord = allRecords.firstOrNull { it.id == detailRecord.id } ?: detailRecord
         TreatmentPlanDetailBottomSheet(
-            record = detailRecord,
+            record = livePlanRecord,
             onDismiss = { onSetSelectedPlanForDetail(null) },
             onTreatHere = {
                 TopOnAdManager.onUserActionClick(context)
                 onSetSelectedPlanForDetail(null)
                 val uksFaskes = schoolProfile.primaryFaskesName.ifBlank { "UKS Sekolah" }
                 onSetRecordToDiagnose(
-                    detailRecord.copy(
-                        faskes = if (detailRecord.faskes.contains("UKS", ignoreCase = true)) detailRecord.faskes else uksFaskes
+                    livePlanRecord.copy(
+                        faskes = if (livePlanRecord.faskes.contains("UKS", ignoreCase = true)) livePlanRecord.faskes else uksFaskes
                     )
                 )
             },
             onDepart = {
                 TopOnAdManager.onUserActionClick(context)
                 onSetSelectedPlanForDetail(null)
-                onSetRecordToRefer(detailRecord)
+                onSetRecordToRefer(livePlanRecord)
             },
             onDiagnose = {
                 TopOnAdManager.onUserActionClick(context)
                 onSetSelectedPlanForDetail(null)
-                onSetRecordToDiagnose(detailRecord)
+                onSetRecordToDiagnose(livePlanRecord)
             },
             onEdit = {
                 TopOnAdManager.onUserActionClick(context)
                 onSetSelectedPlanForDetail(null)
-                onSetRecordPlanToEdit(detailRecord)
+                onSetRecordPlanToEdit(livePlanRecord)
             },
             onDelete = {
                 TopOnAdManager.onUserActionClick(context)
                 onSetSelectedPlanForDetail(null)
-                viewModel.deleteRecord(detailRecord)
+                viewModel.deleteRecord(livePlanRecord)
+            },
+            onUpdateControlDocs = { docPaths, docUrls ->
+                viewModel.updateMedicalControlDocuments(
+                    record = livePlanRecord,
+                    controlDocLocalPaths = docPaths,
+                    controlDocUrls = docUrls
+                )
             }
         )
     }
@@ -2333,7 +2351,7 @@ private fun DashboardMedicalAndShiftModalsHost(
             currentUsername = currentUsername,
             currentWaliName = waliName,
             onDismiss = { onSetRecordPlanToEdit(null) },
-            onConfirm = { student, faskes, complaint, planDate, time, escort, notes ->
+            onConfirmWithDocs = { student, faskes, complaint, planDate, time, escort, notes, docPaths, docUrls ->
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.editTreatmentPlan(
                     existingRecord = editingRecord,
@@ -2343,7 +2361,9 @@ private fun DashboardMedicalAndShiftModalsHost(
                     planDate = planDate,
                     departureTime = time,
                     escortName = escort,
-                    notes = notes
+                    notes = notes,
+                    controlDocLocalPaths = docPaths,
+                    controlDocUrls = docUrls
                 )
                 onSetRecordPlanToEdit(null)
             }

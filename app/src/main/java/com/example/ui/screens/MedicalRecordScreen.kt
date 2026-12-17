@@ -2129,6 +2129,44 @@ fun MedicalRecordDetailSheet(
                             }
                         }
                     }
+                } else {
+                    var liveReferralSlots by remember(
+                        record.id,
+                        record.controlDocLocalPaths,
+                        record.controlDocUrls
+                    ) {
+                        mutableStateOf(ControlDocumentHelper.extractSlots(record))
+                    }
+                    if (liveReferralSlots.isNotEmpty()) {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color(0xFF7C3AED).copy(alpha = 0.06f)
+                            ),
+                            border = BorderStroke(1.dp, Color(0xFF7C3AED).copy(alpha = 0.24f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                ControlDocumentReadOnlyPreviewCard(
+                                    slots = liveReferralSlots,
+                                    studentName = record.studentName,
+                                    recordIdHint = record.id,
+                                    isEn = isEn,
+                                    modifier = Modifier.padding(top = 0.dp),
+                                    titleOverride = if (isEn) {
+                                        "Attached Referral / Documents (${liveReferralSlots.size} page)"
+                                    } else {
+                                        "Berkas Rujukan / Lampiran (${liveReferralSlots.size} lembar)"
+                                    },
+                                    fullscreenTitlePrefixOverride = if (isEn) "Referral Document" else "Surat Rujukan",
+                                    fullscreenDownloadLabelOverride = if (isEn) "Download Document" else "Download Berkas"
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // Card 7: Riwayat Lengkap Seluruh Screening yang Mengikat pada Siswa Ini

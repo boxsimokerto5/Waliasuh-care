@@ -6778,7 +6778,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         planDate: Long,
         departureTime: String = "08:30",
         escortName: String = _waliName.value,
-        notes: String = ""
+        notes: String = "",
+        controlDocLocalPaths: String = "",
+        controlDocUrls: String = ""
     ) {
         viewModelScope.launch {
             val activeSchool = student.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
@@ -6796,6 +6798,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 status = "PLANNED",
                 escortName = if (escortName.isBlank()) _waliName.value else escortName,
                 notes = notes,
+                controlDocLocalPaths = controlDocLocalPaths,
+                controlDocUrls = controlDocUrls,
                 createdBy = activeWali
             )
             val newId = repository.insertRecord(record)
@@ -6814,9 +6818,24 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     notificationId = (newId % 100000).toInt()
                 )
             }
-            // Sinkronisasi latar belakang ke PocketBase Cloud
+            // Sinkronisasi latar belakang ke PocketBase Cloud (termasuk berkas surat rujukan jika ada)
             if (!isUnitTestEnvironment()) {
-                PocketBaseSyncManager.uploadSingleRecord(getApplication(), recordWithId, activeSchool)
+                val hasPendingDocs = com.example.util.ControlDocumentHelper.extractSlots(recordWithId)
+                    .any { it.localPath.isNotBlank() && it.remoteUrl.isBlank() }
+                if (hasPendingDocs) {
+                    val synced = PocketBaseSyncManager.uploadPendingMedicalControlDocsAndSync(
+                        getApplication(),
+                        recordWithId,
+                        activeSchool
+                    )
+                    if (synced.controlDocUrls != recordWithId.controlDocUrls ||
+                        synced.controlDocLocalPaths != recordWithId.controlDocLocalPaths
+                    ) {
+                        repository.updateRecord(synced)
+                    }
+                } else {
+                    PocketBaseSyncManager.uploadSingleRecord(getApplication(), recordWithId, activeSchool)
+                }
             }
         }
     }
@@ -7005,10 +7024,14 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         planDate: Long,
         departureTime: String,
         escortName: String,
-        notes: String
+        notes: String,
+        controlDocLocalPaths: String = existingRecord.controlDocLocalPaths,
+        controlDocUrls: String = existingRecord.controlDocUrls
     ) {
         viewModelScope.launch {
             val editor = _waliName.value.ifBlank { escortName.ifBlank { "Wali Asuh" } }
+            val newSlots = com.example.util.ControlDocumentHelper.extractSlots(controlDocLocalPaths, controlDocUrls)
+            com.example.util.ControlDocumentHelper.deleteRemovedLocalDocs(existingRecord, newSlots)
             val updated = existingRecord.copy(
                 studentId = student.id,
                 studentName = student.name,
@@ -7019,6 +7042,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 departureTime = departureTime,
                 escortName = escortName,
                 notes = notes,
+                controlDocLocalPaths = controlDocLocalPaths,
+                controlDocUrls = controlDocUrls,
                 createdBy = existingRecord.createdBy.ifBlank { existingRecord.escortName },
                 editedBy = editor,
                 editedAt = System.currentTimeMillis()
@@ -7026,7 +7051,21 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             repository.updateRecord(updated)
             if (!isUnitTestEnvironment()) {
                 val activeSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
-                PocketBaseSyncManager.uploadSingleRecord(getApplication(), updated, activeSchool)
+                val hasPendingDocs = newSlots.any { it.localPath.isNotBlank() && it.remoteUrl.isBlank() }
+                if (hasPendingDocs) {
+                    val synced = PocketBaseSyncManager.uploadPendingMedicalControlDocsAndSync(
+                        getApplication(),
+                        updated,
+                        activeSchool
+                    )
+                    if (synced.controlDocUrls != updated.controlDocUrls ||
+                        synced.controlDocLocalPaths != updated.controlDocLocalPaths
+                    ) {
+                        repository.updateRecord(synced)
+                    }
+                } else {
+                    PocketBaseSyncManager.uploadSingleRecord(getApplication(), updated, activeSchool)
+                }
             }
         }
     }

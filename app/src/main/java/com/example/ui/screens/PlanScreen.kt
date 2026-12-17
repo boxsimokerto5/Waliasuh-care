@@ -677,36 +677,44 @@ fun PlanScreen(
     }
 
     selectedPlanForDetail?.let { detailRecord ->
+        val livePlanRecord = plans.firstOrNull { it.id == detailRecord.id } ?: detailRecord
         TreatmentPlanDetailBottomSheet(
-            record = detailRecord,
+            record = livePlanRecord,
             onDismiss = { selectedPlanForDetail = null },
             onTreatHere = {
                 TopOnAdManager.onUserActionClick(context)
                 selectedPlanForDetail = null
                 val uksFaskes = schoolProfile.primaryFaskesName.ifBlank { "UKS Sekolah" }
-                recordToDiagnose = detailRecord.copy(
-                    faskes = if (detailRecord.faskes.contains("UKS", ignoreCase = true)) detailRecord.faskes else uksFaskes
+                recordToDiagnose = livePlanRecord.copy(
+                    faskes = if (livePlanRecord.faskes.contains("UKS", ignoreCase = true)) livePlanRecord.faskes else uksFaskes
                 )
             },
             onDepart = {
                 TopOnAdManager.onUserActionClick(context)
                 selectedPlanForDetail = null
-                recordToRefer = detailRecord
+                recordToRefer = livePlanRecord
             },
             onDiagnose = {
                 TopOnAdManager.onUserActionClick(context)
                 selectedPlanForDetail = null
-                recordToDiagnose = detailRecord
+                recordToDiagnose = livePlanRecord
             },
             onEdit = {
                 TopOnAdManager.onUserActionClick(context)
                 selectedPlanForDetail = null
-                recordToEdit = detailRecord
+                recordToEdit = livePlanRecord
             },
             onDelete = {
                 TopOnAdManager.onUserActionClick(context)
                 selectedPlanForDetail = null
-                viewModel.deleteRecord(detailRecord)
+                viewModel.deleteRecord(livePlanRecord)
+            },
+            onUpdateControlDocs = { docPaths, docUrls ->
+                viewModel.updateMedicalControlDocuments(
+                    record = livePlanRecord,
+                    controlDocLocalPaths = docPaths,
+                    controlDocUrls = docUrls
+                )
             }
         )
     }
@@ -740,9 +748,19 @@ fun PlanScreen(
             currentUsername = currentUsername,
             currentWaliName = waliName,
             onDismiss = { showCreatePlanDialog = false },
-            onConfirm = { student, faskes, complaint, planDate, time, escort, notes ->
+            onConfirmWithDocs = { student, faskes, complaint, planDate, time, escort, notes, docPaths, docUrls ->
                 TopOnAdManager.onUserActionClick(context)
-                viewModel.createTreatmentPlan(student, faskes, complaint, planDate, time, escort, notes)
+                viewModel.createTreatmentPlan(
+                    student = student,
+                    faskes = faskes,
+                    complaint = complaint,
+                    planDate = planDate,
+                    departureTime = time,
+                    escortName = escort,
+                    notes = notes,
+                    controlDocLocalPaths = docPaths,
+                    controlDocUrls = docUrls
+                )
                 showCreatePlanDialog = false
             }
         )
@@ -758,7 +776,7 @@ fun PlanScreen(
             currentUsername = currentUsername,
             currentWaliName = waliName,
             onDismiss = { recordToEdit = null },
-            onConfirm = { student, faskes, complaint, planDate, time, escort, notes ->
+            onConfirmWithDocs = { student, faskes, complaint, planDate, time, escort, notes, docPaths, docUrls ->
                 TopOnAdManager.onUserActionClick(context)
                 viewModel.editTreatmentPlan(
                     existingRecord = editingRecord,
@@ -768,7 +786,9 @@ fun PlanScreen(
                     planDate = planDate,
                     departureTime = time,
                     escortName = escort,
-                    notes = notes
+                    notes = notes,
+                    controlDocLocalPaths = docPaths,
+                    controlDocUrls = docUrls
                 )
                 recordToEdit = null
             }
@@ -824,6 +844,7 @@ fun CompactPlanCardItem(
     onClick: () -> Unit,
     number: Int? = null
 ) {
+    val isEn = LocalAppStrings.current.isEnglish
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val isWates = record.faskes.contains("Wates", ignoreCase = true)
     val accentColor = if (isWates) Color(0xFF0D9488) else Color(0xFF7C3AED)
@@ -881,6 +902,40 @@ fun CompactPlanCardItem(
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
+                    val docCount = remember(
+                        record.id,
+                        record.controlDocLocalPaths,
+                        record.controlDocUrls
+                    ) {
+                        ControlDocumentHelper.extractSlots(record).size
+                    }
+                    if (docCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isLight) Color(0xFFEDE9FE) else Color(0xFF7C3AED).copy(alpha = 0.25f),
+                            modifier = Modifier.testTag("badge_plan_doc_count_${record.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Description,
+                                    contentDescription = null,
+                                    tint = if (isLight) Color(0xFF6D28D9) else Color(0xFFDDD6FE),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = if (isEn) "$docCount Doc" else "$docCount Berkas",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isLight) Color(0xFF6D28D9) else Color(0xFFDDD6FE)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
                     StatusBadge(status = record.status)
                 }
 

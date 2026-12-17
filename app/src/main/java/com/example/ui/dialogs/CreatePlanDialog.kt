@@ -78,6 +78,9 @@ import com.example.R
 import com.example.data.model.ChildStudent
 import com.example.data.model.MedicalRecord
 import com.example.data.model.TandemWaliHelper
+import com.example.ui.components.ControlDocumentScanSection
+import com.example.util.ControlDocSlot
+import com.example.util.ControlDocumentHelper
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 import java.util.Calendar
@@ -101,7 +104,18 @@ fun CreatePlanDialog(
         departureTime: String,
         escort: String,
         notes: String
-    ) -> Unit
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onConfirmWithDocs: ((
+        student: ChildStudent,
+        faskes: String,
+        complaint: String,
+        planDate: Long,
+        departureTime: String,
+        escort: String,
+        notes: String,
+        controlDocLocalPaths: String,
+        controlDocUrls: String
+    ) -> Unit)? = null
 ) {
     val s = LocalAppStrings.current
     val isEn = s.isEnglish
@@ -165,6 +179,16 @@ fun CreatePlanDialog(
     var escortName by remember(existingRecord?.id) { mutableStateOf(existingRecord?.escortName ?: "") }
     var expandedEscortDropdown by remember { mutableStateOf(false) }
     var notes by remember(existingRecord?.id) { mutableStateOf(existingRecord?.notes ?: "") }
+    val draftRecordIdHint = remember(existingRecord?.id) { existingRecord?.id ?: System.currentTimeMillis() }
+    var docSlots by remember(
+        existingRecord?.id,
+        existingRecord?.controlDocLocalPaths,
+        existingRecord?.controlDocUrls
+    ) {
+        mutableStateOf(
+            existingRecord?.let { ControlDocumentHelper.extractSlots(it) } ?: emptyList<ControlDocSlot>()
+        )
+    }
 
     val calToday = remember { Calendar.getInstance().timeInMillis }
     val calTomorrow = remember {
@@ -877,6 +901,32 @@ fun CreatePlanDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    // Lampiran Surat Rujukan / Foto Awal Berobat (maks. 3 lembar via Google Scanner / Galeri)
+                    ControlDocumentScanSection(
+                        slots = docSlots,
+                        studentName = selectedStudent?.name ?: if (isEn) "Student" else "Siswa",
+                        recordIdHint = draftRecordIdHint,
+                        isEn = isEn,
+                        onSlotsChanged = { updated -> docSlots = updated },
+                        titleOverride = if (isEn) {
+                            "Referral Letter / Documents (Optional)"
+                        } else {
+                            "Surat Rujukan / Lampiran Berkas (Opsional)"
+                        },
+                        subtitleOverride = if (isEn) {
+                            "Upload gallery photo or Google Camera Scan (max ${ControlDocumentHelper.MAX_DOCS} pages)"
+                        } else {
+                            "Upload foto galeri atau Scan Kamera Google (maks. ${ControlDocumentHelper.MAX_DOCS} lembar)"
+                        },
+                        limitReachedMessageOverride = if (isEn) {
+                            "Maximum ${ControlDocumentHelper.MAX_DOCS} referral pages attached"
+                        } else {
+                            "Maksimal ${ControlDocumentHelper.MAX_DOCS} lembar lampiran surat rujukan"
+                        },
+                        fullscreenTitlePrefixOverride = if (isEn) "Referral Document" else "Surat Rujukan",
+                        fullscreenDownloadLabelOverride = if (isEn) "Download Document" else "Download Berkas"
+                    )
+
                     HorizontalDivider(color = skyBorder.copy(alpha = 0.7f))
 
                     // Bottom Action Buttons
@@ -904,7 +954,30 @@ fun CreatePlanDialog(
                                 }
                                 selectedStudent?.let { student ->
                                     if (complaint.isNotBlank()) {
-                                        onConfirm(student, targetFaskes, complaint.trim(), selectedDateMillis, selectedTime, escortName.trim(), notes.trim())
+                                        val (packedPaths, packedUrls) = ControlDocumentHelper.packSlots(docSlots)
+                                        if (onConfirmWithDocs != null) {
+                                            onConfirmWithDocs(
+                                                student,
+                                                targetFaskes,
+                                                complaint.trim(),
+                                                selectedDateMillis,
+                                                selectedTime,
+                                                escortName.trim(),
+                                                notes.trim(),
+                                                packedPaths,
+                                                packedUrls
+                                            )
+                                        } else {
+                                            onConfirm(
+                                                student,
+                                                targetFaskes,
+                                                complaint.trim(),
+                                                selectedDateMillis,
+                                                selectedTime,
+                                                escortName.trim(),
+                                                notes.trim()
+                                            )
+                                        }
                                     }
                                 }
                             },

@@ -4297,12 +4297,21 @@ private fun ParentMedicalContent(
                         ) {
                             ControlDocumentHelper.extractSlots(rec)
                         }
-                        if (rec.needsControl && controlSlots.isNotEmpty()) {
+                        if (controlSlots.isNotEmpty()) {
                             ControlDocumentReadOnlyPreviewCard(
                                 slots = controlSlots,
                                 studentName = rec.studentName,
                                 recordIdHint = rec.id,
-                                isEn = isEn
+                                isEn = isEn,
+                                titleOverride = if (rec.needsControl) {
+                                    null
+                                } else if (isEn) {
+                                    "Attached Referral / Medical Document (${controlSlots.size} page)"
+                                } else {
+                                    "Berkas Rujukan / Lampiran Medis (${controlSlots.size} lembar)"
+                                },
+                                fullscreenTitlePrefixOverride = if (rec.needsControl) null else if (isEn) "Referral Document" else "Surat Rujukan",
+                                fullscreenDownloadLabelOverride = if (rec.needsControl) null else if (isEn) "Download Document" else "Download Berkas"
                             )
                         }
                     }

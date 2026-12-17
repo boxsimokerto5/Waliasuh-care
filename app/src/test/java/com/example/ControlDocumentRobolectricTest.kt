@@ -13,8 +13,14 @@ import com.example.data.model.ChildStudent
 import com.example.data.model.MedicalRecord
 import com.example.ui.components.ControlDocumentReadOnlyPreviewCard
 import com.example.ui.components.ControlDocumentScanSection
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
 import com.example.ui.dialogs.ControlScheduleDetailBottomSheet
+import com.example.ui.dialogs.CreatePlanDialog
+import com.example.ui.dialogs.TreatmentPlanDetailBottomSheet
 import com.example.ui.screens.CompactControlCardItem
+import com.example.ui.screens.CompactPlanCardItem
 import com.example.ui.screens.MedicalRecordDetailSheet
 import com.example.util.ControlDocSlot
 import com.example.util.ControlDocumentHelper
@@ -307,5 +313,182 @@ class ControlDocumentRobolectricTest {
             badgeNode.boundsInRoot.width > 0f && badgeNode.boundsInRoot.height > 0f
         )
         composeTestRule.onNodeWithTag("badge_control_doc_count_909", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `CreatePlanDialog shows referral scan section enforces max 3 and saves packed docs`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val indonesianStrings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val student = ChildStudent(
+            id = 602L,
+            name = "ASIFA NADIN PUTRI",
+            nis = "20260602",
+            gender = "P",
+            age = 16,
+            dormitory = "Asrama Putri",
+            classGrade = "X-2"
+        )
+        val doc1 = createTempSampleJpeg(context, "rujukan_1")
+        val doc2 = createTempSampleJpeg(context, "rujukan_2")
+        val doc3 = createTempSampleJpeg(context, "rujukan_3")
+        val (packed3Paths, packed3Urls) = ControlDocumentHelper.packSlots(
+            listOf(
+                ControlDocSlot(localPath = doc1.absolutePath),
+                ControlDocSlot(localPath = doc2.absolutePath),
+                ControlDocSlot(localPath = doc3.absolutePath)
+            )
+        )
+        val existingPlan = MedicalRecord(
+            id = 910L,
+            studentId = 602L,
+            studentName = "ASIFA NADIN PUTRI",
+            studentDormitory = "Asrama Putri",
+            faskes = "Puskesmas KEDIRI",
+            complaint = "Demam tinggi",
+            planDate = System.currentTimeMillis(),
+            status = "PLANNED",
+            controlDocLocalPaths = packed3Paths,
+            controlDocUrls = packed3Urls
+        )
+
+        var savedPaths: String? = null
+        var savedUrls: String? = null
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides indonesianStrings) {
+                CreatePlanDialog(
+                    students = listOf(student),
+                    existingRecord = existingPlan,
+                    onDismiss = {},
+                    onConfirmWithDocs = { _, _, _, _, _, _, _, docPaths, docUrls ->
+                        savedPaths = docPaths
+                        savedUrls = docUrls
+                    }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("section_control_doc_scan").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Surat Rujukan / Lampiran Berkas (Opsional)", substring = false).assertIsDisplayed()
+        composeTestRule.onNodeWithText("3/3").assertIsDisplayed()
+        // At 3/3 max capacity, scan & gallery buttons hide until a slot is removed
+        composeTestRule.onNodeWithTag("btn_scan_control_document").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("control_doc_preview_card_0").performScrollTo().assertIsDisplayed()
+
+        // Remove 1 document -> 2/3 allows adding again and shows scan + gallery buttons
+        composeTestRule.onNodeWithTag("btn_remove_control_doc_0").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("2/3").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_scan_control_document").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_pick_control_document").performScrollTo().assertIsDisplayed()
+
+        // Save plan and verify remaining 2 documents are packed cleanly
+        composeTestRule.onNodeWithTag("confirm_create_plan_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        val remaining = ControlDocumentHelper.extractSlots(savedPaths, savedUrls)
+        assertEquals(2, remaining.size)
+        assertEquals(doc2.absolutePath, remaining[0].localPath)
+        assertEquals(doc3.absolutePath, remaining[1].localPath)
+    }
+
+    @Test
+    fun `TreatmentPlanDetailBottomSheet and CompactPlanCardItem display referral docs`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val indonesianStrings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val doc1 = createTempSampleJpeg(context, "plan_detail_ref_1")
+        val (packedPaths, packedUrls) = ControlDocumentHelper.packSlots(
+            listOf(ControlDocSlot(localPath = doc1.absolutePath))
+        )
+        val planRecord = MedicalRecord(
+            id = 911L,
+            studentId = 602L,
+            studentName = "ASIFA NADIN PUTRI",
+            studentDormitory = "Asrama Putri",
+            faskes = "Puskesmas KEDIRI",
+            complaint = "Rujukan poli mata",
+            planDate = System.currentTimeMillis(),
+            status = "PLANNED",
+            controlDocLocalPaths = packedPaths,
+            controlDocUrls = packedUrls
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides indonesianStrings) {
+                androidx.compose.foundation.layout.Column {
+                    CompactPlanCardItem(record = planRecord, number = 1, onClick = {})
+                    TreatmentPlanDetailBottomSheet(
+                        record = planRecord,
+                        onDismiss = {},
+                        onTreatHere = {},
+                        onDepart = {},
+                        onDiagnose = {},
+                        onEdit = {},
+                        onDelete = {},
+                        onUpdateControlDocs = { _, _ -> }
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("badge_plan_doc_count_911", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("section_plan_detail_docs_911").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("card_control_doc_readonly").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_manage_plan_detail_docs_911").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("section_control_doc_scan").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `MedicalRecordDetailSheet displays referral docs even when needsControl is false`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val indonesianStrings = AppLanguageManager.stringsFor(AppLanguage.INDONESIAN)
+        val student = ChildStudent(
+            id = 603L,
+            name = "ZAHRA AMELIA",
+            nis = "20260603",
+            gender = "P",
+            age = 16,
+            dormitory = "Asrama Putri",
+            classGrade = "XI-1"
+        )
+        val doc1 = createTempSampleJpeg(context, "completed_referral_1")
+        val (packedPaths, packedUrls) = ControlDocumentHelper.packSlots(
+            listOf(ControlDocSlot(localPath = doc1.absolutePath))
+        )
+        val completedRecord = MedicalRecord(
+            id = 912L,
+            studentId = 603L,
+            studentName = "ZAHRA AMELIA",
+            studentDormitory = "Asrama Putri",
+            faskes = "RSUD Kediri",
+            complaint = "Demam berhari-hari",
+            planDate = System.currentTimeMillis(),
+            status = "COMPLETED",
+            diagnosis = "ISPA ringan",
+            needsControl = false,
+            controlDocLocalPaths = packedPaths,
+            controlDocUrls = packedUrls
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides indonesianStrings) {
+                MedicalRecordDetailSheet(
+                    record = completedRecord,
+                    student = student,
+                    allStudentRecords = listOf(completedRecord),
+                    thisMonthCount = 1,
+                    onDismiss = {},
+                    onShare = {},
+                    onDelete = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("card_control_doc_readonly").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("control_doc_preview_card_0").performScrollTo().assertIsDisplayed()
     }
 }

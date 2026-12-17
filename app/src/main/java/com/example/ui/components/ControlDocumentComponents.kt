@@ -106,7 +106,12 @@ fun ControlDocumentScanSection(
     recordIdHint: Long,
     isEn: Boolean,
     onSlotsChanged: (List<ControlDocSlot>) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    titleOverride: String? = null,
+    subtitleOverride: String? = null,
+    limitReachedMessageOverride: String? = null,
+    fullscreenTitlePrefixOverride: String? = null,
+    fullscreenDownloadLabelOverride: String? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -120,7 +125,8 @@ fun ControlDocumentScanSection(
         if (remaining <= 0) {
             Toast.makeText(
                 context,
-                if (isEn) "Maximum ${ControlDocumentHelper.MAX_DOCS} pages attached" else "Maksimal ${ControlDocumentHelper.MAX_DOCS} lembar berkas kontrol",
+                limitReachedMessageOverride
+                    ?: if (isEn) "Maximum ${ControlDocumentHelper.MAX_DOCS} pages attached" else "Maksimal ${ControlDocumentHelper.MAX_DOCS} lembar berkas kontrol",
                 Toast.LENGTH_SHORT
             ).show()
             return
@@ -171,7 +177,8 @@ fun ControlDocumentScanSection(
         if (remaining <= 0) {
             Toast.makeText(
                 context,
-                if (isEn) "Maximum ${ControlDocumentHelper.MAX_DOCS} pages attached" else "Maksimal ${ControlDocumentHelper.MAX_DOCS} lembar berkas kontrol",
+                limitReachedMessageOverride
+                    ?: if (isEn) "Maximum ${ControlDocumentHelper.MAX_DOCS} pages attached" else "Maksimal ${ControlDocumentHelper.MAX_DOCS} lembar berkas kontrol",
                 Toast.LENGTH_SHORT
             ).show()
             return
@@ -245,13 +252,14 @@ fun ControlDocumentScanSection(
                     )
                     Column {
                         Text(
-                            text = if (isEn) "Follow-Up Document (Optional)" else "Berkas Kontrol Ulang (Opsional)",
+                            text = titleOverride
+                                ?: if (isEn) "Follow-Up Document (Optional)" else "Berkas Kontrol Ulang (Opsional)",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF4C1D95)
                         )
                         Text(
-                            text = if (isEn) {
+                            text = subtitleOverride ?: if (isEn) {
                                 "Google precision auto-crop scan (max ${ControlDocumentHelper.MAX_DOCS} pages)"
                             } else {
                                 "Scan presisi Google otomatis rapi (maks. ${ControlDocumentHelper.MAX_DOCS} lembar)"
@@ -415,6 +423,8 @@ fun ControlDocumentScanSection(
             studentName = studentName,
             recordIdHint = recordIdHint,
             isEn = isEn,
+            titlePrefixOverride = fullscreenTitlePrefixOverride,
+            downloadLabelOverride = fullscreenDownloadLabelOverride,
             onDismiss = { fullscreenInitialIndex = null }
         )
     }
@@ -429,7 +439,10 @@ fun ControlDocumentReadOnlyPreviewCard(
     studentName: String,
     recordIdHint: Long,
     isEn: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    titleOverride: String? = null,
+    fullscreenTitlePrefixOverride: String? = null,
+    fullscreenDownloadLabelOverride: String? = null
 ) {
     if (slots.isEmpty()) return
     val context = LocalContext.current
@@ -445,7 +458,7 @@ fun ControlDocumentReadOnlyPreviewCard(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            text = if (isEn) {
+            text = titleOverride ?: if (isEn) {
                 "Attached Control Document (${slots.size} page)"
             } else {
                 "Berkas Surat Kontrol Terlampir (${slots.size} lembar)"
@@ -505,6 +518,8 @@ fun ControlDocumentReadOnlyPreviewCard(
             studentName = studentName,
             recordIdHint = recordIdHint,
             isEn = isEn,
+            titlePrefixOverride = fullscreenTitlePrefixOverride,
+            downloadLabelOverride = fullscreenDownloadLabelOverride,
             onDismiss = { fullscreenInitialIndex = null }
         )
     }
@@ -652,7 +667,9 @@ fun ControlDocumentFullscreenDialog(
     studentName: String,
     recordIdHint: Long,
     isEn: Boolean,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    titlePrefixOverride: String? = null,
+    downloadLabelOverride: String? = null
 ) {
     if (slots.isEmpty()) return
     val context = LocalContext.current
@@ -757,8 +774,7 @@ fun ControlDocumentFullscreenDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isEn) "Control Document • ${studentName.ifBlank { "Student" }}"
-                            else "Berkas Kontrol • ${studentName.ifBlank { "Siswa" }}",
+                            text = "${titlePrefixOverride ?: if (isEn) "Control Document" else "Berkas Kontrol"} • ${studentName.ifBlank { if (isEn) "Student" else "Siswa" }}",
                             color = Color.White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
@@ -918,7 +934,8 @@ fun ControlDocumentFullscreenDialog(
                             text = if (isDownloading) {
                                 if (isEn) "Downloading..." else "Menyimpan..."
                             } else {
-                                if (isEn) "Download Control Document" else "Download Berkas Kontrol"
+                                downloadLabelOverride
+                                    ?: if (isEn) "Download Control Document" else "Download Berkas Kontrol"
                             },
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold

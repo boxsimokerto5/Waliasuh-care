@@ -84,12 +84,21 @@ fun TreatmentPlanDetailBottomSheet(
     onDepart: () -> Unit,
     onDiagnose: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onUpdateControlDocs: ((controlDocLocalPaths: String, controlDocUrls: String) -> Unit)? = null
 ) {
     val isEn = LocalAppStrings.current.isEnglish
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var livePlanDocs by remember(
+        record.id,
+        record.controlDocLocalPaths,
+        record.controlDocUrls
+    ) {
+        mutableStateOf(ControlDocumentHelper.extractSlots(record))
+    }
+    var showManagePlanDocs by remember(record.id) { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -239,6 +248,122 @@ fun TreatmentPlanDetailBottomSheet(
                         value = record.notes,
                         isLight = isLight
                     )
+                }
+
+                // Surat Rujukan / Lampiran Berkas Awal Berobat (maks. 3 lembar)
+                if (livePlanDocs.isNotEmpty() || onUpdateControlDocs != null) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isLight) Color(0xFFF8F5FF) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isLight) Color(0xFFE9D5FF) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("section_plan_detail_docs_${record.id}")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (livePlanDocs.isNotEmpty() && !showManagePlanDocs) {
+                                ControlDocumentReadOnlyPreviewCard(
+                                    slots = livePlanDocs,
+                                    studentName = record.studentName,
+                                    recordIdHint = record.id,
+                                    isEn = isEn,
+                                    modifier = Modifier.padding(top = 0.dp),
+                                    titleOverride = if (isEn) {
+                                        "Referral Letter / Attachments (${livePlanDocs.size} page)"
+                                    } else {
+                                        "Surat Rujukan / Lampiran (${livePlanDocs.size} lembar)"
+                                    },
+                                    fullscreenTitlePrefixOverride = if (isEn) "Referral Document" else "Surat Rujukan",
+                                    fullscreenDownloadLabelOverride = if (isEn) "Download Document" else "Download Berkas"
+                                )
+                            }
+
+                            if (onUpdateControlDocs != null) {
+                                if (showManagePlanDocs) {
+                                    ControlDocumentScanSection(
+                                        slots = livePlanDocs,
+                                        studentName = record.studentName,
+                                        recordIdHint = record.id,
+                                        isEn = isEn,
+                                        onSlotsChanged = { updated ->
+                                            livePlanDocs = updated
+                                            val (packedPaths, packedUrls) = ControlDocumentHelper.packSlots(updated)
+                                            onUpdateControlDocs(packedPaths, packedUrls)
+                                        },
+                                        titleOverride = if (isEn) {
+                                            "Referral Letter / Documents (Optional)"
+                                        } else {
+                                            "Surat Rujukan / Lampiran Berkas (Opsional)"
+                                        },
+                                        subtitleOverride = if (isEn) {
+                                            "Upload gallery photo or Google Camera Scan (max ${ControlDocumentHelper.MAX_DOCS} pages)"
+                                        } else {
+                                            "Upload foto galeri atau Scan Kamera Google (maks. ${ControlDocumentHelper.MAX_DOCS} lembar)"
+                                        },
+                                        limitReachedMessageOverride = if (isEn) {
+                                            "Maximum ${ControlDocumentHelper.MAX_DOCS} referral pages attached"
+                                        } else {
+                                            "Maksimal ${ControlDocumentHelper.MAX_DOCS} lembar lampiran surat rujukan"
+                                        },
+                                        fullscreenTitlePrefixOverride = if (isEn) "Referral Document" else "Surat Rujukan",
+                                        fullscreenDownloadLabelOverride = if (isEn) "Download Document" else "Download Berkas"
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        TextButton(
+                                            onClick = { showManagePlanDocs = false },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isEn) "Done" else "Selesai",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { showManagePlanDocs = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, Color(0xFF7C3AED).copy(alpha = 0.45f)),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_manage_plan_detail_docs_${record.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DocumentScanner,
+                                            contentDescription = null,
+                                            tint = Color(0xFF7C3AED),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (livePlanDocs.isEmpty()) {
+                                                if (isEn) "Upload / Scan Referral Letter (Optional)" else "Upload / Scan Surat Rujukan (Opsional)"
+                                            } else {
+                                                if (isEn) "Manage / Add Referral Letter (${livePlanDocs.size}/${ControlDocumentHelper.MAX_DOCS})" else "Kelola / Tambah Surat Rujukan (${livePlanDocs.size}/${ControlDocumentHelper.MAX_DOCS})"
+                                            },
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF6D28D9)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
