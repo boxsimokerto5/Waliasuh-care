@@ -31,15 +31,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -72,7 +75,8 @@ import com.example.util.i18n.LocalAppStrings
 fun LazyListScope.alatCategoryItems(
     isEn: Boolean,
     scanRecords: List<CamScanRecord>,
-    onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit
+    onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit,
+    onOpenPdfMerger: () -> Unit = {}
 ) {
     val totalDocs = scanRecords.size
     val totalBytes = scanRecords.sumOf { it.totalSizeBytes }
@@ -124,6 +128,13 @@ fun LazyListScope.alatCategoryItems(
                 modifier = Modifier.weight(1f)
             )
         }
+    }
+
+    item {
+        PdfMergerFeaturedCard(
+            isEn = isEn,
+            onClick = onOpenPdfMerger
+        )
     }
 
     item {
@@ -233,20 +244,122 @@ fun LazyListScope.alatCategoryItems(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isEn) "Modular Utility Hub" else "Pusat Alat Tambahan",
+                        text = if (isEn) "Local Utilities Hub" else "Pusat Alat & Utilitas",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = if (isEn) {
-                            "Additional utility tools will be added neatly inside this Tools menu."
+                            "Use Cam Scanner & PDF Merger directly on your device."
                         } else {
-                            "Menu utilitas lainnya akan ditambahkan secara bertahap di dalam folder Alat ini."
+                            "Gunakan Cam Scanner & PDF Merger langsung dari perangkat masing-masing."
                         },
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PdfMergerFeaturedCard(
+    isEn: Boolean,
+    onClick: () -> Unit
+) {
+    ElevatedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("card_alat_pdf_merger"),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.horizontalGradient(listOf(Color(0xFFFFF1F2), Color(0xFFFFE4E6))))
+                .border(1.dp, Color(0xFFFECDD3), RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .shadow(4.dp, CircleShape, spotColor = Color(0xFFDC2626).copy(alpha = 0.28f))
+                    .clip(CircleShape)
+                    .background(Color.White),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_menu_pdf_merger_1797463345762),
+                    contentDescription = "PDF Merger",
+                    modifier = Modifier.size(54.dp),
+                    contentScale = ContentScale.Crop
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "PDF Merger",
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFFFEE2E2)
+                    ) {
+                        Text(
+                            text = if (isEn) "Device Only" else "Tanpa Database",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFB91C1C),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = if (isEn) {
+                        "Combine 2 or more PDF files locally & download directly to your phone"
+                    } else {
+                        "Gabungkan 2+ file PDF di perangkat & download langsung ke HP"
+                    },
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFFDC2626).copy(alpha = 0.12f),
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.MergeType,
+                        contentDescription = null,
+                        tint = Color(0xFFB91C1C),
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -299,7 +412,8 @@ fun ParentAlatHubOverlay(
     contextPillText: String,
     scanRecords: List<CamScanRecord>,
     onDismiss: () -> Unit,
-    onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit
+    onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit,
+    onOpenPdfMerger: () -> Unit = {}
 ) {
     if (visible) {
         BackHandler { onDismiss() }
@@ -450,15 +564,15 @@ fun ParentAlatHubOverlay(
                                 )
                                 val subtitle = if (scanRecords.isNotEmpty()) {
                                     if (isEn) {
-                                        "Cam Scanner • ${scanRecords.size} saved document(s)"
+                                        "Cam Scanner (${scanRecords.size}) & Local PDF Merger"
                                     } else {
-                                        "Cam Scanner • ${scanRecords.size} riwayat tersimpan"
+                                        "Cam Scanner (${scanRecords.size}) & PDF Merger Lokal"
                                     }
                                 } else {
                                     if (isEn) {
-                                        "Document Cam Scanner (HD JPG & PDF)"
+                                        "Cam Scanner & Local PDF Merger"
                                     } else {
-                                        "Cam Scanner Dokumen (JPG HD & PDF)"
+                                        "Cam Scanner & PDF Merger Lokal"
                                     }
                                 }
                                 Text(
@@ -497,7 +611,8 @@ fun ParentAlatHubOverlay(
                             alatCategoryItems(
                                 isEn = isEn,
                                 scanRecords = scanRecords,
-                                onOpenCamScanner = onOpenCamScanner
+                                onOpenCamScanner = onOpenCamScanner,
+                                onOpenPdfMerger = onOpenPdfMerger
                             )
                         }
                     }

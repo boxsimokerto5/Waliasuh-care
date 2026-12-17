@@ -199,6 +199,7 @@ class DashboardModalState {
     // Modul Alat & Cam Scanner
     var showCamScannerSheet by mutableStateOf(false)
     var camScannerAutoLaunch by mutableStateOf(false)
+    var showPdfMergerSheet by mutableStateOf(false)
 }
 
 @Composable

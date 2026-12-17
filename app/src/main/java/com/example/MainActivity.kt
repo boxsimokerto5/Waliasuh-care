@@ -1367,6 +1367,10 @@ private fun WaliAsuhCareAppContent(
                     TopOnAdManager.onUserActionClick(context)
                     dashboardModalState.camScannerAutoLaunch = autoLaunch
                     dashboardModalState.showCamScannerSheet = true
+                },
+                onOpenPdfMerger = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showPdfMergerSheet = true
                 }
             )
         }

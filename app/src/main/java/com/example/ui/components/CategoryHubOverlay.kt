@@ -234,7 +234,8 @@ fun CategoryHubOverlay(
     onOpenPresensiRekap: () -> Unit = {},
     onOpenPresensiKategori: () -> Unit = {},
     camScanRecords: List<CamScanRecord> = emptyList(),
-    onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit = {}
+    onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit = {},
+    onOpenPdfMerger: () -> Unit = {}
 ) {
     var lastCategory by remember { mutableStateOf(category) }
     var jadwalSearchQuery by remember(category) { mutableStateOf("") }
@@ -888,7 +889,8 @@ fun CategoryHubOverlay(
                                 DashboardCategoryHub.ALAT -> alatCategoryItems(
                                     isEn = isEn,
                                     scanRecords = camScanRecords,
-                                    onOpenCamScanner = onOpenCamScanner
+                                    onOpenCamScanner = onOpenCamScanner,
+                                    onOpenPdfMerger = onOpenPdfMerger
                                 )
                             }
                         }

@@ -2171,6 +2171,10 @@ private fun DashboardInlineCategoryHubHost(
             TopOnAdManager.onUserActionClick(context)
             modalState.camScannerAutoLaunch = autoLaunch
             modalState.showCamScannerSheet = true
+        },
+        onOpenPdfMerger = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showPdfMergerSheet = true
         }
     )
 }
@@ -4425,41 +4429,50 @@ internal fun DashboardAlatModalsHost(
     waliName: String,
     isEn: Boolean
 ) {
-    if (!modalState.showCamScannerSheet) return
+    if (!modalState.showCamScannerSheet && !modalState.showPdfMergerSheet) return
     val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
-    com.example.ui.dialogs.CamScannerSheet(
-        records = camScanRecords,
-        ownerRole = com.example.data.model.CamScanRecord.ROLE_WALI,
-        ownerLabel = waliName.ifBlank { "Wali Asuh" },
-        isEn = isEn,
-        autoLaunchCamera = modalState.camScannerAutoLaunch,
-        onSaveNewScan = { title, imageUris, mlkitPdfUri, role, label, onResult ->
-            viewModel.saveNewCamScan(
-                title = title,
-                imageUris = imageUris,
-                mlkitPdfUri = mlkitPdfUri,
-                ownerRole = role,
-                ownerLabel = label,
-                onResult = onResult
-            )
-        },
-        onAppendPages = { record, newUris, onResult ->
-            viewModel.appendPagesToCamScan(record, newUris, onResult)
-        },
-        onRenameScan = { record, newTitle, onResult ->
-            viewModel.renameCamScan(record, newTitle, onResult)
-        },
-        onRemovePage = { record, pageIdx, onResult ->
-            viewModel.removePageFromCamScan(record, pageIdx, onResult)
-        },
-        onDeleteScan = { record, onResult ->
-            viewModel.deleteCamScan(record, onResult)
-        },
-        onDismiss = {
-            modalState.camScannerAutoLaunch = false
-            modalState.showCamScannerSheet = false
-        }
-    )
+    if (modalState.showCamScannerSheet) {
+        com.example.ui.dialogs.CamScannerSheet(
+            records = camScanRecords,
+            ownerRole = com.example.data.model.CamScanRecord.ROLE_WALI,
+            ownerLabel = waliName.ifBlank { "Wali Asuh" },
+            isEn = isEn,
+            autoLaunchCamera = modalState.camScannerAutoLaunch,
+            onSaveNewScan = { title, imageUris, mlkitPdfUri, role, label, onResult ->
+                viewModel.saveNewCamScan(
+                    title = title,
+                    imageUris = imageUris,
+                    mlkitPdfUri = mlkitPdfUri,
+                    ownerRole = role,
+                    ownerLabel = label,
+                    onResult = onResult
+                )
+            },
+            onAppendPages = { record, newUris, onResult ->
+                viewModel.appendPagesToCamScan(record, newUris, onResult)
+            },
+            onRenameScan = { record, newTitle, onResult ->
+                viewModel.renameCamScan(record, newTitle, onResult)
+            },
+            onRemovePage = { record, pageIdx, onResult ->
+                viewModel.removePageFromCamScan(record, pageIdx, onResult)
+            },
+            onDeleteScan = { record, onResult ->
+                viewModel.deleteCamScan(record, onResult)
+            },
+            onDismiss = {
+                modalState.camScannerAutoLaunch = false
+                modalState.showCamScannerSheet = false
+            }
+        )
+    }
+    if (modalState.showPdfMergerSheet) {
+        com.example.ui.dialogs.PdfMergerSheet(
+            camScanRecords = camScanRecords,
+            isEn = isEn,
+            onDismiss = { modalState.showPdfMergerSheet = false }
+        )
+    }
 }
 
 @Composable

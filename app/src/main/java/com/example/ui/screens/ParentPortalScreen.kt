@@ -429,6 +429,7 @@ fun ParentPortalScreen(
     var showAlatHubOverlay by remember { mutableStateOf(false) }
     var showCamScannerSheet by remember { mutableStateOf(false) }
     var camScannerAutoLaunch by remember { mutableStateOf(false) }
+    var showPdfMergerSheet by remember { mutableStateOf(false) }
     var readyPdfDialogData by remember { mutableStateOf<ParentReadyPdfDialogData?>(null) }
     var pendingRewardPdfAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val safeTabIndex = selectedTabIndex.coerceIn(0, (visibleTabs.size - 1).coerceAtLeast(0))
@@ -1472,6 +1473,10 @@ fun ParentPortalScreen(
             TopOnAdManager.onUserActionClick(context)
             camScannerAutoLaunch = autoLaunch
             showCamScannerSheet = true
+        },
+        onOpenPdfMerger = {
+            TopOnAdManager.onUserActionClick(context)
+            showPdfMergerSheet = true
         }
     )
     }
@@ -1582,6 +1587,13 @@ fun ParentPortalScreen(
                 camScannerAutoLaunch = false
                 showCamScannerSheet = false
             }
+        )
+    }
+    if (showPdfMergerSheet) {
+        com.example.ui.dialogs.PdfMergerSheet(
+            camScanRecords = camScanRecords,
+            isEn = isEn,
+            onDismiss = { showPdfMergerSheet = false }
         )
     }
     readyPdfDialogData?.let { pdfData ->
