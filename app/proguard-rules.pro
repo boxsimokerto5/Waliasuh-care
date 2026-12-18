@@ -12,13 +12,29 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Preserve line number information for Play Console crash symbolication with mapping.txt
+# while hiding original source file names.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep BuildConfig class name and fields accessed via reflection (SupabaseConfig, PocketBaseConfig, TopOnAdManager)
+-keep class com.example.BuildConfig {
+    <fields>;
+}
+
+# Moshi custom @FromJson / @ToJson adapters & codegen @JsonClass adapters
+-keepclassmembers class * {
+    @com.squareup.moshi.FromJson <methods>;
+    @com.squareup.moshi.ToJson <methods>;
+}
+-keepnames @com.squareup.moshi.JsonClass class com.example.**
+-keep class com.example.**JsonAdapter {
+    <init>(...);
+}
+-keep class com.example.data.remote.pocketbase.PbFlexFileList { *; }
+
+# WorkManager worker instantiated via reflection
+-keep class com.example.util.ParentPortalSyncWorker { *; }
 
 # TopOn (AnyThink / Secmtp) Core & Mediation
 -keep class com.secmtp.sdk.** { *; }
@@ -36,5 +52,3 @@
 -dontwarn com.vungle.ads.**
 -keep class com.iab.omid.library.vungle.** { *; }
 -dontwarn com.iab.omid.library.vungle.**
-
-
