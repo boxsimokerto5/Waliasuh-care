@@ -854,44 +854,62 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 UserRole.ADMIN, UserRole.WALI, UserRole.GURU_NGAJI, UserRole.PETUGAS_KESEHATAN -> {
                     val activeCode = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
                     viewModelScope.launch {
-                        PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
-                        runUnifiedSchoolCloudSync(activeCode)
-                        if (_currentUserRole.value == UserRole.WALI || _currentUserRole.value == UserRole.ADMIN) {
-                            PocketBaseSyncManager.syncPelanggaranOnlineQuietly(
-                                getApplication(),
-                                activeCode,
-                                repository
-                            )
-                            PocketBaseSyncManager.syncActivityAttendanceOnlineQuietly(
-                                getApplication(),
-                                activeCode,
-                                repository
-                            )
-                        }
-                        if (_currentUserRole.value == UserRole.WALI) {
-                            PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
-                            PocketBaseSyncManager.syncSholatOnlineQuietly(getApplication(), activeCode, repository)
-                            PocketBaseSyncManager.syncShiftHandoversOnlineQuietly(
-                                getApplication(),
-                                activeCode,
-                                repository
-                            )
+                        try {
+                            PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
+                            runUnifiedSchoolCloudSync(activeCode)
+                            if (_currentUserRole.value == UserRole.WALI || _currentUserRole.value == UserRole.ADMIN) {
+                                PocketBaseSyncManager.syncPelanggaranOnlineQuietly(
+                                    getApplication(),
+                                    activeCode,
+                                    repository
+                                )
+                                PocketBaseSyncManager.syncActivityAttendanceOnlineQuietly(
+                                    getApplication(),
+                                    activeCode,
+                                    repository
+                                )
+                            }
+                            if (_currentUserRole.value == UserRole.WALI) {
+                                PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
+                                PocketBaseSyncManager.syncSholatOnlineQuietly(getApplication(), activeCode, repository)
+                                PocketBaseSyncManager.syncShiftHandoversOnlineQuietly(
+                                    getApplication(),
+                                    activeCode,
+                                    repository
+                                )
+                            }
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            throw ce
+                        } catch (e: Exception) {
+                            android.util.Log.w("HealthViewModel", "Startup sync failed gracefully: ${e.message}")
                         }
                     }
                 }
                 UserRole.PARENT -> {
                     val activeCode = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
                     viewModelScope.launch {
-                        PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
-                        runUnifiedSchoolCloudSync(activeCode)
-                        PocketBaseSyncManager.syncWaliGalleryOnlineQuietly(getApplication(), activeCode, repository)
-                        PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(getApplication(), activeCode, repository)
+                        try {
+                            PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
+                            runUnifiedSchoolCloudSync(activeCode)
+                            PocketBaseSyncManager.syncWaliGalleryOnlineQuietly(getApplication(), activeCode, repository)
+                            PocketBaseSyncManager.syncChristianWorshipOnlineQuietly(getApplication(), activeCode, repository)
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            throw ce
+                        } catch (e: Exception) {
+                            android.util.Log.w("HealthViewModel", "Parent startup sync failed gracefully: ${e.message}")
+                        }
                     }
                 }
                 UserRole.SUPERADMIN -> {
                     viewModelScope.launch {
-                        PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
-                        PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
+                        try {
+                            PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
+                            PocketBaseSyncManager.syncInfoPentingChannelQuietly(getApplication(), repository)
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            throw ce
+                        } catch (e: Exception) {
+                            android.util.Log.w("HealthViewModel", "Superadmin startup sync failed gracefully: ${e.message}")
+                        }
                     }
                 }
                 else -> Unit

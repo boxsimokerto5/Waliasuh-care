@@ -101,8 +101,8 @@ object TopOnAdManager {
 
             setupInterstitial(appContext)
             setupRewardVideo(appContext)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error initializing TopOn SDK", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error initializing TopOn SDK", t)
         }
     }
 

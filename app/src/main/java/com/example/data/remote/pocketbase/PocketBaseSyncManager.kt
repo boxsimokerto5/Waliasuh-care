@@ -117,20 +117,27 @@ object PocketBaseSyncManager {
     private suspend fun <T> fetchAllPages(
         fetcher: suspend (page: Int) -> Response<PbListResponse<T>>
     ): Result<List<T>> {
-        val allItems = mutableListOf<T>()
-        var page = 1
-        while (true) {
-            val resp = fetcher(page)
-            if (!resp.isSuccessful) {
-                val err = resp.errorBody()?.string() ?: "HTTP ${resp.code()}"
-                return Result.failure(Exception(err))
+        return try {
+            val allItems = mutableListOf<T>()
+            var page = 1
+            while (true) {
+                val resp = fetcher(page)
+                if (!resp.isSuccessful) {
+                    val err = resp.errorBody()?.string() ?: "HTTP ${resp.code()}"
+                    return Result.failure(Exception(err))
+                }
+                val body = resp.body() ?: break
+                allItems.addAll(body.items)
+                if (page >= body.totalPages || body.items.isEmpty()) break
+                page++
             }
-            val body = resp.body() ?: break
-            allItems.addAll(body.items)
-            if (page >= body.totalPages || body.items.isEmpty()) break
-            page++
+            Result.success(allItems)
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.w(TAG, "fetchAllPages network error: ${e.message}")
+            Result.failure(e)
         }
-        return Result.success(allItems)
     }
 
     private suspend fun <T : Any> upsertSingleDto(
@@ -139,28 +146,35 @@ object PocketBaseSyncManager {
         recordId: String,
         dto: T
     ): Boolean {
-        val body = PocketBaseClient.toJsonRequestBody(dto)
-        val patchResp = service.updateRecord(collection, recordId, body)
-        if (patchResp.isSuccessful) return true
+        return try {
+            val body = PocketBaseClient.toJsonRequestBody(dto)
+            val patchResp = service.updateRecord(collection, recordId, body)
+            if (patchResp.isSuccessful) return true
 
-        if (patchResp.code() == 404) {
-            val createBody = PocketBaseClient.toJsonRequestBody(dto)
-            val createResp = service.createRecord(collection, createBody)
-            if (createResp.isSuccessful) return true
+            if (patchResp.code() == 404) {
+                val createBody = PocketBaseClient.toJsonRequestBody(dto)
+                val createResp = service.createRecord(collection, createBody)
+                if (createResp.isSuccessful) return true
 
-            // Jika bentrok paralel antar-perangkat saat create, ulangi PATCH satu kali
-            if (createResp.code() == 400) {
-                val retryPatch = service.updateRecord(collection, recordId, PocketBaseClient.toJsonRequestBody(dto))
-                if (retryPatch.isSuccessful) return true
-                Log.w(TAG, "Gagal upsert $collection/$recordId: ${retryPatch.code()} ${retryPatch.errorBody()?.string()}")
+                // Jika bentrok paralel antar-perangkat saat create, ulangi PATCH satu kali
+                if (createResp.code() == 400) {
+                    val retryPatch = service.updateRecord(collection, recordId, PocketBaseClient.toJsonRequestBody(dto))
+                    if (retryPatch.isSuccessful) return true
+                    Log.w(TAG, "Gagal upsert $collection/$recordId: ${retryPatch.code()} ${retryPatch.errorBody()?.string()}")
+                    return false
+                }
+                Log.w(TAG, "Gagal create $collection/$recordId: ${createResp.code()} ${createResp.errorBody()?.string()}")
                 return false
             }
-            Log.w(TAG, "Gagal create $collection/$recordId: ${createResp.code()} ${createResp.errorBody()?.string()}")
-            return false
-        }
 
-        Log.w(TAG, "Gagal patch $collection/$recordId: ${patchResp.code()} ${patchResp.errorBody()?.string()}")
-        return false
+            Log.w(TAG, "Gagal patch $collection/$recordId: ${patchResp.code()} ${patchResp.errorBody()?.string()}")
+            false
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.w(TAG, "Network error upsert $collection/$recordId: ${e.message}")
+            false
+        }
     }
 
     /**

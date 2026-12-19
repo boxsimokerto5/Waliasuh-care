@@ -1,6 +1,7 @@
 package com.example.data.remote.pocketbase
 
 import android.content.Context
+import com.example.BuildConfig
 import com.example.data.model.SavingRetentionHelper
 import com.example.data.model.SavingTransaction
 import com.squareup.moshi.FromJson
@@ -598,16 +599,17 @@ object PocketBaseClient {
             return cachedService
         }
 
-        val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
-        }
-
-        val okHttpClient = OkHttpClient.Builder()
-            .addInterceptor(logging)
+        val okHttpBuilder = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .writeTimeout(25, TimeUnit.SECONDS)
-            .build()
+        if (BuildConfig.DEBUG) {
+            val logging = HttpLoggingInterceptor().apply {
+                level = HttpLoggingInterceptor.Level.BASIC
+            }
+            okHttpBuilder.addInterceptor(logging)
+        }
+        val okHttpClient = okHttpBuilder.build()
 
         val baseUrl = if (url.endsWith("/")) url else "$url/"
 

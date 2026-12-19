@@ -32,6 +32,11 @@
     <init>(...);
 }
 -keep class com.example.data.remote.pocketbase.PbFlexFileList { *; }
+-keep class com.example.data.remote.pocketbase.PbFlexFileListAdapter { *; }
+-keep class kotlin.Metadata { *; }
+-keepclassmembers class kotlin.Metadata {
+    public <methods>;
+}
 
 # WorkManager worker instantiated via reflection
 -keep class com.example.util.ParentPortalSyncWorker { *; }

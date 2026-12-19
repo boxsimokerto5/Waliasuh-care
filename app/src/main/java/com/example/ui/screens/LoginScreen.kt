@@ -185,8 +185,10 @@ fun LoginScreen(
         )
     }
     DisposableEffect(usernameAutofillNode, passwordAutofillNode) {
-        autofillTree += usernameAutofillNode
-        autofillTree += passwordAutofillNode
+        runCatching {
+            autofillTree += usernameAutofillNode
+            autofillTree += passwordAutofillNode
+        }
         onDispose { }
     }
 
@@ -537,13 +539,15 @@ fun LoginScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onGloballyPositioned {
-                                    usernameAutofillNode.boundingBox = it.boundsInWindow()
+                                    runCatching { usernameAutofillNode.boundingBox = it.boundsInWindow() }
                                 }
                                 .onFocusChanged { focusState ->
-                                    if (focusState.isFocused) {
-                                        autofill?.requestAutofillForNode(usernameAutofillNode)
-                                    } else {
-                                        autofill?.cancelAutofillForNode(usernameAutofillNode)
+                                    runCatching {
+                                        if (focusState.isFocused) {
+                                            autofill?.requestAutofillForNode(usernameAutofillNode)
+                                        } else {
+                                            autofill?.cancelAutofillForNode(usernameAutofillNode)
+                                        }
                                     }
                                 }
                                 .testTag("login_input_username")
@@ -584,13 +588,15 @@ fun LoginScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onGloballyPositioned {
-                                    passwordAutofillNode.boundingBox = it.boundsInWindow()
+                                    runCatching { passwordAutofillNode.boundingBox = it.boundsInWindow() }
                                 }
                                 .onFocusChanged { focusState ->
-                                    if (focusState.isFocused) {
-                                        autofill?.requestAutofillForNode(passwordAutofillNode)
-                                    } else {
-                                        autofill?.cancelAutofillForNode(passwordAutofillNode)
+                                    runCatching {
+                                        if (focusState.isFocused) {
+                                            autofill?.requestAutofillForNode(passwordAutofillNode)
+                                        } else {
+                                            autofill?.cancelAutofillForNode(passwordAutofillNode)
+                                        }
                                     }
                                 }
                                 .testTag("login_input_password")
