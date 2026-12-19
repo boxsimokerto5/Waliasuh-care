@@ -64,6 +64,8 @@ import com.example.data.model.ActivityAttendanceHelper
 import com.example.data.model.ActivityAttendanceRecord
 import com.example.data.model.ActivityCategory
 import com.example.data.model.CamScanRecord
+import com.example.data.model.ChecklistRecord
+import com.example.data.model.ChecklistSession
 import com.example.data.model.ChildStudent
 import com.example.data.model.VisitSessionSwap
 import com.example.data.model.ChristianWorshipRecord
@@ -238,6 +240,12 @@ fun CategoryHubOverlay(
     onOpenPresensiHariIni: () -> Unit = {},
     onOpenPresensiRekap: () -> Unit = {},
     onOpenPresensiKategori: () -> Unit = {},
+    checklistSessions: List<ChecklistSession> = emptyList(),
+    checklistRecords: List<ChecklistRecord> = emptyList(),
+    canManageChecklistSessions: Boolean = false,
+    onOpenChecklistActive: (sessionId: Long?) -> Unit = {},
+    onOpenChecklistSessions: () -> Unit = {},
+    onOpenChecklistGuide: () -> Unit = {},
     camScanRecords: List<CamScanRecord> = emptyList(),
     onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit = {},
     onOpenPdfMerger: () -> Unit = {},
@@ -294,6 +302,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.HINDU -> listOf(Color(0xFF9A3412), Color(0xFFD97706))
             DashboardCategoryHub.PELANGGARAN -> listOf(Color(0xFF991B1B), Color(0xFFD97706))
             DashboardCategoryHub.PRESENSI_KEGIATAN -> listOf(Color(0xFF0F766E), Color(0xFF0284C7))
+            DashboardCategoryHub.CHECKLIST -> listOf(Color(0xFF0284C7), Color(0xFF0F766E))
             DashboardCategoryHub.ALAT -> listOf(Color(0xFF0F766E), Color(0xFF0369A1))
         }
 
@@ -313,6 +322,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.HINDU -> if (isEn) "Hindu Dharma & Puja" else "Pembinaan Agama Hindu"
             DashboardCategoryHub.PELANGGARAN -> if (isEn) "Violations & Positive Discipline" else "Catatan Pelanggaran & Disiplin"
             DashboardCategoryHub.PRESENSI_KEGIATAN -> if (isEn) "Student Activity Attendance" else "Presensi Kegiatan Siswa"
+            DashboardCategoryHub.CHECKLIST -> "Checklist"
             DashboardCategoryHub.ALAT -> if (isEn) "Tools & Utilities" else "Alat & Utilitas"
         }
 
@@ -437,6 +447,15 @@ fun CategoryHubOverlay(
                     "${todaySummary.hadirCount}/${todaySummary.totalCount} Hadir Hari Ini • $activeCatCount Kategori Aktif"
                 }
             }
+            DashboardCategoryHub.CHECKLIST -> {
+                val activeCount = checklistSessions.count { it.isActive }
+                val historyCount = checklistSessions.count { !it.isActive }
+                if (isEn) {
+                    "$activeCount Active • $historyCount History • PDF Recap"
+                } else {
+                    "$activeCount Sesi Aktif • $historyCount Histori • Rekap PDF"
+                }
+            }
             DashboardCategoryHub.ALAT -> {
                 if (camScanRecords.isNotEmpty()) {
                     if (isEn) "Cam Scanner • ${camScanRecords.size} saved document(s)"
@@ -464,6 +483,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.HINDU -> R.drawable.img_menu_hindu
             DashboardCategoryHub.PELANGGARAN -> R.drawable.img_menu_tindakan
             DashboardCategoryHub.PRESENSI_KEGIATAN -> R.drawable.img_menu_presensi_kegiatan_1797351041124
+            DashboardCategoryHub.CHECKLIST -> R.drawable.img_menu_checklist_1797723003496
             DashboardCategoryHub.ALAT -> R.drawable.img_menu_alat_1797459980182
         }
 
@@ -583,6 +603,11 @@ fun CategoryHubOverlay(
                                 DashboardCategoryHub.HINDU -> if (isEn) "Log Hindu Worship" else "Catat Tri Sandhyā / Ibadah"
                                 DashboardCategoryHub.PELANGGARAN -> if (isEn) "Log Violation Case" else "Catat Pelanggaran Baru"
                                 DashboardCategoryHub.PRESENSI_KEGIATAN -> if (isEn) "Scan Activity QR" else "Scan QR Presensi Kegiatan"
+                                DashboardCategoryHub.CHECKLIST -> if (canManageChecklistSessions) {
+                                    if (isEn) "Create / Manage Sessions" else "Buat / Kelola Sesi Checklist"
+                                } else {
+                                    if (isEn) "Open Checklist" else "Buka Checklist"
+                                }
                                 DashboardCategoryHub.ALAT -> if (isEn) "Open Camera Scanner" else "Buka Kamera Scanner"
                             }
                             Surface(
@@ -616,6 +641,10 @@ fun CategoryHubOverlay(
                                                 ActivityAttendanceHelper.todayDateKey(),
                                                 true
                                             )
+                                            DashboardCategoryHub.CHECKLIST -> {
+                                                if (canManageChecklistSessions) onOpenChecklistSessions()
+                                                else onOpenChecklistActive(null)
+                                            }
                                             DashboardCategoryHub.ALAT -> onOpenCamScanner(true)
                                         }
                                     }
@@ -909,6 +938,16 @@ fun CategoryHubOverlay(
                                     onOpenPresensiHariIni = onOpenPresensiHariIni,
                                     onOpenPresensiRekap = onOpenPresensiRekap,
                                     onOpenPresensiKategori = onOpenPresensiKategori
+                                )
+                                DashboardCategoryHub.CHECKLIST -> checklistCategoryItems(
+                                    isEn = isEn,
+                                    sessions = checklistSessions,
+                                    records = checklistRecords,
+                                    students = students,
+                                    canManageSessions = canManageChecklistSessions,
+                                    onOpenChecklistActive = onOpenChecklistActive,
+                                    onOpenChecklistSessions = onOpenChecklistSessions,
+                                    onOpenChecklistGuide = onOpenChecklistGuide
                                 )
                                 DashboardCategoryHub.ALAT -> alatCategoryItems(
                                     isEn = isEn,

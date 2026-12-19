@@ -98,6 +98,7 @@ enum class TourTargetId {
     ICON_KONSELING,
     ICON_PELANGGARAN,
     ICON_PRESENSI_KEGIATAN,
+    ICON_CHECKLIST,
     ICON_JADWAL_WALI,
     ICON_INFO_PENTING,
     ICON_JURNAL_ATURAN,
@@ -123,6 +124,7 @@ fun DashboardIconKey.toTourTargetId(): TourTargetId = when (this) {
     DashboardIconKey.KONSELING -> TourTargetId.ICON_KONSELING
     DashboardIconKey.PELANGGARAN -> TourTargetId.ICON_PELANGGARAN
     DashboardIconKey.PRESENSI_KEGIATAN -> TourTargetId.ICON_PRESENSI_KEGIATAN
+    DashboardIconKey.CHECKLIST -> TourTargetId.ICON_CHECKLIST
     DashboardIconKey.JADWAL_WALI -> TourTargetId.ICON_JADWAL_WALI
     DashboardIconKey.KLAIM_ANAK_ASUH -> TourTargetId.ICON_KLAIM_ANAK_ASUH
     DashboardIconKey.INFO_PENTING -> TourTargetId.ICON_INFO_PENTING
@@ -436,6 +438,19 @@ fun buildDashboardTourSteps(isEn: Boolean): List<DashboardTourStep> {
             accentColor = Color(0xFF0F766E),
             iconRes = R.drawable.img_menu_presensi_kegiatan_1797351041124,
             dashboardIconKey = DashboardIconKey.PRESENSI_KEGIATAN
+        ),
+        DashboardTourStep(
+            targetId = TourTargetId.ICON_CHECKLIST,
+            chapter = "Checklist",
+            title = if (isEn) "Session Checklist & PDF" else "Checklist Sesi & Rekap PDF",
+            description = if (isEn) {
+                "Main Admin creates checklist sessions by level and toggles them active. Wali Asuh can check or uncheck with live actor history and export PDF recaps."
+            } else {
+                "Admin Utama membuat sesi checklist per jenjang dan mengatur status aktif. Wali Asuh dapat mencentang atau membatalkan dengan riwayat pencatat serta unduh rekap PDF."
+            },
+            accentColor = Color(0xFF0284C7),
+            iconRes = R.drawable.img_menu_checklist_1797723003496,
+            dashboardIconKey = DashboardIconKey.CHECKLIST
         ),
         DashboardTourStep(
             targetId = TourTargetId.ICON_HINDU,

@@ -16,6 +16,10 @@ import com.example.data.model.BibleCatalog
 import com.example.data.model.BibleNote
 import com.example.data.model.CamScanHelper
 import com.example.data.model.CamScanRecord
+import com.example.data.model.ChecklistHelper
+import com.example.data.model.ChecklistRecord
+import com.example.data.model.ChecklistSession
+import com.example.data.model.ChecklistStudentRow
 import com.example.data.model.ChildStudent
 import com.example.data.model.ChristianWorshipHelper
 import com.example.data.model.ChristianWorshipLocalSave
@@ -97,6 +101,7 @@ import com.example.data.model.WaliScheduleHelper
 import com.example.data.model.WaliShiftCode
 import com.example.data.model.LeaveDayInfo
 import com.example.data.model.PinnedTaskItem
+import com.example.data.remote.pocketbase.ChecklistPocketBaseSync
 import com.example.data.remote.pocketbase.PbSchoolProfileDto
 import com.example.data.remote.pocketbase.PocketBaseConfig
 import com.example.data.remote.pocketbase.PocketBaseIdCodec
@@ -306,7 +311,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             db.pelanggaranRuleDao(),
             db.activityCategoryDao(),
             db.activityAttendanceDao(),
-            db.camScanDao()
+            db.camScanDao(),
+            db.checklistSessionDao(),
+            db.checklistRecordDao()
         )
     }
 
@@ -14156,6 +14163,278 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             onResult(
                 true,
                 if (isEn) "Scan deleted from history." else "Riwayat scan berhasil dihapus."
+            )
+        }
+    }
+
+    // =====================================================================
+    // MODUL CHECKLIST (SESI ADMIN UTAMA + CENTANG WALI ASUH + HISTORI)
+    // =====================================================================
+
+    val checklistSessions: StateFlow<List<ChecklistSession>> = combine(
+        repository.allChecklistSessions,
+        _schoolProfile
+    ) { allSessions, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        allSessions
+            .filter { !it.isDeleted && it.schoolId.equals(tenant, ignoreCase = true) }
+            .sortedWith(
+                compareByDescending<ChecklistSession> { it.isActive }
+                    .thenByDescending { it.sessionDate }
+                    .thenByDescending { it.updatedAt }
+            )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val checklistRecords: StateFlow<List<ChecklistRecord>> = combine(
+        repository.allChecklistRecords,
+        _schoolProfile
+    ) { allRecs, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        allRecs
+            .filter { !it.isDeleted && it.schoolId.equals(tenant, ignoreCase = true) }
+            .sortedByDescending { it.updatedAt }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun canManageChecklistSessions(): Boolean {
+        val role = _currentUserRole.value
+        return role == UserRole.ADMIN ||
+            role == UserRole.SUPERADMIN ||
+            isAnakAdminSekolah.value ||
+            isAnakSuperAdmin.value
+    }
+
+    fun currentActorDisplayName(): String {
+        return _waliName.value.trim().ifBlank {
+            when (_currentUserRole.value) {
+                UserRole.ADMIN -> "Admin Utama"
+                UserRole.SUPERADMIN -> "Superadmin"
+                else -> "Wali Asuh"
+            }
+        }
+    }
+
+    fun currentActorIdentifier(): String {
+        return _currentUsername.value.orEmpty().trim().ifBlank {
+            currentActorDisplayName().lowercase().replace(Regex("\\s+"), "_")
+        }
+    }
+
+    fun syncChecklistOnlineQuietly(schoolId: String = _schoolProfile.value.tenantCode) {
+        if (isUnitTestEnvironment()) return
+        val tenant = schoolId.trim().ifBlank { "SRT1-KDR" }
+        viewModelScope.launch {
+            ChecklistPocketBaseSync.syncChecklistOnlineQuietly(
+                context = getApplication(),
+                schoolId = tenant,
+                repository = repository
+            )
+        }
+    }
+
+    fun createChecklistSession(
+        title: String,
+        description: String = "",
+        targetJenjang: String = ChecklistHelper.JENJANG_ALL,
+        isActive: Boolean = true,
+        onResult: (Boolean, String, ChecklistSession?) -> Unit = { _, _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        if (!canManageChecklistSessions()) {
+            onResult(
+                false,
+                if (isEn) "Only main Admin can create checklist sessions."
+                else "Hanya Admin Utama yang dapat membuat sesi checklist.",
+                null
+            )
+            return
+        }
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank()) {
+            onResult(
+                false,
+                if (isEn) "Session title is required." else "Judul sesi wajib diisi.",
+                null
+            )
+            return
+        }
+        val tenant = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+        val now = System.currentTimeMillis()
+        val sessionId = PocketBaseSyncManager.generateCloudSafeId()
+        val session = ChecklistSession(
+            id = sessionId,
+            title = cleanTitle,
+            description = description.trim(),
+            targetJenjang = ChecklistHelper.normalizeJenjangTarget(targetJenjang),
+            isActive = isActive,
+            createdBy = currentActorDisplayName(),
+            createdById = currentActorIdentifier(),
+            schoolId = tenant,
+            sessionDate = now,
+            isDeleted = false,
+            createdAt = now,
+            updatedAt = now
+        )
+        viewModelScope.launch {
+            repository.insertChecklistSession(session)
+            if (!isUnitTestEnvironment()) {
+                launch {
+                    ChecklistPocketBaseSync.uploadSingleSession(getApplication(), session)
+                }
+            }
+            onResult(
+                true,
+                if (isEn) "Checklist session created." else "Sesi checklist berhasil dibuat.",
+                session
+            )
+        }
+    }
+
+    fun setChecklistSessionActive(
+        session: ChecklistSession,
+        active: Boolean,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        if (!canManageChecklistSessions()) {
+            onResult(
+                false,
+                if (isEn) "Only main Admin can change session status."
+                else "Hanya Admin Utama yang dapat mengubah status aktif sesi."
+            )
+            return
+        }
+        val updated = session.copy(
+            isActive = active,
+            updatedAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch {
+            repository.updateChecklistSession(updated)
+            if (!isUnitTestEnvironment()) {
+                launch {
+                    ChecklistPocketBaseSync.uploadSingleSession(getApplication(), updated)
+                }
+            }
+            onResult(
+                true,
+                if (active) {
+                    if (isEn) "Session activated." else "Sesi diaktifkan dan tampil di menu Checklist."
+                } else {
+                    if (isEn) "Session moved to history (read-only)."
+                    else "Sesi dinonaktifkan dan dipindah ke Histori (hanya lihat)."
+                }
+            )
+        }
+    }
+
+    fun deleteChecklistSession(
+        session: ChecklistSession,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        if (!canManageChecklistSessions()) {
+            onResult(
+                false,
+                if (isEn) "Only main Admin can delete sessions."
+                else "Hanya Admin Utama yang dapat menghapus sesi."
+            )
+            return
+        }
+        val deleted = session.copy(
+            isActive = false,
+            isDeleted = true,
+            updatedAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch {
+            repository.updateChecklistSession(deleted)
+            if (!isUnitTestEnvironment()) {
+                launch {
+                    ChecklistPocketBaseSync.uploadSingleSession(getApplication(), deleted)
+                }
+            }
+            onResult(
+                true,
+                if (isEn) "Session deleted." else "Sesi checklist dihapus."
+            )
+        }
+    }
+
+    /**
+     * Mencatat atau membatalkan centang seorang siswa dalam sesi aktif.
+     * Jika Wali Asuh lain membatalkan centang, riwayat pencatat (ID, nama, waktu)
+     * otomatis DIGANTIKAN oleh Wali Asuh yang membatalkan tersebut.
+     */
+    fun toggleChecklistRecord(
+        session: ChecklistSession,
+        row: ChecklistStudentRow,
+        checked: Boolean,
+        notes: String? = null,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        if (!session.isActive) {
+            onResult(
+                false,
+                if (isEn) "This session is inactive (read-only history)."
+                else "Sesi ini sudah nonaktif (hanya bisa dilihat di histori)."
+            )
+            return
+        }
+        val now = System.currentTimeMillis()
+        val actorName = currentActorDisplayName()
+        val actorId = currentActorIdentifier()
+        val tenant = _schoolProfile.value.tenantCode.ifBlank { session.schoolId.ifBlank { "SRT1-KDR" } }
+
+        viewModelScope.launch {
+            val existing = row.record ?: repository.getChecklistRecordBySessionAndStudent(
+                sessionId = session.id,
+                studentId = row.studentId
+            )
+            val saved = if (existing != null) {
+                existing.copy(
+                    isChecked = checked,
+                    checkedAt = now,
+                    checkedById = actorId,
+                    checkedByName = actorName,
+                    notes = notes?.trim() ?: existing.notes,
+                    updatedAt = now
+                ).also { repository.updateChecklistRecord(it) }
+            } else {
+                ChecklistRecord(
+                    id = PocketBaseSyncManager.generateCloudSafeId(),
+                    sessionId = session.id,
+                    studentId = row.studentId,
+                    studentName = row.studentName,
+                    studentNis = row.studentNis,
+                    studentClass = row.studentClass,
+                    studentDorm = row.studentDorm,
+                    studentJenjang = row.studentJenjang,
+                    isChecked = checked,
+                    checkedAt = now,
+                    checkedById = actorId,
+                    checkedByName = actorName,
+                    notes = notes?.trim().orEmpty(),
+                    schoolId = tenant,
+                    isDeleted = false,
+                    createdAt = now,
+                    updatedAt = now
+                ).also { repository.insertChecklistRecord(it) }
+            }
+            if (!isUnitTestEnvironment()) {
+                launch {
+                    ChecklistPocketBaseSync.uploadSingleRecord(getApplication(), saved)
+                }
+            }
+            onResult(
+                true,
+                if (checked) {
+                    if (isEn) "Checked by $actorName" else "Ditandai oleh $actorName"
+                } else {
+                    if (isEn) "Unchecked by $actorName" else "Dibatalkan oleh $actorName"
+                }
             )
         }
     }

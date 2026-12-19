@@ -152,6 +152,13 @@ fun dashboardIconUiMeta(key: DashboardIconKey, isEn: Boolean): DashboardIconUiMe
             tileBg = Color(0xFFF0FDFA),
             tileBorder = Color(0xFF99F6E4)
         )
+        DashboardIconKey.CHECKLIST -> DashboardIconUiMeta(
+            key = key,
+            title = "Checklist",
+            imageRes = R.drawable.img_menu_checklist_1797723003496,
+            tileBg = Color(0xFFF0FDFA),
+            tileBorder = Color(0xFF99F6E4)
+        )
         DashboardIconKey.JADWAL_WALI -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Duty Roster" else "Jadwal",
@@ -307,6 +314,7 @@ fun QuickMenuTiles(
     pelanggaranActiveCount: Int = 0,
     pelanggaranUrgentSlaCount: Int = 0,
     presensiTodayCount: Int = 0,
+    checklistActiveCount: Int = 0,
     unreadInfoPentingCount: Int = 0,
     bibleSavedCount: Int = 0,
     sharedJournalCount: Int = 0,
@@ -521,6 +529,19 @@ fun QuickMenuTiles(
                     badgeBg = Color(0xFF0F766E),
                     testTag = "category_presensi_kegiatan",
                     onClick = { onOpenCategoryHub(DashboardCategoryHub.PRESENSI_KEGIATAN) }
+                )
+            }
+            DashboardIconKey.CHECKLIST -> {
+                val checklistBadge = when {
+                    checklistActiveCount > 0 -> "$checklistActiveCount ${if (isEn) "Active" else "Aktif"}"
+                    else -> "Checklist"
+                }
+                GridTileSpec(
+                    meta = meta,
+                    badgeText = checklistBadge,
+                    badgeBg = if (checklistActiveCount > 0) Color(0xFF059669) else Color(0xFF0284C7),
+                    testTag = "category_checklist",
+                    onClick = { onOpenCategoryHub(DashboardCategoryHub.CHECKLIST) }
                 )
             }
             DashboardIconKey.JADWAL_WALI -> {

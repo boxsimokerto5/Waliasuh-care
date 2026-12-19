@@ -61,9 +61,13 @@ import com.example.data.dao.WaliShiftCodeDao
 import com.example.data.dao.ActivityAttendanceDao
 import com.example.data.dao.ActivityCategoryDao
 import com.example.data.dao.CamScanDao
+import com.example.data.dao.ChecklistRecordDao
+import com.example.data.dao.ChecklistSessionDao
 import com.example.data.model.ActivityAttendanceRecord
 import com.example.data.model.ActivityCategory
 import com.example.data.model.CamScanRecord
+import com.example.data.model.ChecklistRecord
+import com.example.data.model.ChecklistSession
 import com.example.data.model.BibleBookmark
 import com.example.data.model.BibleNote
 import com.example.data.model.ChatMediaLocalSave
@@ -152,9 +156,11 @@ import com.example.data.model.WaliShiftCode
         HinduScriptureNote::class,
         ActivityCategory::class,
         ActivityAttendanceRecord::class,
-        CamScanRecord::class
+        CamScanRecord::class,
+        ChecklistSession::class,
+        ChecklistRecord::class
     ],
-    version = 53,
+    version = 54,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -204,6 +210,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun activityCategoryDao(): ActivityCategoryDao
     abstract fun activityAttendanceDao(): ActivityAttendanceDao
     abstract fun camScanDao(): CamScanDao
+    abstract fun checklistSessionDao(): ChecklistSessionDao
+    abstract fun checklistRecordDao(): ChecklistRecordDao
 
     companion object {
         @Volatile
@@ -1579,6 +1587,52 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_53_54 = object : androidx.room.migration.Migration(53, 54) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS checklist_sessions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL DEFAULT '',
+                        targetJenjang TEXT NOT NULL DEFAULT 'SEMUA',
+                        isActive INTEGER NOT NULL DEFAULT 1,
+                        createdBy TEXT NOT NULL DEFAULT 'Admin Utama',
+                        createdById TEXT NOT NULL DEFAULT '',
+                        schoolId TEXT NOT NULL DEFAULT 'SRT1-KDR',
+                        sessionDate INTEGER NOT NULL DEFAULT 0,
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS checklist_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        sessionId INTEGER NOT NULL,
+                        studentId INTEGER NOT NULL DEFAULT 0,
+                        studentName TEXT NOT NULL,
+                        studentNis TEXT NOT NULL DEFAULT '',
+                        studentClass TEXT NOT NULL DEFAULT '',
+                        studentDorm TEXT NOT NULL DEFAULT '',
+                        studentJenjang TEXT NOT NULL DEFAULT '',
+                        isChecked INTEGER NOT NULL DEFAULT 0,
+                        checkedAt INTEGER,
+                        checkedById TEXT NOT NULL DEFAULT '',
+                        checkedByName TEXT NOT NULL DEFAULT '',
+                        notes TEXT NOT NULL DEFAULT '',
+                        schoolId TEXT NOT NULL DEFAULT 'SRT1-KDR',
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val appContext = context.applicationContext
@@ -1632,7 +1686,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_49_50,
                         MIGRATION_50_51,
                         MIGRATION_51_52,
-                        MIGRATION_52_53
+                        MIGRATION_52_53,
+                        MIGRATION_53_54
                     )
                     .addCallback(DatabaseCallback(appContext))
                     .fallbackToDestructiveMigration()

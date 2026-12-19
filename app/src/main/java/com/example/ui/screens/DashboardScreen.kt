@@ -283,6 +283,8 @@ fun DashboardScreen(
     val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
     val activityCategories by viewModel.activityCategories.collectAsStateWithLifecycle()
     val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
+    val checklistSessions by viewModel.checklistSessions.collectAsStateWithLifecycle()
+    val checklistRecords by viewModel.checklistRecords.collectAsStateWithLifecycle()
     val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
     val incomingTandemBundles by viewModel.incomingTandemRequestBundles.collectAsStateWithLifecycle()
     val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
@@ -484,6 +486,9 @@ fun DashboardScreen(
     val presensiTodayCount = remember(activityAttendanceRecords) {
         val todayKey = ActivityAttendanceHelper.todayDateKey()
         activityAttendanceRecords.count { !it.isDeleted && it.dateKey == todayKey }
+    }
+    val checklistActiveCount = remember(checklistSessions) {
+        checklistSessions.count { it.isActive }
     }
     val myFosterStudents = remember(students, waliName, currentUsername) {
         students.filter { viewModel.isStudentClaimedByCurrentWali(it) }
@@ -996,6 +1001,7 @@ fun DashboardScreen(
                             pelanggaranActiveCount = pelanggaranStats.activeCases,
                             pelanggaranUrgentSlaCount = pelanggaranStats.overdueSlaCount,
                             presensiTodayCount = presensiTodayCount,
+                            checklistActiveCount = checklistActiveCount,
                             unreadInfoPentingCount = unreadInfoPentingCount,
                             bibleSavedCount = bibleBookmarks.size + bibleNotes.size,
                             sharedJournalCount = sharedJournalNotes.size,
@@ -1416,6 +1422,19 @@ fun DashboardScreen(
         activityAttendanceRecords = activityAttendanceRecords
     )
 
+    DashboardChecklistModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        waliName = waliName,
+        isAdminUser = isAdminUser,
+        isAnakAdminSekolah = isAnakAdminSekolah,
+        isAnakSuperAdmin = isAnakSuperAdmin,
+        schoolProfile = schoolProfile,
+        students = students,
+        checklistSessions = checklistSessions,
+        checklistRecords = checklistRecords
+    )
+
     DashboardJadwalAndInfoModalsHost(
         viewModel = viewModel,
         modalState = modalState,
@@ -1536,6 +1555,7 @@ private fun DashboardQuickMenuTilesHost(
     pelanggaranActiveCount: Int,
     pelanggaranUrgentSlaCount: Int,
     presensiTodayCount: Int,
+    checklistActiveCount: Int = 0,
     unreadInfoPentingCount: Int,
     bibleSavedCount: Int,
     sharedJournalCount: Int,
@@ -1674,6 +1694,7 @@ private fun DashboardQuickMenuTilesHost(
         pelanggaranActiveCount = pelanggaranActiveCount,
         pelanggaranUrgentSlaCount = pelanggaranUrgentSlaCount,
         presensiTodayCount = presensiTodayCount,
+        checklistActiveCount = checklistActiveCount,
         unreadInfoPentingCount = unreadInfoPentingCount,
         bibleSavedCount = bibleSavedCount,
         sharedJournalCount = sharedJournalCount,
@@ -1757,6 +1778,8 @@ private fun DashboardInlineCategoryHubHost(
     val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
     val activityCategories by viewModel.activityCategories.collectAsStateWithLifecycle()
     val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
+    val checklistSessions by viewModel.checklistSessions.collectAsStateWithLifecycle()
+    val checklistRecords by viewModel.checklistRecords.collectAsStateWithLifecycle()
     val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
     val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
     val schoolScheduleEntries by viewModel.schoolScheduleEntries.collectAsStateWithLifecycle()
@@ -2175,6 +2198,22 @@ private fun DashboardInlineCategoryHubHost(
         onOpenPresensiKategori = {
             TopOnAdManager.onUserActionClick(context)
             modalState.showActivityCategoryManagerSheet = true
+        },
+        checklistSessions = checklistSessions,
+        checklistRecords = checklistRecords,
+        canManageChecklistSessions = isAdminUser || isAnakSuperAdmin || isAnakAdminSekolah,
+        onOpenChecklistActive = { sessionId ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.checklistSelectedSessionId = sessionId
+            modalState.showChecklistActiveSheet = true
+        },
+        onOpenChecklistSessions = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showChecklistSessionsSheet = true
+        },
+        onOpenChecklistGuide = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showChecklistGuideSheet = true
         },
         camScanRecords = camScanRecords,
         onOpenCamScanner = { autoLaunch ->

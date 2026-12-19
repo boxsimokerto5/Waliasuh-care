@@ -91,9 +91,13 @@ import com.example.data.model.WaliGalleryPost
 import com.example.data.dao.ActivityAttendanceDao
 import com.example.data.dao.ActivityCategoryDao
 import com.example.data.dao.CamScanDao
+import com.example.data.dao.ChecklistRecordDao
+import com.example.data.dao.ChecklistSessionDao
 import com.example.data.model.ActivityAttendanceRecord
 import com.example.data.model.ActivityCategory
 import com.example.data.model.CamScanRecord
+import com.example.data.model.ChecklistRecord
+import com.example.data.model.ChecklistSession
 import com.example.data.model.WaliScheduleEntry
 import com.example.data.model.WaliShiftCode
 
@@ -143,7 +147,9 @@ class HealthRepository(
     private val pelanggaranRuleDao: PelanggaranRuleDao? = null,
     private val activityCategoryDao: ActivityCategoryDao? = null,
     private val activityAttendanceDao: ActivityAttendanceDao? = null,
-    private val camScanDao: CamScanDao? = null
+    private val camScanDao: CamScanDao? = null,
+    private val checklistSessionDao: ChecklistSessionDao? = null,
+    private val checklistRecordDao: ChecklistRecordDao? = null
 ) {
     val allStudents: Flow<List<ChildStudent>> = studentDao.getAllStudents()
     val allRecords: Flow<List<MedicalRecord>> = recordDao.getAllRecords()
@@ -157,6 +163,8 @@ class HealthRepository(
     val activeHaidRecords: Flow<List<HaidRecord>> = haidRecordDao?.getActiveHaidRecords() ?: emptyFlow()
     val suciRecords: Flow<List<HaidRecord>> = haidRecordDao?.getSuciRecords() ?: emptyFlow()
     val allFastingSessions: Flow<List<FastingSession>> = fastingSessionDao?.getAllSessions() ?: emptyFlow()
+    val allChecklistSessions: Flow<List<ChecklistSession>> = checklistSessionDao?.getAllSessions() ?: emptyFlow()
+    val allChecklistRecords: Flow<List<ChecklistRecord>> = checklistRecordDao?.getAllRecords() ?: emptyFlow()
     val allInfoPentingPosts: Flow<List<InfoPentingPost>> = infoPentingPostDao?.getAllActivePosts() ?: emptyFlow()
     val allInfoPentingReactions: Flow<List<InfoPentingReaction>> = infoPentingReactionDao?.getAllReactions() ?: emptyFlow()
     val allInfoPentingComments: Flow<List<InfoPentingComment>> = infoPentingCommentDao?.getAllActiveComments() ?: emptyFlow()
@@ -1416,5 +1424,69 @@ class HealthRepository(
 
     suspend fun deleteCamScanRecordById(id: Long) {
         camScanDao?.deleteById(id)
+    }
+
+    // --- Modul Checklist Sesi & Histori ---
+    suspend fun insertChecklistSession(session: ChecklistSession): Long =
+        checklistSessionDao?.insert(session) ?: 0L
+
+    suspend fun insertAllChecklistSessions(sessions: List<ChecklistSession>) {
+        checklistSessionDao?.insertAll(sessions)
+    }
+
+    suspend fun updateChecklistSession(session: ChecklistSession) {
+        checklistSessionDao?.update(session)
+    }
+
+    suspend fun getAllChecklistSessionsIncludingDeletedList(): List<ChecklistSession> =
+        checklistSessionDao?.getAllSessionsIncludingDeletedList() ?: emptyList()
+
+    suspend fun getChecklistSessionsBySchoolList(schoolId: String): List<ChecklistSession> =
+        checklistSessionDao?.getSessionsBySchoolList(schoolId) ?: emptyList()
+
+    suspend fun getChecklistSessionById(id: Long): ChecklistSession? =
+        checklistSessionDao?.getSessionById(id)
+
+    suspend fun deleteChecklistSessionById(id: Long) {
+        checklistSessionDao?.deleteById(id)
+    }
+
+    suspend fun deleteChecklistSessionsBySchool(schoolId: String) {
+        checklistSessionDao?.deleteBySchool(schoolId)
+    }
+
+    suspend fun insertChecklistRecord(record: ChecklistRecord): Long =
+        checklistRecordDao?.insert(record) ?: 0L
+
+    suspend fun insertAllChecklistRecords(records: List<ChecklistRecord>) {
+        checklistRecordDao?.insertAll(records)
+    }
+
+    suspend fun updateChecklistRecord(record: ChecklistRecord) {
+        checklistRecordDao?.update(record)
+    }
+
+    suspend fun getAllChecklistRecordsIncludingDeletedList(): List<ChecklistRecord> =
+        checklistRecordDao?.getAllRecordsIncludingDeletedList() ?: emptyList()
+
+    suspend fun getChecklistRecordsBySchoolList(schoolId: String): List<ChecklistRecord> =
+        checklistRecordDao?.getRecordsBySchoolList(schoolId) ?: emptyList()
+
+    suspend fun getChecklistRecordsBySessionList(sessionId: Long): List<ChecklistRecord> =
+        checklistRecordDao?.getRecordsBySessionList(sessionId) ?: emptyList()
+
+    suspend fun getChecklistRecordBySessionAndStudent(sessionId: Long, studentId: Long): ChecklistRecord? =
+        checklistRecordDao?.getRecordBySessionAndStudent(sessionId, studentId)
+
+    suspend fun deleteChecklistRecordById(id: Long) {
+        checklistRecordDao?.deleteById(id)
+    }
+
+    suspend fun deleteChecklistRecordsBySession(sessionId: Long) {
+        checklistRecordDao?.deleteBySession(sessionId)
+    }
+
+    suspend fun deleteChecklistRecordsBySchool(schoolId: String) {
+        checklistRecordDao?.deleteBySchool(schoolId)
     }
 }

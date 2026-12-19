@@ -33,6 +33,7 @@ enum class DashboardCategoryHub {
     KONSELING,
     PELANGGARAN,
     PRESENSI_KEGIATAN,
+    CHECKLIST,
     JADWAL_WALI,
     SHOLAT,
     KRISTEN,
@@ -197,6 +198,15 @@ class DashboardModalState {
     var activitySelectedMonthKey by mutableStateOf(ActivityAttendanceHelper.currentMonthKey())
     var activityReadyPdf by mutableStateOf<File?>(null)
     var activityReadyPdfTitle by mutableStateOf("")
+
+    // Modul Checklist Sesi (Admin Utama buat sesi & toggle aktif, Wali Asuh centang/batal dengan riwayat pengganti, Rekap PDF)
+    var showChecklistActiveSheet by mutableStateOf(false)
+    var showChecklistSessionsSheet by mutableStateOf(false)
+    var showCreateChecklistSessionDialog by mutableStateOf(false)
+    var showChecklistGuideSheet by mutableStateOf(false)
+    var checklistSelectedSessionId by mutableStateOf<Long?>(null)
+    var checklistReadyPdf by mutableStateOf<File?>(null)
+    var checklistReadyPdfTitle by mutableStateOf("")
 
     // Modul Alat & Pengolah PDF Lokal
     var showCamScannerSheet by mutableStateOf(false)
