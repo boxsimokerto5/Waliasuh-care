@@ -14,11 +14,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +47,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -55,13 +57,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,7 +96,6 @@ import com.example.data.model.ChildStudent
 import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
 import com.example.ui.components.PopupGradientHeader
 import com.example.ui.components.PopupHeaderPalettes
-import com.example.ui.components.rememberEdgeToEdgeDialogSafeInsets
 import com.example.util.i18n.LocalAppStrings
 
 @Composable
@@ -131,7 +137,6 @@ fun ChecklistActiveSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false, adjustSoftInput = true)
-        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
@@ -139,21 +144,28 @@ fun ChecklistActiveSheet(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(safeInsets)
+                    .navigationBarsPadding()
             ) {
-                PopupGradientHeader(
-                    title = if (isEn) "Student Checklist" else "Checklist Siswa",
-                    subtitle = if (selectedTab == 0) {
-                        if (isEn) "Active sessions ready to mark" else "Sesi aktif yang bisa dicentang Wali Asuh"
-                    } else {
-                        if (isEn) "Read-only history & PDF recap" else "Histori sesi nonaktif (hanya lihat & PDF)"
-                    },
-                    icon = Icons.Default.Checklist,
-                    palette = PopupHeaderPalettes.TealOcean,
-                    onDismiss = onDismiss,
-                    closeTestTag = "btn_close_checklist_active_sheet",
-                    showDragHandle = false
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.horizontalGradient(PopupHeaderPalettes.TealOcean.gradientColors))
+                        .statusBarsPadding()
+                ) {
+                    PopupGradientHeader(
+                        title = if (isEn) "Student Checklist" else "Checklist Siswa",
+                        subtitle = if (selectedTab == 0) {
+                            if (isEn) "Active sessions ready to mark" else "Sesi aktif yang bisa dicentang Wali Asuh"
+                        } else {
+                            if (isEn) "Read-only history & PDF recap" else "Histori sesi nonaktif (hanya lihat & PDF)"
+                        },
+                        icon = Icons.Default.Checklist,
+                        palette = PopupHeaderPalettes.TealOcean,
+                        onDismiss = onDismiss,
+                        closeTestTag = "btn_close_checklist_active_sheet",
+                        showDragHandle = false
+                    )
+                }
 
                 TabRow(selectedTabIndex = selectedTab) {
                     Tab(
@@ -618,30 +630,38 @@ fun ChecklistSessionsManagerSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false, adjustSoftInput = true)
-        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
-            Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(safeInsets)) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 Column(
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
                 ) {
-                    PopupGradientHeader(
-                        title = if (isEn) "Sessions & History" else "Buat Sesi & Histori",
-                        subtitle = if (canManageSessions) {
-                            if (isEn) "Manage active checklist sessions & PDF recaps"
-                            else "Kelola sesi aktif, histori & cetak laporan PDF"
-                        } else {
-                            if (isEn) "View session history & download PDF recaps"
-                            else "Lihat histori sesi & unduh ulang rekap PDF"
-                        },
-                        icon = Icons.Default.History,
-                        palette = PopupHeaderPalettes.SkyCyan,
-                        onDismiss = onDismiss,
-                        closeTestTag = "btn_close_checklist_sessions_sheet",
-                        showDragHandle = false
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Brush.horizontalGradient(PopupHeaderPalettes.SkyCyan.gradientColors))
+                            .statusBarsPadding()
+                    ) {
+                        PopupGradientHeader(
+                            title = if (isEn) "Sessions & History" else "Buat Sesi & Histori",
+                            subtitle = if (canManageSessions) {
+                                if (isEn) "Manage active sessions & PDF recaps"
+                                else "Kelola sesi aktif, histori & cetak PDF"
+                            } else {
+                                if (isEn) "View history & download PDF recaps"
+                                else "Lihat histori sesi & unduh ulang PDF"
+                            },
+                            icon = Icons.Default.History,
+                            palette = PopupHeaderPalettes.SkyCyan,
+                            onDismiss = onDismiss,
+                            closeTestTag = "btn_close_checklist_sessions_sheet",
+                            showDragHandle = false
+                        )
+                    }
 
                     if (!canManageSessions) {
                         Surface(
@@ -713,12 +733,12 @@ fun ChecklistSessionsManagerSheet(
                                 .weight(1f)
                                 .fillMaxWidth(),
                             contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 12.dp,
-                                bottom = if (canManageSessions) 96.dp else 24.dp
+                                start = 14.dp,
+                                end = 14.dp,
+                                top = 10.dp,
+                                bottom = if (canManageSessions) 92.dp else 24.dp
                             ),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(sessions, key = { it.id }) { session ->
                                 val stats = remember(students, session, records) {
@@ -813,11 +833,13 @@ private fun ChecklistSessionCard(
         Brush.horizontalGradient(listOf(Color(0xFFF8FAFC), Color(0xFFFFFFFF)))
     }
     val borderColor = if (session.isActive) Color(0xFF5EEAD4) else Color(0xFFCBD5E1)
+    val accentColor = if (session.isActive) Color(0xFF059669) else Color(0xFF64748B)
+    val fraction = if (totalStudents > 0) checkedCount.toFloat() / totalStudents else 0f
 
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, borderColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         modifier = Modifier
             .fillMaxWidth()
@@ -828,22 +850,27 @@ private fun ChecklistSessionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(bgBrush)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
         ) {
+            // Baris atas: info lengkap + progress tipis di kiri, ikon hapus 48dp di kanan
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 6.dp, bottom = 2.dp, end = if (canManageSessions) 2.dp else 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (session.isActive) Color(0xFF059669) else Color(0xFF64748B)
+                            shape = RoundedCornerShape(4.dp),
+                            color = accentColor
                         ) {
                             Text(
                                 text = if (session.isActive) {
@@ -851,156 +878,227 @@ private fun ChecklistSessionCard(
                                 } else {
                                     if (isEn) "HISTORY" else "HISTORI"
                                 },
-                                fontSize = 9.5.sp,
+                                fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                             )
                         }
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(4.dp),
                             color = Color(0xFFE0F2FE)
                         ) {
                             Text(
                                 text = ChecklistHelper.formatJenjangLabel(session.targetJenjang, isEn),
-                                fontSize = 10.sp,
+                                fontSize = 8.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color(0xFF0369A1),
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                             )
                         }
-                    }
-
-                    Text(
-                        text = session.title,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.5.sp,
-                        color = Color(0xFF0F172A)
-                    )
-                    if (session.description.isNotBlank()) {
                         Text(
-                            text = session.description,
-                            fontSize = 12.sp,
-                            color = Color(0xFF475569),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            text = session.title,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = Color(0xFF0F172A),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                    Text(
-                        text = "${ChecklistHelper.formatDate(session.sessionDate, isEn)} • ${if (isEn) "By" else "Oleh"} ${session.createdBy}",
-                        fontSize = 11.sp,
-                        color = Color(0xFF64748B)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "${ChecklistHelper.formatDate(session.sessionDate, isEn)} • ${session.createdBy}",
+                            fontSize = 9.5.sp,
+                            color = Color(0xFF64748B),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "$checkedCount/$totalStudents",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor,
+                            maxLines = 1
+                        )
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(2.dp)),
+                        color = accentColor,
+                        trackColor = Color(0xFFE2E8F0)
                     )
                 }
 
                 if (canManageSessions) {
-                    IconButton(
-                        onClick = onRequestDelete,
-                        modifier = Modifier.testTag("btn_delete_checklist_session_${session.id}")
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onRequestDelete)
+                            .testTag("btn_delete_checklist_session_${session.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = if (isEn) "Delete session" else "Hapus sesi",
                             tint = Color(0xFFEF4444),
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
 
-            // Progress line
-            val fraction = if (totalStudents > 0) checkedCount.toFloat() / totalStudents else 0f
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = if (session.isActive) Color(0xFF059669) else Color(0xFF64748B),
-                    trackColor = Color(0xFFE2E8F0)
-                )
-                Text(
-                    text = if (isEn) "$checkedCount / $totalStudents students checked"
-                    else "$checkedCount / $totalStudents siswa sudah dicentang",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF334155)
-                )
-            }
-
-            HorizontalDivider(color = Color(0xFFE2E8F0))
-
-            // Active checkbox toggle for Admin Utama
-            if (canManageSessions) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onToggleActive(!session.isActive) }
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = session.isActive,
-                        onCheckedChange = onToggleActive,
-                        colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0F766E)),
-                        modifier = Modifier.testTag("checkbox_checklist_active_${session.id}")
-                    )
-                    Text(
-                        text = if (isEn) "Active session (visible & editable in Checklist)"
-                        else "Aktifkan sesi ini (tampil & bisa dicentang di Checklist)",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF0F172A)
-                    )
-                }
-            }
-
+            // Baris bawah: tombol aksi ramping (visual 28dp di dalam area sentuh 48dp)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OutlinedButton(
-                    onClick = onOpenChecklist,
+                if (canManageSessions) {
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onToggleActive(!session.isActive) }
+                            .testTag("checkbox_checklist_active_${session.id}")
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = if (session.isActive) Color(0xFFD1FAE5) else Color(0xFFF1F5F9),
+                            border = BorderStroke(
+                                1.dp,
+                                if (session.isActive) Color(0xFF6EE7B7) else Color(0xFFCBD5E1)
+                            ),
+                            modifier = Modifier.height(28.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (session.isActive) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                    contentDescription = if (isEn) "Toggle active" else "Ubah status aktif",
+                                    tint = if (session.isActive) Color(0xFF047857) else Color(0xFF64748B),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = if (session.isActive) {
+                                        if (isEn) "Active" else "Aktif"
+                                    } else {
+                                        if (isEn) "Off" else "Nonaktif"
+                                    },
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (session.isActive) Color(0xFF065F46) else Color(0xFF475569),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenChecklist)
                         .testTag("btn_open_checklist_session_${session.id}")
                 ) {
-                    Icon(
-                        imageVector = if (session.isActive) Icons.Default.Checklist else Icons.Default.History,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (session.isActive) {
-                            if (isEn) "Open Checklist" else "Buka Checklist"
-                        } else {
-                            if (isEn) "View History" else "Lihat Histori"
-                        },
-                        fontSize = 12.sp
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(7.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFF94A3B8)),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (session.isActive) Icons.Default.Checklist else Icons.Default.History,
+                                contentDescription = null,
+                                tint = Color(0xFF334155),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = if (session.isActive) {
+                                    if (isEn) "Open" else "Buka"
+                                } else {
+                                    if (isEn) "View" else "Histori"
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF0F172A),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
-                Button(
-                    onClick = onExportPdf,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onExportPdf)
                         .testTag("btn_pdf_checklist_session_${session.id}")
                 ) {
-                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isEn) "PDF Recap" else "Rekap PDF", fontSize = 12.sp)
+                    Surface(
+                        shape = RoundedCornerShape(7.dp),
+                        color = Color(0xFF0F766E),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PictureAsPdf,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "PDF",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateChecklistSessionDialog(
     students: List<ChildStudent>,
@@ -1009,6 +1107,7 @@ fun CreateChecklistSessionDialog(
 ) {
     val isEn = LocalAppStrings.current.isEnglish
     val jenjangOptions = remember(students) { ChecklistHelper.availableJenjangOptions(students) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -1018,17 +1117,38 @@ fun CreateChecklistSessionDialog(
     var isActive by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (isEn) "New Checklist Session" else "Buat Sesi Checklist Baru",
-                fontWeight = FontWeight.Bold
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+        ) {
+            PopupGradientHeader(
+                title = if (isEn) "New Checklist Session" else "Buat Sesi Checklist Baru",
+                subtitle = if (isEn) {
+                    "Pick target level & activate for Wali Asuh"
+                } else {
+                    "Pilih jenjang & aktifkan agar siap dicentang Wali Asuh"
+                },
+                icon = Icons.Default.Checklist,
+                palette = PopupHeaderPalettes.TealOcean,
+                onDismiss = onDismiss,
+                closeTestTag = "btn_close_create_checklist_session",
+                showDragHandle = true
             )
-        },
-        text = {
+
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
@@ -1040,6 +1160,7 @@ fun CreateChecklistSessionDialog(
                     label = { Text(if (isEn) "Session Title" else "Judul Sesi") },
                     placeholder = { Text(if (isEn) "e.g., Report Card Day" else "Contoh: Pembagian Raport") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     isError = errorMsg != null,
                     supportingText = errorMsg?.let { { Text(it) } },
                     modifier = Modifier
@@ -1052,85 +1173,147 @@ fun CreateChecklistSessionDialog(
                     onValueChange = { description = it },
                     label = { Text(if (isEn) "Notes (Optional)" else "Keterangan (Opsional)") },
                     placeholder = { Text(if (isEn) "Short description for Wali Asuh..." else "Catatan singkat untuk Wali Asuh...") },
-                    maxLines = 3,
+                    maxLines = 2,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_checklist_session_desc")
                 )
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = if (isEn) "Target Level (auto-detected from school)" else "Pilihan Jenjang (sesuai data sekolah)",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFF0F9FF),
+                    border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (isEn) {
+                                "Target Level (auto-detected from school)"
+                            } else {
+                                "Pilihan Jenjang (sesuai data sekolah)"
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0369A1)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            jenjangOptions.forEach { option ->
+                                FilterChip(
+                                    selected = selectedJenjang == option,
+                                    onClick = { selectedJenjang = option },
+                                    label = {
+                                        Text(
+                                            text = ChecklistHelper.formatJenjangLabel(option, isEn),
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Color(0xFF0F766E),
+                                        selectedLabelColor = Color.White,
+                                        containerColor = Color.White
+                                    ),
+                                    modifier = Modifier.testTag("chip_jenjang_${option.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isActive) Color(0xFFECFDF5) else Color(0xFFF8FAFC),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isActive) Color(0xFF6EE7B7) else Color(0xFFE2E8F0)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { isActive = !isActive }
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        jenjangOptions.forEach { option ->
-                            FilterChip(
-                                selected = selectedJenjang == option,
-                                onClick = { selectedJenjang = option },
-                                label = {
-                                    Text(ChecklistHelper.formatJenjangLabel(option, isEn))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isEn) "Activate immediately" else "Langsung aktifkan sesi ini",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF0F172A)
+                            )
+                            Text(
+                                text = if (isActive) {
+                                    if (isEn) "Visible for Wali Asuh to check right away"
+                                    else "Langsung tampil & bisa dicentang Wali Asuh"
+                                } else {
+                                    if (isEn) "Saved as read-only history until enabled"
+                                    else "Disimpan di histori sampai diaktifkan"
                                 },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0xFFCCFBF1),
-                                    selectedLabelColor = Color(0xFF0F766E)
-                                ),
-                                modifier = Modifier.testTag("chip_jenjang_${option.lowercase()}")
+                                fontSize = 11.sp,
+                                color = Color(0xFF64748B)
                             )
                         }
+                        Switch(
+                            checked = isActive,
+                            onCheckedChange = { isActive = it },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF0F766E)),
+                            modifier = Modifier.testTag("checkbox_new_session_active")
+                        )
                     }
                 }
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { isActive = !isActive },
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Checkbox(
-                        checked = isActive,
-                        onCheckedChange = { isActive = it },
-                        colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0F766E)),
-                        modifier = Modifier.testTag("checkbox_new_session_active")
-                    )
-                    Text(
-                        text = if (isEn) "Activate this session immediately" else "Langsung aktifkan sesi ini",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(0.4f)
+                            .height(48.dp)
+                    ) {
+                        Text(if (isEn) "Cancel" else "Batal")
+                    }
+                    Button(
+                        onClick = {
+                            if (title.trim().isBlank()) {
+                                errorMsg = if (isEn) "Session title is required" else "Judul sesi wajib diisi"
+                            } else {
+                                onConfirm(title.trim(), description.trim(), selectedJenjang, isActive)
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                        modifier = Modifier
+                            .weight(0.6f)
+                            .height(48.dp)
+                            .testTag("btn_save_checklist_session")
+                    ) {
+                        Text(
+                            text = if (isEn) "Save Session" else "Simpan Sesi",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (title.trim().isBlank()) {
-                        errorMsg = if (isEn) "Session title is required" else "Judul sesi wajib diisi"
-                    } else {
-                        onConfirm(title.trim(), description.trim(), selectedJenjang, isActive)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
-                modifier = Modifier.testTag("btn_save_checklist_session")
-            ) {
-                Text(if (isEn) "Save Session" else "Simpan Sesi")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(if (isEn) "Cancel" else "Batal")
-            }
         }
-    )
+    }
 }
 
 @Composable
@@ -1157,7 +1340,6 @@ fun ChecklistGuideSheet(onDismiss: () -> Unit) {
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false, adjustSoftInput = true)
-        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
@@ -1165,17 +1347,24 @@ fun ChecklistGuideSheet(onDismiss: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(safeInsets)
+                    .navigationBarsPadding()
             ) {
-                PopupGradientHeader(
-                    title = if (isEn) "Checklist Guide" else "Panduan Checklist",
-                    subtitle = if (isEn) "Workflow for Main Admin & Wali Asuh" else "Alur penggunaan Admin Utama & Wali Asuh",
-                    icon = Icons.Default.MenuBook,
-                    palette = PopupHeaderPalettes.AmberBronze,
-                    onDismiss = onDismiss,
-                    closeTestTag = "btn_close_checklist_guide_sheet",
-                    showDragHandle = false
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.horizontalGradient(PopupHeaderPalettes.AmberBronze.gradientColors))
+                        .statusBarsPadding()
+                ) {
+                    PopupGradientHeader(
+                        title = if (isEn) "Checklist Guide" else "Panduan Checklist",
+                        subtitle = if (isEn) "Workflow for Main Admin & Wali Asuh" else "Alur penggunaan Admin Utama & Wali Asuh",
+                        icon = Icons.Default.MenuBook,
+                        palette = PopupHeaderPalettes.AmberBronze,
+                        onDismiss = onDismiss,
+                        closeTestTag = "btn_close_checklist_guide_sheet",
+                        showDragHandle = false
+                    )
+                }
 
                 Column(
                     modifier = Modifier
