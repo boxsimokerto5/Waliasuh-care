@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
@@ -47,6 +50,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -97,6 +102,9 @@ import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
 import com.example.ui.components.PopupGradientHeader
 import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.i18n.LocalAppStrings
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun ChecklistActiveSheet(
@@ -121,13 +129,42 @@ fun ChecklistActiveSheet(
     }
 
     val currentList = if (selectedTab == 0) activeSessions else historySessions
-    var selectedSessionId by remember { mutableStateOf(initialSessionId) }
-    LaunchedEffect(selectedTab, currentList) {
-        if (currentList.none { it.id == selectedSessionId }) {
-            selectedSessionId = currentList.firstOrNull()?.id
+    var selectedMonthKey by remember { mutableStateOf(CHECKLIST_MONTH_ALL) }
+    val availableMonths = remember(currentList) {
+        currentList
+            .map { sessionMonthKey(it.sessionDate) }
+            .distinct()
+            .sortedDescending()
+    }
+    val monthSessionCounts = remember(currentList) {
+        currentList.groupingBy { sessionMonthKey(it.sessionDate) }.eachCount()
+    }
+    LaunchedEffect(selectedTab, availableMonths) {
+        if (selectedMonthKey != CHECKLIST_MONTH_ALL && selectedMonthKey !in availableMonths) {
+            selectedMonthKey = CHECKLIST_MONTH_ALL
         }
     }
-    val activeSession = currentList.firstOrNull { it.id == selectedSessionId } ?: currentList.firstOrNull()
+    val monthFilteredSessions = remember(currentList, selectedMonthKey) {
+        if (selectedMonthKey == CHECKLIST_MONTH_ALL) {
+            currentList
+        } else {
+            currentList.filter { sessionMonthKey(it.sessionDate) == selectedMonthKey }
+        }
+    }
+    val sessionStatsMap = remember(students, monthFilteredSessions, records) {
+        monthFilteredSessions.associate { session ->
+            session.id to ChecklistHelper.computeSessionStats(students, session, records)
+        }
+    }
+
+    var selectedSessionId by remember { mutableStateOf(initialSessionId) }
+    LaunchedEffect(selectedTab, monthFilteredSessions) {
+        if (monthFilteredSessions.none { it.id == selectedSessionId }) {
+            selectedSessionId = monthFilteredSessions.firstOrNull()?.id
+        }
+    }
+    val activeSession = monthFilteredSessions.firstOrNull { it.id == selectedSessionId }
+        ?: monthFilteredSessions.firstOrNull()
 
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("ALL") } // ALL, CHECKED, PENDING
@@ -249,38 +286,34 @@ fun ChecklistActiveSheet(
                         }
                     }
                 } else {
-                    // Horizontal session selector pills
+                    // Side-by-side Month/Year & Session dropdowns (Daftar Hadir Kunjungan style)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        currentList.forEach { session ->
-                            val isSelected = session.id == activeSession?.id
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { selectedSessionId = session.id },
-                                label = {
-                                    Text(
-                                        text = "${session.title} • ${ChecklistHelper.formatJenjangLabel(session.targetJenjang, isEn)}",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                leadingIcon = if (!session.isActive) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Default.Lock,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                } else null,
-                                modifier = Modifier.testTag("chip_checklist_session_${session.id}")
-                            )
-                        }
+                        ChecklistMonthDropdownPill(
+                            selectedMonthKey = selectedMonthKey,
+                            availableMonths = availableMonths,
+                            monthCounts = monthSessionCounts,
+                            totalCount = currentList.size,
+                            isEn = isEn,
+                            onSelectMonth = { selectedMonthKey = it },
+                            buttonTestTag = "btn_checklist_month_filter",
+                            modifier = Modifier.weight(0.42f)
+                        )
+
+                        ChecklistSessionDropdownPill(
+                            sessions = monthFilteredSessions,
+                            selectedSession = activeSession,
+                            statsMap = sessionStatsMap,
+                            isEn = isEn,
+                            onSelectSession = { selectedSessionId = it.id },
+                            buttonTestTag = "btn_checklist_session_dropdown",
+                            modifier = Modifier.weight(0.58f)
+                        )
                     }
 
                     if (activeSession != null) {
@@ -624,6 +657,28 @@ fun ChecklistSessionsManagerSheet(
 ) {
     val isEn = LocalAppStrings.current.isEnglish
     var pendingDelete by remember { mutableStateOf<ChecklistSession?>(null) }
+    var selectedMonthKey by remember { mutableStateOf(CHECKLIST_MONTH_ALL) }
+    val availableMonths = remember(sessions) {
+        sessions
+            .map { sessionMonthKey(it.sessionDate) }
+            .distinct()
+            .sortedDescending()
+    }
+    val monthSessionCounts = remember(sessions) {
+        sessions.groupingBy { sessionMonthKey(it.sessionDate) }.eachCount()
+    }
+    LaunchedEffect(availableMonths) {
+        if (selectedMonthKey != CHECKLIST_MONTH_ALL && selectedMonthKey !in availableMonths) {
+            selectedMonthKey = CHECKLIST_MONTH_ALL
+        }
+    }
+    val filteredSessions = remember(sessions, selectedMonthKey) {
+        if (selectedMonthKey == CHECKLIST_MONTH_ALL) {
+            sessions
+        } else {
+            sessions.filter { sessionMonthKey(it.sessionDate) == selectedMonthKey }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -728,33 +783,95 @@ fun ChecklistSessionsManagerSheet(
                             }
                         }
                     } else {
-                        LazyColumn(
+                        val activeCount = remember(filteredSessions) { filteredSessions.count { it.isActive } }
+                        val historyCount = (filteredSessions.size - activeCount).coerceAtLeast(0)
+
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentPadding = PaddingValues(
-                                start = 14.dp,
-                                end = 14.dp,
-                                top = 10.dp,
-                                bottom = if (canManageSessions) 92.dp else 24.dp
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            items(sessions, key = { it.id }) { session ->
-                                val stats = remember(students, session, records) {
-                                    ChecklistHelper.computeSessionStats(students, session, records)
+                            ChecklistMonthDropdownPill(
+                                selectedMonthKey = selectedMonthKey,
+                                availableMonths = availableMonths,
+                                monthCounts = monthSessionCounts,
+                                totalCount = sessions.size,
+                                isEn = isEn,
+                                onSelectMonth = { selectedMonthKey = it },
+                                buttonTestTag = "btn_manager_month_filter",
+                                modifier = Modifier.widthIn(min = 148.dp, max = 186.dp)
+                            )
+                            Text(
+                                text = if (isEn) {
+                                    "${filteredSessions.size} sessions • $activeCount active • $historyCount history"
+                                } else {
+                                    "${filteredSessions.size} sesi • $activeCount aktif • $historyCount histori"
+                                },
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        if (filteredSessions.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (isEn) "No sessions in this month" else "Tidak ada sesi di bulan ini",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                    OutlinedButton(
+                                        onClick = { selectedMonthKey = CHECKLIST_MONTH_ALL },
+                                        modifier = Modifier.testTag("btn_manager_reset_month_filter")
+                                    ) {
+                                        Text(if (isEn) "Show All Months" else "Tampilkan Semua Bulan")
+                                    }
                                 }
-                                ChecklistSessionCard(
-                                    session = session,
-                                    totalStudents = stats.totalStudents,
-                                    checkedCount = stats.checkedCount,
-                                    canManageSessions = canManageSessions,
-                                    isEn = isEn,
-                                    onToggleActive = { active -> onToggleActive(session, active) },
-                                    onOpenChecklist = { onOpenSessionChecklist(session) },
-                                    onExportPdf = { onExportPdf(session) },
-                                    onRequestDelete = { pendingDelete = session }
-                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentPadding = PaddingValues(
+                                    start = 14.dp,
+                                    end = 14.dp,
+                                    top = 2.dp,
+                                    bottom = if (canManageSessions) 92.dp else 24.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(filteredSessions, key = { it.id }) { session ->
+                                    val stats = remember(students, session, records) {
+                                        ChecklistHelper.computeSessionStats(students, session, records)
+                                    }
+                                    ChecklistSessionCard(
+                                        session = session,
+                                        totalStudents = stats.totalStudents,
+                                        checkedCount = stats.checkedCount,
+                                        canManageSessions = canManageSessions,
+                                        isEn = isEn,
+                                        onToggleActive = { active -> onToggleActive(session, active) },
+                                        onOpenChecklist = { onOpenSessionChecklist(session) },
+                                        onExportPdf = { onExportPdf(session) },
+                                        onRequestDelete = { pendingDelete = session }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1413,3 +1530,342 @@ fun ChecklistGuideSheet(onDismiss: () -> Unit) {
         }
     }
 }
+
+private const val CHECKLIST_MONTH_ALL = "ALL"
+
+private fun sessionMonthKey(millis: Long): String {
+    return SimpleDateFormat("yyyy-MM", Locale.US).format(Date(millis))
+}
+
+private fun formatChecklistMonthLabel(monthKey: String, isEn: Boolean, short: Boolean = false): String {
+    if (monthKey == CHECKLIST_MONTH_ALL) {
+        return if (isEn) {
+            if (short) "All Months" else "All Months"
+        } else {
+            if (short) "Semua Bln" else "Semua Bulan"
+        }
+    }
+    return try {
+        val parsed = SimpleDateFormat("yyyy-MM", Locale.US).parse(monthKey) ?: return monthKey
+        val locale = if (isEn) Locale.ENGLISH else Locale("id", "ID")
+        val pattern = if (short) "MMM yyyy" else "MMMM yyyy"
+        SimpleDateFormat(pattern, locale).format(parsed)
+    } catch (_: Exception) {
+        monthKey
+    }
+}
+
+private fun formatChecklistShortDate(millis: Long, isEn: Boolean): String {
+    val locale = if (isEn) Locale.ENGLISH else Locale("id", "ID")
+    return SimpleDateFormat("d MMM", locale).format(Date(millis))
+}
+
+@Composable
+private fun ChecklistMonthDropdownPill(
+    selectedMonthKey: String,
+    availableMonths: List<String>,
+    monthCounts: Map<String, Int>,
+    totalCount: Int,
+    isEn: Boolean,
+    onSelectMonth: (String) -> Unit,
+    buttonTestTag: String,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = Color(0xFFFEF3C7),
+            border = BorderStroke(1.dp, Color(0xFFFCD34D)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable { expanded = true }
+                .testTag(buttonTestTag)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CalendarMonth,
+                    contentDescription = if (isEn) "Filter month and year" else "Filter bulan dan tahun",
+                    tint = Color(0xFFB45309),
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = formatChecklistMonthLabel(selectedMonthKey, isEn, short = true),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF92400E),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    tint = Color(0xFFB45309),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier
+                .widthIn(min = 190.dp, max = 260.dp)
+                .heightIn(max = 320.dp)
+        ) {
+            val allSelected = selectedMonthKey == CHECKLIST_MONTH_ALL
+            DropdownMenuItem(
+                text = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = formatChecklistMonthLabel(CHECKLIST_MONTH_ALL, isEn, short = false),
+                            fontWeight = if (allSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 13.5.sp,
+                            color = if (allSelected) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (allSelected) Color(0xFFFDE68A) else MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Text(
+                                text = totalCount.toString(),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (allSelected) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                },
+                onClick = {
+                    onSelectMonth(CHECKLIST_MONTH_ALL)
+                    expanded = false
+                },
+                modifier = Modifier
+                    .background(if (allSelected) Color(0xFFFFFBEB) else Color.Transparent)
+                    .testTag("menu_item_checklist_month_all")
+            )
+
+            if (availableMonths.isNotEmpty()) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+            }
+
+            availableMonths.forEach { monthKey ->
+                val isSelected = selectedMonthKey == monthKey
+                val count = monthCounts[monthKey] ?: 0
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = formatChecklistMonthLabel(monthKey, isEn, short = false),
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 13.5.sp,
+                                color = if (isSelected) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSelected) Color(0xFFFDE68A) else MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = count.toString(),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        onSelectMonth(monthKey)
+                        expanded = false
+                    },
+                    modifier = Modifier
+                        .background(if (isSelected) Color(0xFFFFFBEB) else Color.Transparent)
+                        .testTag("menu_item_checklist_month_$monthKey")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChecklistSessionDropdownPill(
+    sessions: List<ChecklistSession>,
+    selectedSession: ChecklistSession?,
+    statsMap: Map<Long, com.example.data.model.ChecklistSessionStats>,
+    isEn: Boolean,
+    onSelectSession: (ChecklistSession) -> Unit,
+    buttonTestTag: String,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedStats = selectedSession?.let { statsMap[it.id] }
+    val subtitleText = if (selectedSession != null) {
+        val jenjang = ChecklistHelper.formatJenjangLabel(selectedSession.targetJenjang, isEn)
+        val date = formatChecklistShortDate(selectedSession.sessionDate, isEn)
+        if (selectedStats != null) {
+            "$jenjang • $date • ${selectedStats.checkedCount}/${selectedStats.totalStudents}"
+        } else {
+            "$jenjang • $date"
+        }
+    } else {
+        if (isEn) "No session" else "Belum ada sesi"
+    }
+
+    Box(modifier = modifier) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = Color(0xFFCCFBF1),
+            border = BorderStroke(1.dp, Color(0xFF5EEAD4)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(enabled = sessions.isNotEmpty()) { expanded = true }
+                .testTag(buttonTestTag)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Icon(
+                    imageVector = if (selectedSession?.isActive == false) Icons.Default.Lock else Icons.Default.Checklist,
+                    contentDescription = if (isEn) "Select checklist session" else "Pilih sesi checklist",
+                    tint = Color(0xFF0F766E),
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = selectedSession?.title ?: (if (isEn) "Select session" else "Pilih sesi"),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0F766E),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitleText,
+                        fontSize = 10.5.sp,
+                        color = Color(0xFF115E59).copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFF99F6E4)
+                ) {
+                    Text(
+                        text = sessions.size.toString(),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0F766E),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    tint = Color(0xFF0F766E),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier
+                .widthIn(min = 240.dp, max = 330.dp)
+                .heightIn(max = 360.dp)
+        ) {
+            sessions.forEach { session ->
+                val isSelected = session.id == selectedSession?.id
+                val stats = statsMap[session.id]
+                val jenjang = ChecklistHelper.formatJenjangLabel(session.targetJenjang, isEn)
+                val date = ChecklistHelper.formatDate(session.sessionDate, isEn)
+                DropdownMenuItem(
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (session.isActive) Icons.Default.Checklist else Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = if (session.isActive) Color(0xFF0F766E) else Color(0xFF64748B),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    text = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = session.title,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (isSelected) Color(0xFF0F766E) else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "$jenjang • $date",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (stats != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isSelected) Color(0xFF99F6E4) else MaterialTheme.colorScheme.surfaceVariant
+                                ) {
+                                    Text(
+                                        text = "${stats.checkedCount}/${stats.totalStudents}",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) Color(0xFF0F766E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    onClick = {
+                        onSelectSession(session)
+                        expanded = false
+                    },
+                    modifier = Modifier
+                        .background(if (isSelected) Color(0xFFF0FDFA) else Color.Transparent)
+                        .testTag("menu_item_checklist_session_${session.id}")
+                )
+            }
+        }
+    }
+}
+

@@ -3,6 +3,7 @@ package com.example.ui.dialogs
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Church
 import androidx.compose.material.icons.filled.Close
@@ -82,6 +84,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1029,9 +1032,36 @@ fun StudentDetailDialog(
                                             label = if (isEn) "Room" else "Kamar",
                                             value = student.roomNumber.ifBlank { "-" }
                                         )
+                                        val cleanParentPhone = student.parentPhone.trim()
+                                        val parentWaDigits = normalizeWhatsAppNumber(cleanParentPhone)
                                         ProfileDetailRow(
                                             label = if (isEn) "Parent WhatsApp / Phone" else "No. HP Orang Tua",
-                                            value = student.parentPhone.ifBlank { "-" }
+                                            value = cleanParentPhone.ifBlank { "-" },
+                                            copyContentDescPrefix = if (isEn) "Copy" else "Salin",
+                                            onCopy = if (cleanParentPhone.isNotBlank()) {
+                                                { copyValue(if (isEn) "Parent Phone" else "No. HP Orang Tua", cleanParentPhone) }
+                                            } else null,
+                                            copyTestTag = "btn_student_profile_copy_phone",
+                                            onWhatsApp = if (parentWaDigits.length >= 9) {
+                                                {
+                                                    runCatching {
+                                                        context.startActivity(
+                                                            Intent(
+                                                                Intent.ACTION_VIEW,
+                                                                Uri.parse("https://api.whatsapp.com/send?phone=$parentWaDigits")
+                                                            )
+                                                        )
+                                                    }.onFailure {
+                                                        Toast.makeText(
+                                                            context,
+                                                            if (isEn) "Cannot open WhatsApp" else "Tidak dapat membuka WhatsApp",
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                }
+                                            } else null,
+                                            whatsAppContentDesc = if (isEn) "Chat on WhatsApp" else "Hubungi via WhatsApp",
+                                            whatsAppTestTag = "btn_student_profile_open_wa"
                                         )
                                         if (com.example.data.model.TandemWaliHelper.hasPrimaryWali(student)) {
                                             ProfileDetailRow(
@@ -3748,17 +3778,31 @@ private fun StudentChipBadge(
     }
 }
 
+private fun normalizeWhatsAppNumber(rawPhone: String): String {
+    val digits = rawPhone.filter { it.isDigit() }
+    return when {
+        digits.isEmpty() -> ""
+        digits.startsWith("0") -> "62" + digits.substring(1)
+        digits.startsWith("8") -> "62$digits"
+        else -> digits
+    }
+}
+
 @Composable
 private fun ProfileDetailRow(
     label: String,
     value: String,
     isMonospace: Boolean = false,
     copyContentDescPrefix: String = "Salin",
-    onCopy: (() -> Unit)? = null
+    onCopy: (() -> Unit)? = null,
+    copyTestTag: String? = null,
+    onWhatsApp: (() -> Unit)? = null,
+    whatsAppContentDesc: String = "Hubungi via WhatsApp",
+    whatsAppTestTag: String? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top
+        verticalAlignment = if (onWhatsApp != null) Alignment.CenterVertically else Alignment.Top
     ) {
         Text(
             text = label,
@@ -3781,17 +3825,52 @@ private fun ProfileDetailRow(
             modifier = Modifier.weight(1f)
         )
         if (onCopy != null) {
-            IconButton(
-                onClick = onCopy,
-                modifier = Modifier.size(24.dp)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .clickable(onClick = onCopy)
+                    .then(if (copyTestTag != null) Modifier.testTag(copyTestTag) else Modifier)
             ) {
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "$copyContentDescPrefix $label",
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(15.dp)
                 )
+            }
+        }
+        if (onWhatsApp != null) {
+            Surface(
+                onClick = onWhatsApp,
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFFDCFCE7),
+                border = BorderStroke(1.dp, Color(0xFF86EFAC)),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .then(if (whatsAppTestTag != null) Modifier.testTag(whatsAppTestTag) else Modifier)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Chat,
+                        contentDescription = whatsAppContentDesc,
+                        tint = Color(0xFF15803D),
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = "WA",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF15803D)
+                    )
+                }
             }
         }
     }
 }
+
