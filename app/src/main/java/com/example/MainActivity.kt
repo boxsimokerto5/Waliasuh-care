@@ -481,6 +481,8 @@ private fun WaliAsuhCareAppContent(
     val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
     val checklistSessions by viewModel.checklistSessions.collectAsStateWithLifecycle()
     val checklistRecords by viewModel.checklistRecords.collectAsStateWithLifecycle()
+    val homeVisitSessions by viewModel.homeVisitSessions.collectAsStateWithLifecycle()
+    val homeVisitReports by viewModel.homeVisitReports.collectAsStateWithLifecycle()
     val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
     val waliGalleryPosts by viewModel.waliGalleryPosts.collectAsStateWithLifecycle()
     val deletionLogs by viewModel.deletionLogs.collectAsStateWithLifecycle()
@@ -1394,6 +1396,29 @@ private fun WaliAsuhCareAppContent(
                 onOpenChecklistGuide = {
                     TopOnAdManager.onUserActionClick(context)
                     dashboardModalState.showChecklistGuideSheet = true
+                },
+                homeVisitSessions = homeVisitSessions,
+                homeVisitReports = homeVisitReports,
+                canManageHomeVisitSessions = currentUserRole == UserRole.ADMIN ||
+                    currentUserRole == UserRole.SUPERADMIN ||
+                    isAnakSuperAdmin ||
+                    isAnakAdminSekolah,
+                onOpenHomeVisitInput = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.homeVisitEditingReport = null
+                    dashboardModalState.showHomeVisitInputSheet = true
+                },
+                onOpenHomeVisitHistory = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showHomeVisitHistorySheet = true
+                },
+                onOpenHomeVisitGuide = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showHomeVisitGuideSheet = true
+                },
+                onOpenHomeVisitDetail = { report ->
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.homeVisitDetailReport = report
                 },
                 camScanRecords = camScanRecords,
                 onOpenCamScanner = { autoLaunch ->

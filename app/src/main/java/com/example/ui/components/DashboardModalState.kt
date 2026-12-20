@@ -34,6 +34,7 @@ enum class DashboardCategoryHub {
     PELANGGARAN,
     PRESENSI_KEGIATAN,
     CHECKLIST,
+    HOME_VISIT,
     JADWAL_WALI,
     SHOLAT,
     KRISTEN,
@@ -207,6 +208,17 @@ class DashboardModalState {
     var checklistSelectedSessionId by mutableStateOf<Long?>(null)
     var checklistReadyPdf by mutableStateOf<File?>(null)
     var checklistReadyPdfTitle by mutableStateOf("")
+
+    // Modul Home Visit (Laporan Supervisi Pembelajaran Mandiri, Voice-to-Text, Wajib 2-4 Foto, Sesi Admin & PDF)
+    var showHomeVisitInputSheet by mutableStateOf(false)
+    var showHomeVisitHistorySheet by mutableStateOf(false)
+    var showHomeVisitSessionsSheet by mutableStateOf(false)
+    var showCreateHomeVisitSessionDialog by mutableStateOf(false)
+    var showHomeVisitGuideSheet by mutableStateOf(false)
+    var homeVisitEditingReport by mutableStateOf<com.example.data.model.HomeVisitReport?>(null)
+    var homeVisitDetailReport by mutableStateOf<com.example.data.model.HomeVisitReport?>(null)
+    var homeVisitReadyPdf by mutableStateOf<File?>(null)
+    var homeVisitReadyPdfTitle by mutableStateOf("")
 
     // Modul Alat & Pengolah PDF Lokal
     var showCamScannerSheet by mutableStateOf(false)

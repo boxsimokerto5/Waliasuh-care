@@ -246,6 +246,13 @@ fun CategoryHubOverlay(
     onOpenChecklistActive: (sessionId: Long?) -> Unit = {},
     onOpenChecklistSessions: () -> Unit = {},
     onOpenChecklistGuide: () -> Unit = {},
+    homeVisitSessions: List<com.example.data.model.HomeVisitSession> = emptyList(),
+    homeVisitReports: List<com.example.data.model.HomeVisitReport> = emptyList(),
+    canManageHomeVisitSessions: Boolean = false,
+    onOpenHomeVisitInput: () -> Unit = {},
+    onOpenHomeVisitHistory: () -> Unit = {},
+    onOpenHomeVisitGuide: () -> Unit = {},
+    onOpenHomeVisitDetail: (com.example.data.model.HomeVisitReport) -> Unit = {},
     camScanRecords: List<CamScanRecord> = emptyList(),
     onOpenCamScanner: (autoLaunchCamera: Boolean) -> Unit = {},
     onOpenPdfMerger: () -> Unit = {},
@@ -303,6 +310,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.PELANGGARAN -> listOf(Color(0xFF991B1B), Color(0xFFD97706))
             DashboardCategoryHub.PRESENSI_KEGIATAN -> listOf(Color(0xFF0F766E), Color(0xFF0284C7))
             DashboardCategoryHub.CHECKLIST -> listOf(Color(0xFF0284C7), Color(0xFF0F766E))
+            DashboardCategoryHub.HOME_VISIT -> listOf(Color(0xFF059669), Color(0xFF0F766E))
             DashboardCategoryHub.ALAT -> listOf(Color(0xFF0F766E), Color(0xFF0369A1))
         }
 
@@ -323,6 +331,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.PELANGGARAN -> if (isEn) "Violations & Positive Discipline" else "Catatan Pelanggaran & Disiplin"
             DashboardCategoryHub.PRESENSI_KEGIATAN -> if (isEn) "Student Activity Attendance" else "Presensi Kegiatan Siswa"
             DashboardCategoryHub.CHECKLIST -> "Checklist"
+            DashboardCategoryHub.HOME_VISIT -> "Home Visit"
             DashboardCategoryHub.ALAT -> if (isEn) "Tools & Utilities" else "Alat & Utilitas"
         }
 
@@ -456,6 +465,14 @@ fun CategoryHubOverlay(
                     "$activeCount Sesi Aktif • $historyCount Histori • Rekap PDF"
                 }
             }
+            DashboardCategoryHub.HOME_VISIT -> {
+                val activeCount = homeVisitSessions.count { it.isActive }
+                if (isEn) {
+                    "${homeVisitReports.size} Report(s) • $activeCount Active Session(s) • PDF"
+                } else {
+                    "${homeVisitReports.size} Laporan • $activeCount Sesi Aktif • PDF"
+                }
+            }
             DashboardCategoryHub.ALAT -> {
                 if (camScanRecords.isNotEmpty()) {
                     if (isEn) "Cam Scanner • ${camScanRecords.size} saved document(s)"
@@ -484,6 +501,7 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.PELANGGARAN -> R.drawable.img_menu_tindakan
             DashboardCategoryHub.PRESENSI_KEGIATAN -> R.drawable.img_menu_presensi_kegiatan_1797351041124
             DashboardCategoryHub.CHECKLIST -> R.drawable.img_menu_checklist_1797723003496
+            DashboardCategoryHub.HOME_VISIT -> R.drawable.img_menu_home_visit_1797766990444
             DashboardCategoryHub.ALAT -> R.drawable.img_menu_alat_1797459980182
         }
 
@@ -608,6 +626,7 @@ fun CategoryHubOverlay(
                                 } else {
                                     if (isEn) "Open Checklist" else "Buka Checklist"
                                 }
+                                DashboardCategoryHub.HOME_VISIT -> if (isEn) "Input Home Visit" else "Input Home Visit"
                                 DashboardCategoryHub.ALAT -> if (isEn) "Open Camera Scanner" else "Buka Kamera Scanner"
                             }
                             Surface(
@@ -645,6 +664,7 @@ fun CategoryHubOverlay(
                                                 if (canManageChecklistSessions) onOpenChecklistSessions()
                                                 else onOpenChecklistActive(null)
                                             }
+                                            DashboardCategoryHub.HOME_VISIT -> onOpenHomeVisitInput()
                                             DashboardCategoryHub.ALAT -> onOpenCamScanner(true)
                                         }
                                     }
@@ -948,6 +968,16 @@ fun CategoryHubOverlay(
                                     onOpenChecklistActive = onOpenChecklistActive,
                                     onOpenChecklistSessions = onOpenChecklistSessions,
                                     onOpenChecklistGuide = onOpenChecklistGuide
+                                )
+                                DashboardCategoryHub.HOME_VISIT -> homeVisitCategoryItems(
+                                    isEn = isEn,
+                                    sessions = homeVisitSessions,
+                                    reports = homeVisitReports,
+                                    canManageSessions = canManageHomeVisitSessions,
+                                    onOpenInput = onOpenHomeVisitInput,
+                                    onOpenHistory = onOpenHomeVisitHistory,
+                                    onOpenGuide = onOpenHomeVisitGuide,
+                                    onOpenReportDetail = onOpenHomeVisitDetail
                                 )
                                 DashboardCategoryHub.ALAT -> alatCategoryItems(
                                     isEn = isEn,

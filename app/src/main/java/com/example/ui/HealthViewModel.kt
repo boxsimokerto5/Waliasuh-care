@@ -14438,7 +14438,303 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
     }
+
+    // =====================================================================
+    // MODUL HOME VISIT (MIRROR DI shared_journal_notes + MULTI-FOTO WEBP)
+    // =====================================================================
+
+    val homeVisitSessions: StateFlow<List<com.example.data.model.HomeVisitSession>> = combine(
+        repository.allSharedJournalNotes,
+        _schoolProfile
+    ) { allNotes, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        allNotes
+            .filter {
+                !it.isDeleted &&
+                    it.schoolId.equals(tenant, ignoreCase = true) &&
+                    it.category.equals(SharedJournalHelper.CATEGORY_HOME_VISIT_SESSION_MIRROR, ignoreCase = true)
+            }
+            .mapNotNull { com.example.data.model.HomeVisitHelper.parseSessionFromNote(it) }
+            .sortedWith(
+                compareByDescending<com.example.data.model.HomeVisitSession> { it.isActive }
+                    .thenByDescending { it.sessionDate }
+                    .thenByDescending { it.updatedAt }
+            )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val homeVisitReports: StateFlow<List<com.example.data.model.HomeVisitReport>> = combine(
+        repository.allSharedJournalNotes,
+        _schoolProfile
+    ) { allNotes, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        allNotes
+            .filter {
+                !it.isDeleted &&
+                    it.schoolId.equals(tenant, ignoreCase = true) &&
+                    it.category.equals(SharedJournalHelper.CATEGORY_HOME_VISIT_REPORT_MIRROR, ignoreCase = true)
+            }
+            .mapNotNull { com.example.data.model.HomeVisitHelper.parseReportFromNote(it) }
+            .sortedByDescending { it.visitDate }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun canManageHomeVisitSessions(): Boolean = canManageChecklistSessions()
+
+    fun createHomeVisitSession(
+        title: String,
+        description: String = "",
+        isActive: Boolean = true,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        if (!canManageHomeVisitSessions()) {
+            onResult(
+                false,
+                if (isEn) "Only main Admin can create Home Visit sessions."
+                else "Hanya Admin Utama yang dapat membuat sesi Home Visit."
+            )
+            return
+        }
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank()) {
+            onResult(false, if (isEn) "Session title is required." else "Nama sesi wajib diisi.")
+            return
+        }
+        val tenant = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+        val now = System.currentTimeMillis()
+        val session = com.example.data.model.HomeVisitSession(
+            id = PocketBaseSyncManager.generateCloudSafeId(),
+            schoolId = tenant,
+            title = cleanTitle,
+            description = description.trim(),
+            isActive = isActive,
+            sessionDate = now,
+            createdBy = currentActorDisplayName(),
+            createdById = currentActorIdentifier(),
+            isDeleted = false,
+            createdAt = now,
+            updatedAt = now
+        )
+        val mirror = com.example.data.model.HomeVisitHelper.sessionToMirrorNote(session)
+        viewModelScope.launch {
+            repository.insertSharedJournalNote(mirror)
+            if (!isUnitTestEnvironment()) {
+                launch(Dispatchers.IO) {
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
+                }
+            }
+            onResult(
+                true,
+                if (isEn) "Home Visit session created." else "Sesi Home Visit berhasil dibuat."
+            )
+        }
+    }
+
+    fun setHomeVisitSessionActive(
+        session: com.example.data.model.HomeVisitSession,
+        active: Boolean,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        if (!canManageHomeVisitSessions()) {
+            onResult(false, if (isEn) "Only main Admin can update sessions." else "Hanya Admin Utama yang dapat mengubah status sesi.")
+            return
+        }
+        val updated = session.copy(
+            isActive = active,
+            updatedAt = maxOf(System.currentTimeMillis(), session.updatedAt + 1L)
+        )
+        val mirror = com.example.data.model.HomeVisitHelper.sessionToMirrorNote(updated)
+        viewModelScope.launch {
+            repository.updateSharedJournalNote(mirror)
+            if (!isUnitTestEnvironment()) {
+                launch(Dispatchers.IO) {
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
+                }
+            }
+            onResult(
+                true,
+                if (active) {
+                    if (isEn) "Session activated." else "Sesi diaktifkan."
+                } else {
+                    if (isEn) "Session closed." else "Sesi dinonaktifkan."
+                }
+            )
+        }
+    }
+
+    fun deleteHomeVisitSession(
+        session: com.example.data.model.HomeVisitSession,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        if (!canManageHomeVisitSessions()) {
+            onResult(false, if (isEn) "Only main Admin can delete sessions." else "Hanya Admin Utama yang dapat menghapus sesi.")
+            return
+        }
+        val deleted = session.copy(
+            isDeleted = true,
+            updatedAt = maxOf(System.currentTimeMillis(), session.updatedAt + 1L)
+        )
+        val mirror = com.example.data.model.HomeVisitHelper.sessionToMirrorNote(deleted)
+        viewModelScope.launch {
+            repository.updateSharedJournalNote(mirror)
+            if (!isUnitTestEnvironment()) {
+                launch(Dispatchers.IO) {
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
+                }
+            }
+            onResult(true, if (isEn) "Session deleted." else "Sesi berhasil dihapus.")
+        }
+    }
+
+    fun saveHomeVisitReport(
+        existing: com.example.data.model.HomeVisitReport? = null,
+        sessionId: Long,
+        sessionTitle: String,
+        studentId: Long,
+        studentName: String,
+        studentClass: String,
+        studentAddress: String,
+        parentName: String,
+        visitDate: Long,
+        officerName: String,
+        reportText: String,
+        photos: List<JournalImageAttachment>,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        val isAdmin = canManageHomeVisitSessions()
+        if (existing != null && !com.example.data.model.HomeVisitHelper.canEditReport(
+                report = existing,
+                currentUsername = _currentUsername.value,
+                currentWaliName = _waliName.value,
+                isAdmin = isAdmin
+            )
+        ) {
+            onResult(
+                false,
+                if (isEn) "Only the author or Main Admin can edit this report."
+                else "Hanya penginput laporan atau Admin Utama yang dapat mengedit laporan ini."
+            )
+            return
+        }
+        if (studentName.isBlank()) {
+            onResult(false, if (isEn) "Student name is required." else "Nama siswa wajib diisi.")
+            return
+        }
+        if (reportText.isBlank()) {
+            onResult(false, if (isEn) "Visit report notes are required." else "Laporan kunjungan wajib diisi.")
+            return
+        }
+        if (photos.size !in com.example.data.model.HomeVisitHelper.MIN_PHOTOS..com.example.data.model.HomeVisitHelper.MAX_PHOTOS) {
+            onResult(
+                false,
+                if (isEn) "Please attach between 2 and 4 documentation photos."
+                else "Wajib melampirkan 2 sampai 4 foto dokumentasi."
+            )
+            return
+        }
+        val tenant = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+        val now = System.currentTimeMillis()
+        val report = if (existing != null) {
+            existing.copy(
+                sessionId = sessionId,
+                sessionTitle = sessionTitle.trim(),
+                studentId = studentId,
+                studentName = studentName.trim(),
+                studentClass = studentClass.trim(),
+                studentAddress = studentAddress.trim(),
+                parentName = parentName.trim(),
+                visitDate = visitDate,
+                officerName = officerName.trim().ifBlank { existing.officerName },
+                reportText = reportText.trim(),
+                photos = photos.take(com.example.data.model.HomeVisitHelper.MAX_PHOTOS),
+                isDeleted = false,
+                updatedAt = maxOf(now, existing.updatedAt + 1L)
+            )
+        } else {
+            com.example.data.model.HomeVisitReport(
+                id = PocketBaseSyncManager.generateCloudSafeId(),
+                schoolId = tenant,
+                sessionId = sessionId,
+                sessionTitle = sessionTitle.trim(),
+                studentId = studentId,
+                studentName = studentName.trim(),
+                studentClass = studentClass.trim(),
+                studentAddress = studentAddress.trim(),
+                parentName = parentName.trim(),
+                visitDate = visitDate,
+                officerName = officerName.trim().ifBlank { currentActorDisplayName() },
+                officerUsername = currentActorIdentifier(),
+                reportText = reportText.trim(),
+                photos = photos.take(com.example.data.model.HomeVisitHelper.MAX_PHOTOS),
+                isDeleted = false,
+                createdAt = now,
+                updatedAt = now
+            )
+        }
+        val mirror = com.example.data.model.HomeVisitHelper.reportToMirrorNote(report)
+        viewModelScope.launch {
+            if (existing != null) {
+                repository.updateSharedJournalNote(mirror)
+            } else {
+                repository.insertSharedJournalNote(mirror)
+            }
+            if (!isUnitTestEnvironment()) {
+                launch(Dispatchers.IO) {
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
+                    val uploaded = PocketBaseSyncManager.uploadPendingSharedJournalImages(getApplication(), mirror)
+                    if (uploaded != null && uploaded.imageUrlsJson != mirror.imageUrlsJson) {
+                        repository.updateSharedJournalNote(uploaded)
+                    }
+                }
+            }
+            onResult(
+                true,
+                if (existing != null) {
+                    if (isEn) "Home Visit report updated." else "Laporan Home Visit berhasil diperbarui."
+                } else {
+                    if (isEn) "Home Visit report saved." else "Laporan Home Visit berhasil disimpan."
+                }
+            )
+        }
+    }
+
+    fun deleteHomeVisitReport(
+        report: com.example.data.model.HomeVisitReport,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        if (!canManageHomeVisitSessions()) {
+            onResult(
+                false,
+                if (isEn) "Only Main Admin can delete Home Visit reports."
+                else "Hanya Admin Utama yang dapat menghapus laporan Home Visit."
+            )
+            return
+        }
+        val deleted = report.copy(
+            isDeleted = true,
+            updatedAt = maxOf(System.currentTimeMillis(), report.updatedAt + 1L)
+        )
+        val mirror = com.example.data.model.HomeVisitHelper.reportToMirrorNote(deleted)
+        viewModelScope.launch {
+            repository.updateSharedJournalNote(mirror)
+            if (!isUnitTestEnvironment()) {
+                launch(Dispatchers.IO) {
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
+                }
+            }
+            onResult(true, if (isEn) "Report deleted." else "Laporan berhasil dihapus.")
+        }
+    }
 }
+
 
 
 

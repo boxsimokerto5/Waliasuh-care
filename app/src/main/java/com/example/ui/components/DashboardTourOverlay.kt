@@ -99,6 +99,7 @@ enum class TourTargetId {
     ICON_PELANGGARAN,
     ICON_PRESENSI_KEGIATAN,
     ICON_CHECKLIST,
+    ICON_HOME_VISIT,
     ICON_JADWAL_WALI,
     ICON_INFO_PENTING,
     ICON_JURNAL_ATURAN,
@@ -125,6 +126,7 @@ fun DashboardIconKey.toTourTargetId(): TourTargetId = when (this) {
     DashboardIconKey.PELANGGARAN -> TourTargetId.ICON_PELANGGARAN
     DashboardIconKey.PRESENSI_KEGIATAN -> TourTargetId.ICON_PRESENSI_KEGIATAN
     DashboardIconKey.CHECKLIST -> TourTargetId.ICON_CHECKLIST
+    DashboardIconKey.HOME_VISIT -> TourTargetId.ICON_HOME_VISIT
     DashboardIconKey.JADWAL_WALI -> TourTargetId.ICON_JADWAL_WALI
     DashboardIconKey.KLAIM_ANAK_ASUH -> TourTargetId.ICON_KLAIM_ANAK_ASUH
     DashboardIconKey.INFO_PENTING -> TourTargetId.ICON_INFO_PENTING
@@ -451,6 +453,19 @@ fun buildDashboardTourSteps(isEn: Boolean): List<DashboardTourStep> {
             accentColor = Color(0xFF0284C7),
             iconRes = R.drawable.img_menu_checklist_1797723003496,
             dashboardIconKey = DashboardIconKey.CHECKLIST
+        ),
+        DashboardTourStep(
+            targetId = TourTargetId.ICON_HOME_VISIT,
+            chapter = "Home Visit",
+            title = if (isEn) "Home Visit Supervision & PDF" else "Home Visit & Supervisi",
+            description = if (isEn) {
+                "Submit student home visits with voice-to-text, mandatory 2–4 photos, Admin sessions, role-based history editing, and official PDF export."
+            } else {
+                "Catat kunjungan rumah siswa dengan dikte suara, wajib 2–4 foto, sesi Admin, riwayat bersama dengan kontrol edit, dan unduh PDF resmi."
+            },
+            accentColor = Color(0xFF0F766E),
+            iconRes = R.drawable.img_menu_home_visit_1797766990444,
+            dashboardIconKey = DashboardIconKey.HOME_VISIT
         ),
         DashboardTourStep(
             targetId = TourTargetId.ICON_HINDU,

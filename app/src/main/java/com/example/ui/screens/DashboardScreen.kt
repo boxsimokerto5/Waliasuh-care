@@ -285,6 +285,8 @@ fun DashboardScreen(
     val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
     val checklistSessions by viewModel.checklistSessions.collectAsStateWithLifecycle()
     val checklistRecords by viewModel.checklistRecords.collectAsStateWithLifecycle()
+    val homeVisitSessions by viewModel.homeVisitSessions.collectAsStateWithLifecycle()
+    val homeVisitReports by viewModel.homeVisitReports.collectAsStateWithLifecycle()
     val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
     val incomingTandemBundles by viewModel.incomingTandemRequestBundles.collectAsStateWithLifecycle()
     val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
@@ -1435,6 +1437,20 @@ fun DashboardScreen(
         checklistRecords = checklistRecords
     )
 
+    DashboardHomeVisitModalsHost(
+        viewModel = viewModel,
+        modalState = modalState,
+        waliName = waliName,
+        currentUsername = currentUsername,
+        isAdminUser = isAdminUser,
+        isAnakAdminSekolah = isAnakAdminSekolah,
+        isAnakSuperAdmin = isAnakSuperAdmin,
+        schoolProfile = schoolProfile,
+        students = students,
+        homeVisitSessions = homeVisitSessions,
+        homeVisitReports = homeVisitReports
+    )
+
     DashboardJadwalAndInfoModalsHost(
         viewModel = viewModel,
         modalState = modalState,
@@ -1780,6 +1796,8 @@ private fun DashboardInlineCategoryHubHost(
     val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
     val checklistSessions by viewModel.checklistSessions.collectAsStateWithLifecycle()
     val checklistRecords by viewModel.checklistRecords.collectAsStateWithLifecycle()
+    val homeVisitSessions by viewModel.homeVisitSessions.collectAsStateWithLifecycle()
+    val homeVisitReports by viewModel.homeVisitReports.collectAsStateWithLifecycle()
     val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
     val schoolShiftCodes by viewModel.schoolShiftCodes.collectAsStateWithLifecycle()
     val schoolScheduleEntries by viewModel.schoolScheduleEntries.collectAsStateWithLifecycle()
@@ -2214,6 +2232,26 @@ private fun DashboardInlineCategoryHubHost(
         onOpenChecklistGuide = {
             TopOnAdManager.onUserActionClick(context)
             modalState.showChecklistGuideSheet = true
+        },
+        homeVisitSessions = homeVisitSessions,
+        homeVisitReports = homeVisitReports,
+        canManageHomeVisitSessions = isAdminUser || isAnakSuperAdmin || isAnakAdminSekolah,
+        onOpenHomeVisitInput = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.homeVisitEditingReport = null
+            modalState.showHomeVisitInputSheet = true
+        },
+        onOpenHomeVisitHistory = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showHomeVisitHistorySheet = true
+        },
+        onOpenHomeVisitGuide = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showHomeVisitGuideSheet = true
+        },
+        onOpenHomeVisitDetail = { report ->
+            TopOnAdManager.onUserActionClick(context)
+            modalState.homeVisitDetailReport = report
         },
         camScanRecords = camScanRecords,
         onOpenCamScanner = { autoLaunch ->

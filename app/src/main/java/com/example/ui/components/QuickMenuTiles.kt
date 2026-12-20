@@ -159,6 +159,13 @@ fun dashboardIconUiMeta(key: DashboardIconKey, isEn: Boolean): DashboardIconUiMe
             tileBg = Color(0xFFF0FDFA),
             tileBorder = Color(0xFF99F6E4)
         )
+        DashboardIconKey.HOME_VISIT -> DashboardIconUiMeta(
+            key = key,
+            title = "Home Visit",
+            imageRes = R.drawable.img_menu_home_visit_1797766990444,
+            tileBg = Color(0xFFECFDF5),
+            tileBorder = Color(0xFFA7F3D0)
+        )
         DashboardIconKey.JADWAL_WALI -> DashboardIconUiMeta(
             key = key,
             title = if (isEn) "Duty Roster" else "Jadwal",
@@ -542,6 +549,15 @@ fun QuickMenuTiles(
                     badgeBg = if (checklistActiveCount > 0) Color(0xFF059669) else Color(0xFF0284C7),
                     testTag = "category_checklist",
                     onClick = { onOpenCategoryHub(DashboardCategoryHub.CHECKLIST) }
+                )
+            }
+            DashboardIconKey.HOME_VISIT -> {
+                GridTileSpec(
+                    meta = meta,
+                    badgeText = "Visit",
+                    badgeBg = Color(0xFF0F766E),
+                    testTag = "category_home_visit",
+                    onClick = { onOpenCategoryHub(DashboardCategoryHub.HOME_VISIT) }
                 )
             }
             DashboardIconKey.JADWAL_WALI -> {
