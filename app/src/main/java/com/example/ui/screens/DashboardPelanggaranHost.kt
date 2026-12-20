@@ -293,6 +293,7 @@ fun DashboardPelanggaranModalsHost(
         )
     }
 
+    val studentHomeProfiles by viewModel.studentHomeProfiles.collectAsStateWithLifecycle()
     modalState.pelanggaranStudentForDetail?.let { selected ->
         val detailStudent = students.firstOrNull { it.id == selected.id } ?: selected
         val stRecords = allRecords.filter { it.studentId == detailStudent.id }
@@ -313,6 +314,8 @@ fun DashboardPelanggaranModalsHost(
             currentUsername = currentUsername,
             isAdminUser = isAdminUser,
             userRole = currentUserRole,
+            studentHomeProfile = studentHomeProfiles[detailStudent.id],
+            onSaveStudentHomeProfile = { updated, cb -> viewModel.saveStudentHomeProfile(updated, cb) },
             isAnakAdminSekolah = isAnakAdminSekolah,
             initialTab = StudentDetailTab.PELANGGARAN,
             onInputPelanggaran = { st ->

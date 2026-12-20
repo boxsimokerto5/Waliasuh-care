@@ -111,6 +111,7 @@ fun StudentsScreen(
     val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
     val allPelanggaranRuleSpecsForLookup by viewModel.allPelanggaranRuleSpecsForLookup.collectAsStateWithLifecycle()
     val isUploadingStudentPhoto by viewModel.isUploadingStudentPhoto.collectAsStateWithLifecycle()
+    val studentHomeProfiles by viewModel.studentHomeProfiles.collectAsStateWithLifecycle()
     var showAddStudentDialog by remember { mutableStateOf(false) }
     var showCardGeneratorSheet by remember { mutableStateOf(false) }
     var selectedStudentForDetail by remember { mutableStateOf<ChildStudent?>(null) }
@@ -498,6 +499,8 @@ fun StudentsScreen(
             isAdminUser = currentUserRole == com.example.ui.UserRole.ADMIN || currentUserRole == com.example.ui.UserRole.SUPERADMIN,
             userRole = currentUserRole,
             isAnakAdminSekolah = isAnakAdminSekolah,
+            studentHomeProfile = studentHomeProfiles[student.id],
+            onSaveStudentHomeProfile = { updated, cb -> viewModel.saveStudentHomeProfile(updated, cb) },
             allowedTabs = if (medicalOnlyMode) {
                 listOf(com.example.ui.dialogs.StudentDetailTab.BIODATA, com.example.ui.dialogs.StudentDetailTab.BEROBAT)
             } else {

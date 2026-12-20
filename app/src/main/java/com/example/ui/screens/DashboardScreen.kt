@@ -3289,6 +3289,7 @@ private fun DashboardVisitAndParentModalsHost(
     val visitConfirmations by viewModel.visitConfirmations.collectAsStateWithLifecycle()
     val visitSessionSwaps by viewModel.visitSessionSwaps.collectAsStateWithLifecycle()
     val isUploadingStudentPhoto by viewModel.isUploadingStudentPhoto.collectAsStateWithLifecycle()
+    val studentHomeProfiles by viewModel.studentHomeProfiles.collectAsStateWithLifecycle()
     val incomingTandemBundles by viewModel.incomingTandemRequestBundles.collectAsStateWithLifecycle()
     val waliAccounts by viewModel.waliAccounts.collectAsStateWithLifecycle()
     val parentAccessLinks by viewModel.parentAccessLinks.collectAsStateWithLifecycle()
@@ -3544,6 +3545,8 @@ private fun DashboardVisitAndParentModalsHost(
             isAdminUser = isAdminUser,
             userRole = currentUserRole,
             isAnakAdminSekolah = isAnakAdminSekolah,
+            studentHomeProfile = studentHomeProfiles[detailStudent.id],
+            onSaveStudentHomeProfile = { updated, cb -> viewModel.saveStudentHomeProfile(updated, cb) },
             onEditStudent = if (!canEditDetailStudent) null else { target ->
                 modalState.visitStudentForDetail = null
                 modalState.studentToEditParentPhone = target

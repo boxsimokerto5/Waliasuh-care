@@ -14733,7 +14733,76 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             onResult(true, if (isEn) "Report deleted." else "Laporan berhasil dihapus.")
         }
     }
+
+    // =====================================================================
+    // PROFIL RUMAH & MULTI NO. HP ORANG TUA (MIRROR DI shared_journal_notes)
+    // =====================================================================
+
+    val studentHomeProfiles: StateFlow<Map<Long, com.example.data.model.StudentHomeProfile>> = combine(
+        repository.allSharedJournalNotes,
+        _schoolProfile
+    ) { allNotes, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        allNotes
+            .filter {
+                !it.isDeleted &&
+                    it.schoolId.equals(tenant, ignoreCase = true) &&
+                    it.category.equals(SharedJournalHelper.CATEGORY_STUDENT_HOME_PROFILE_MIRROR, ignoreCase = true)
+            }
+            .mapNotNull { com.example.data.model.StudentHomeProfileHelper.parseFromNote(it) }
+            .sortedByDescending { it.updatedAt }
+            .associateBy { it.studentId }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    fun saveStudentHomeProfile(
+        profile: com.example.data.model.StudentHomeProfile,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        if (profile.studentId <= 0L) {
+            onResult(false, if (isEn) "Invalid student ID." else "ID siswa tidak valid.")
+            return
+        }
+        val tenant = _schoolProfile.value.tenantCode.ifBlank { profile.schoolId.ifBlank { "SRT1-KDR" } }
+        val existingNoteId = studentHomeProfiles.value[profile.studentId]?.noteId ?: profile.noteId
+        val noteId = if (existingNoteId > 0L) existingNoteId else PocketBaseSyncManager.generateCloudSafeId()
+        val finalProfile = profile.copy(
+            noteId = noteId,
+            schoolId = tenant,
+            phones = profile.phones.filter { it.phone.isNotBlank() }.take(com.example.data.model.StudentHomeProfileHelper.MAX_PHONES),
+            mapLink = profile.mapLink.trim(),
+            homePhotos = profile.homePhotos.take(com.example.data.model.StudentHomeProfileHelper.MAX_HOME_PHOTOS),
+            updatedAt = System.currentTimeMillis()
+        )
+        val mirror = com.example.data.model.StudentHomeProfileHelper.toMirrorNote(
+            profile = finalProfile,
+            authorUsername = currentActorIdentifier(),
+            authorName = currentActorDisplayName()
+        )
+        viewModelScope.launch {
+            if (existingNoteId > 0L) {
+                repository.updateSharedJournalNote(mirror)
+            } else {
+                repository.insertSharedJournalNote(mirror)
+            }
+            if (!isUnitTestEnvironment()) {
+                launch(Dispatchers.IO) {
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
+                    val uploaded = PocketBaseSyncManager.uploadPendingSharedJournalImages(getApplication(), mirror)
+                    if (uploaded != null && uploaded.imageUrlsJson != mirror.imageUrlsJson) {
+                        repository.updateSharedJournalNote(uploaded)
+                    }
+                }
+            }
+            onResult(
+                true,
+                if (isEn) "Home & contact profile saved." else "Kontak & lokasi rumah berhasil disimpan."
+            )
+        }
+    }
 }
+
 
 
 

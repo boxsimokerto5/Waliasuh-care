@@ -202,6 +202,8 @@ fun StudentDetailDialog(
     isUploadingPhoto: Boolean = false,
     onUploadStudentPhoto: ((ChildStudent, Uri, (Boolean, String) -> Unit) -> Unit)? = null,
     onRemoveStudentPhoto: ((ChildStudent, (Boolean, String) -> Unit) -> Unit)? = null,
+    studentHomeProfile: com.example.data.model.StudentHomeProfile? = null,
+    onSaveStudentHomeProfile: ((com.example.data.model.StudentHomeProfile, (Boolean, String) -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1032,36 +1034,17 @@ fun StudentDetailDialog(
                                             label = if (isEn) "Room" else "Kamar",
                                             value = student.roomNumber.ifBlank { "-" }
                                         )
-                                        val cleanParentPhone = student.parentPhone.trim()
-                                        val parentWaDigits = normalizeWhatsAppNumber(cleanParentPhone)
-                                        ProfileDetailRow(
-                                            label = if (isEn) "Parent WhatsApp / Phone" else "No. HP Orang Tua",
-                                            value = cleanParentPhone.ifBlank { "-" },
-                                            copyContentDescPrefix = if (isEn) "Copy" else "Salin",
-                                            onCopy = if (cleanParentPhone.isNotBlank()) {
-                                                { copyValue(if (isEn) "Parent Phone" else "No. HP Orang Tua", cleanParentPhone) }
-                                            } else null,
-                                            copyTestTag = "btn_student_profile_copy_phone",
-                                            onWhatsApp = if (parentWaDigits.length >= 9) {
-                                                {
-                                                    runCatching {
-                                                        context.startActivity(
-                                                            Intent(
-                                                                Intent.ACTION_VIEW,
-                                                                Uri.parse("https://api.whatsapp.com/send?phone=$parentWaDigits")
-                                                            )
-                                                        )
-                                                    }.onFailure {
-                                                        Toast.makeText(
-                                                            context,
-                                                            if (isEn) "Cannot open WhatsApp" else "Tidak dapat membuka WhatsApp",
-                                                            Toast.LENGTH_SHORT
-                                                        ).show()
+                                        StudentParentPhonesSection(
+                                            student = student,
+                                            homeProfile = studentHomeProfile,
+                                            canEdit = !isPetugasKesehatan,
+                                            onSaveProfile = if (onSaveStudentHomeProfile != null) {
+                                                { updated ->
+                                                    onSaveStudentHomeProfile(updated) { _, msg ->
+                                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                                     }
                                                 }
-                                            } else null,
-                                            whatsAppContentDesc = if (isEn) "Chat on WhatsApp" else "Hubungi via WhatsApp",
-                                            whatsAppTestTag = "btn_student_profile_open_wa"
+                                            } else null
                                         )
                                         if (com.example.data.model.TandemWaliHelper.hasPrimaryWali(student)) {
                                             ProfileDetailRow(
@@ -1094,6 +1077,20 @@ fun StudentDetailDialog(
                                         }
                                     }
                                 }
+
+                                // Kartu 3: Rumah & Lokasi (Link Maps + Salin + Buka + 3 Foto Rumah Zoomable)
+                                StudentHomeLocationCard(
+                                    student = student,
+                                    homeProfile = studentHomeProfile,
+                                    canEdit = !isPetugasKesehatan,
+                                    onSaveProfile = if (onSaveStudentHomeProfile != null) {
+                                        { updated ->
+                                            onSaveStudentHomeProfile(updated) { _, msg ->
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    } else null
+                                )
                             }
 
                             StudentDetailTab.MENGAJI -> {
