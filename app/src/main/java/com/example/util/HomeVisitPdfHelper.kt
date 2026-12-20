@@ -66,13 +66,7 @@ object HomeVisitPdfHelper {
             canvas.drawText("LAPORAN SUPERVISI PEMBELAJARAN MANDIRI", pageWidth / 2f, y, paint)
             y += 18f
             canvas.drawText(schoolNameUpper, pageWidth / 2f, y, paint)
-            y += 12f
-
-            // Subtle divider under title
-            paint.strokeWidth = 1.2f
-            paint.color = Color.rgb(15, 118, 110)
-            canvas.drawLine(marginX, y, pageWidth - marginX, y, paint)
-            y += 26f
+            y += 28f
 
             // Key-value fields matching official template
             paint.textAlign = Paint.Align.LEFT
@@ -106,71 +100,42 @@ object HomeVisitPdfHelper {
                 y += maxOf(21f, (wrapped.size * 15f) + 6f)
             }
 
-            if (report.sessionTitle.isNotBlank()) {
-                paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                paint.textSize = 10f
-                paint.color = Color.rgb(71, 85, 105)
-                canvas.drawText("SESI", labelX, y, paint)
-                canvas.drawText(":", colonX, y, paint)
-                paint.typeface = Typeface.DEFAULT
-                canvas.drawText(report.sessionTitle, valueX, y, paint)
-                y += 22f
-            } else {
-                y += 8f
-            }
+            y += 8f
 
             // LAPORAN KUNJUNGAN:
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textSize = 10.5f
             paint.color = Color.rgb(15, 23, 42)
             canvas.drawText("LAPORAN KUNJUNGAN :", labelX, y, paint)
-            y += 14f
+            y += 18f
 
             paint.typeface = Typeface.DEFAULT
             paint.textSize = 10.5f
+            paint.color = Color.rgb(15, 23, 42)
             val reportLines = wrapParagraphs(
                 report.reportText.ifBlank { "-" },
                 paint,
-                contentWidth - 20f
+                contentWidth
             )
             val lineHeight = 15.5f
 
-            val remainingForText = (bottomLimit - y - 24f).coerceAtLeast(60f)
-            val maxLinesFirstPass = (remainingForText / lineHeight).toInt().coerceAtLeast(1)
-
-            if (reportLines.size <= maxLinesFirstPass) {
-                val boxHeight = (reportLines.size * lineHeight) + 20f
-                val boxRect = RectF(marginX, y, pageWidth - marginX, y + boxHeight)
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 0.8f
-                paint.color = Color.rgb(203, 213, 225)
-                canvas.drawRoundRect(boxRect, 6f, 6f, paint)
-                paint.style = Paint.Style.FILL
-                paint.color = Color.rgb(15, 23, 42)
-                reportLines.forEachIndexed { idx, line ->
-                    canvas.drawText(line, marginX + 10f, y + 18f + (idx * lineHeight), paint)
+            reportLines.forEach { line ->
+                if (y + lineHeight > bottomLimit) {
+                    document.finishPage(page)
+                    pageNumber += 1
+                    page = document.startPage(
+                        PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+                    )
+                    canvas = page.canvas
+                    y = 54f
+                    paint.typeface = Typeface.DEFAULT
+                    paint.textSize = 10.5f
+                    paint.color = Color.rgb(15, 23, 42)
                 }
-                y += boxHeight + 22f
-            } else {
-                reportLines.forEach { line ->
-                    if (y + lineHeight > bottomLimit) {
-                        drawFooter(canvas, paint, pageWidth, pageHeight, marginX, pageNumber)
-                        document.finishPage(page)
-                        pageNumber += 1
-                        page = document.startPage(
-                            PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
-                        )
-                        canvas = page.canvas
-                        y = 54f
-                        paint.typeface = Typeface.DEFAULT
-                        paint.textSize = 10.5f
-                        paint.color = Color.rgb(15, 23, 42)
-                    }
-                    canvas.drawText(line, marginX, y + 10f, paint)
-                    y += lineHeight
-                }
-                y += 18f
+                canvas.drawText(line, marginX, y, paint)
+                y += lineHeight
             }
+            y += 20f
 
             // DOKUMENTASI KUNJUNGAN :
             val cols = 2
@@ -181,7 +146,6 @@ object HomeVisitPdfHelper {
             val totalPhotosHeight = 28f + (rowsNeeded * cellHeight) + ((rowsNeeded - 1) * gap)
 
             if (y + totalPhotosHeight > bottomLimit && pageNumber == 1) {
-                drawFooter(canvas, paint, pageWidth, pageHeight, marginX, pageNumber)
                 document.finishPage(page)
                 pageNumber += 1
                 page = document.startPage(
@@ -226,20 +190,9 @@ object HomeVisitPdfHelper {
                     paint.strokeWidth = 0.8f
                     paint.color = Color.rgb(203, 213, 225)
                     canvas.drawRoundRect(destRect, 6f, 6f, paint)
-
-                    // Small photo index tag
-                    paint.style = Paint.Style.FILL
-                    paint.color = Color.argb(170, 15, 23, 42)
-                    val tagRect = RectF(left + 6f, top + 6f, left + 48f, top + 22f)
-                    canvas.drawRoundRect(tagRect, 4f, 4f, paint)
-                    paint.color = Color.WHITE
-                    paint.textSize = 8.5f
-                    paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                    canvas.drawText("Foto ${idx + 1}", left + 12f, top + 17f, paint)
                 }
             }
 
-            drawFooter(canvas, paint, pageWidth, pageHeight, marginX, pageNumber)
             document.finishPage(page)
 
             loadedBitmaps.forEach { it.recycle() }
@@ -261,26 +214,6 @@ object HomeVisitPdfHelper {
         } catch (_: Exception) {
             null
         }
-    }
-
-    private fun drawFooter(
-        canvas: android.graphics.Canvas,
-        paint: Paint,
-        pageWidth: Int,
-        pageHeight: Int,
-        marginX: Float,
-        pageNumber: Int
-    ) {
-        val stamp = SimpleDateFormat("d MMM yyyy HH:mm", Locale("id", "ID")).format(Date())
-        paint.style = Paint.Style.FILL
-        paint.typeface = Typeface.DEFAULT
-        paint.textSize = 8f
-        paint.color = Color.rgb(100, 116, 139)
-        paint.textAlign = Paint.Align.LEFT
-        canvas.drawText("Dicetak pada $stamp", marginX, pageHeight - 26f, paint)
-        paint.textAlign = Paint.Align.RIGHT
-        canvas.drawText("Halaman $pageNumber", pageWidth - marginX, pageHeight - 26f, paint)
-        paint.textAlign = Paint.Align.LEFT
     }
 
     private fun loadAttachmentBitmap(att: JournalImageAttachment): Bitmap? {
