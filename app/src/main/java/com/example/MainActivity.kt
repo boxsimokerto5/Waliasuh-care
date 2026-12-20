@@ -479,6 +479,8 @@ private fun WaliAsuhCareAppContent(
     val activePelanggaranRuleSpecs by viewModel.activePelanggaranRuleSpecs.collectAsStateWithLifecycle()
     val activityCategories by viewModel.activityCategories.collectAsStateWithLifecycle()
     val activityAttendanceRecords by viewModel.activityAttendanceRecords.collectAsStateWithLifecycle()
+    val checklistSessions by viewModel.checklistSessions.collectAsStateWithLifecycle()
+    val checklistRecords by viewModel.checklistRecords.collectAsStateWithLifecycle()
     val camScanRecords by viewModel.camScanRecords.collectAsStateWithLifecycle()
     val waliGalleryPosts by viewModel.waliGalleryPosts.collectAsStateWithLifecycle()
     val deletionLogs by viewModel.deletionLogs.collectAsStateWithLifecycle()
@@ -1373,6 +1375,25 @@ private fun WaliAsuhCareAppContent(
                 onOpenPresensiKategori = {
                     TopOnAdManager.onUserActionClick(context)
                     dashboardModalState.showActivityCategoryManagerSheet = true
+                },
+                checklistSessions = checklistSessions,
+                checklistRecords = checklistRecords,
+                canManageChecklistSessions = currentUserRole == UserRole.ADMIN ||
+                    currentUserRole == UserRole.SUPERADMIN ||
+                    isAnakSuperAdmin ||
+                    isAnakAdminSekolah,
+                onOpenChecklistActive = { sessionId ->
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.checklistSelectedSessionId = sessionId
+                    dashboardModalState.showChecklistActiveSheet = true
+                },
+                onOpenChecklistSessions = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showChecklistSessionsSheet = true
+                },
+                onOpenChecklistGuide = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showChecklistGuideSheet = true
                 },
                 camScanRecords = camScanRecords,
                 onOpenCamScanner = { autoLaunch ->
