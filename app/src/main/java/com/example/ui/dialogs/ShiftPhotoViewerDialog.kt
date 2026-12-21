@@ -12,10 +12,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,6 +63,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
+import com.example.ui.components.rememberEdgeToEdgeDialogSafeInsets
 import com.example.util.i18n.LocalAppStrings
 
 data class ShiftPhotoEntry(
@@ -107,6 +109,7 @@ fun ShiftPhotoFullscreenDialog(
         )
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false)
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -176,7 +179,9 @@ fun ShiftPhotoFullscreenDialog(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .background(Color.Black.copy(alpha = 0.58f))
-                    .statusBarsPadding()
+                    .windowInsetsPadding(
+                        safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    )
                     .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -254,7 +259,9 @@ fun ShiftPhotoFullscreenDialog(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(Color.Black.copy(alpha = 0.56f))
-                    .navigationBarsPadding()
+                    .windowInsetsPadding(
+                        safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                    )
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)

@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
+import com.example.ui.components.rememberEdgeToEdgeDialogSafeInsets
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -165,11 +168,15 @@ fun VisitCircularPdfDialog(
             decorFitsSystemWindows = false
         )
     ) {
+        ConfigureEdgeToEdgeDialogWindow(
+            lightStatusBars = false,
+            lightNavigationBars = true,
+            adjustSoftInput = true
+        )
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding()
-                .imePadding()
+                .windowInsetsPadding(rememberEdgeToEdgeDialogSafeInsets())
                 .padding(horizontal = 12.dp, vertical = 14.dp),
             contentAlignment = Alignment.Center
         ) {

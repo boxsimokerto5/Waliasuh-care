@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -81,6 +84,7 @@ import com.example.data.model.HomeVisitHelper
 import com.example.data.model.HomeVisitReport
 import com.example.data.model.HomeVisitSession
 import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
+import com.example.ui.components.rememberEdgeToEdgeDialogSafeInsets
 import com.example.ui.components.PopupGradientHeader
 import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.i18n.LocalAppStrings
@@ -169,6 +173,7 @@ fun HomeVisitHistorySheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false, adjustSoftInput = true)
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
@@ -177,13 +182,17 @@ fun HomeVisitHistorySheet(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .navigationBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Brush.horizontalGradient(PopupHeaderPalettes.SkyCyan.gradientColors))
-                            .statusBarsPadding()
+                            .windowInsetsPadding(
+                                safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                            )
                     ) {
                         PopupGradientHeader(
                             title = if (isEn) "Home Visit History" else "Riwayat Home Visit",
@@ -348,7 +357,9 @@ fun HomeVisitHistorySheet(
                         elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .navigationBarsPadding()
+                            .windowInsetsPadding(
+                                safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                            )
                             .padding(end = 20.dp, bottom = 20.dp)
                             .testTag("fab_hv_admin_actions")
                     ) {

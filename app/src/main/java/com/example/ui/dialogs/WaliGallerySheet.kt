@@ -93,6 +93,7 @@ import coil.request.ImageRequest
 import com.example.data.model.ChildStudent
 import com.example.data.model.WaliGalleryHelper
 import com.example.data.model.WaliGalleryPost
+import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
 import com.example.ui.components.rememberEdgeToEdgeDialogSafeInsets
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
@@ -663,13 +664,20 @@ fun CreateWaliGalleryPostDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
+        ConfigureEdgeToEdgeDialogWindow(
+            lightStatusBars = false,
+            lightNavigationBars = true,
+            adjustSoftInput = true
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(rememberEdgeToEdgeDialogSafeInsets())
-                .imePadding()
                 .padding(16.dp),
             contentAlignment = Alignment.Center
         ) {

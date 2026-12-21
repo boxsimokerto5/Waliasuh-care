@@ -26,11 +26,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -89,6 +92,7 @@ import com.example.data.model.HomeVisitHelper
 import com.example.data.model.HomeVisitReport
 import com.example.data.model.HomeVisitSession
 import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
+import com.example.ui.components.rememberEdgeToEdgeDialogSafeInsets
 import com.example.ui.components.PopupGradientHeader
 import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.i18n.LocalAppStrings
@@ -240,14 +244,23 @@ fun HomeVisitSessionsManagerSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false, adjustSoftInput = true)
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(modifier = Modifier.fillMaxSize()) {
-                Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Brush.horizontalGradient(PopupHeaderPalettes.SkyCyan.gradientColors))
-                            .statusBarsPadding()
+                            .windowInsetsPadding(
+                                safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                            )
                     ) {
                         PopupGradientHeader(
                             title = if (isEn) "Home Visit Sessions" else "Kelola Sesi Home Visit",
@@ -329,7 +342,9 @@ fun HomeVisitSessionsManagerSheet(
                     elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
                         .padding(end = 20.dp, bottom = 20.dp)
                         .testTag("fab_hv_sessions_create")
                 ) {
@@ -378,13 +393,22 @@ fun HomeVisitDetailSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false, adjustSoftInput = true)
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(
+                        safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                    )
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(Brush.horizontalGradient(PopupHeaderPalettes.TealOcean.gradientColors))
-                        .statusBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                        )
                 ) {
                     PopupGradientHeader(
                         title = if (isEn) "Home Visit Report" else "Detail Home Visit",
@@ -635,13 +659,22 @@ fun HomeVisitGuideSheet(onDismiss: () -> Unit) {
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false, adjustSoftInput = true)
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(
+                        safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                    )
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(Brush.horizontalGradient(PopupHeaderPalettes.AmberBronze.gradientColors))
-                        .statusBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                        )
                 ) {
                     PopupGradientHeader(
                         title = if (isEn) "Home Visit Guide" else "Panduan Home Visit",
@@ -705,6 +738,7 @@ private fun HvFullscreenZoomPhotoDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false, adjustSoftInput = false)
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -762,7 +796,9 @@ private fun HvFullscreenZoomPhotoDialog(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
+                    .windowInsetsPadding(
+                        safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    )
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -835,7 +871,9 @@ private fun HvFullscreenZoomPhotoDialog(
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
                         .padding(bottom = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -898,7 +936,9 @@ private fun HvFullscreenZoomPhotoDialog(
                     color = Color.Black.copy(alpha = 0.55f),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
                         .padding(bottom = 20.dp)
                 ) {
                     Text(

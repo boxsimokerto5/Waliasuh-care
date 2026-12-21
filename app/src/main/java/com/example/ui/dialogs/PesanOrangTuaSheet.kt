@@ -11,16 +11,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -70,8 +70,10 @@ import com.example.data.model.ParentMessage
 import com.example.data.model.ParentMessageHelper
 import com.example.ui.components.ChatAutoSaveToggleStrip
 import com.example.ui.components.ChatPhotoComposerBar
+import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
 import com.example.ui.components.ParentChatMessagesList
 import com.example.ui.components.StudentAvatar
+import com.example.ui.components.rememberEdgeToEdgeDialogSafeInsets
 import com.example.util.DateUtils
 import com.example.util.i18n.LocalAppStrings
 
@@ -135,17 +137,27 @@ fun PesanOrangTuaSheet(
 
     Dialog(
         onDismissRequest = handleBackNavigation,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
+        ConfigureEdgeToEdgeDialogWindow(
+            lightStatusBars = false,
+            lightNavigationBars = true,
+            adjustSoftInput = true
+        )
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         val activeStudent = selectedStudent
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("screen_pesan_ortu_full"),
             containerColor = Color(0xFFF6F7FB),
-            contentWindowInsets = WindowInsets.safeDrawing,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 TopAppBar(
+                    windowInsets = safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color(0xFF3730A3),
                         titleContentColor = Color.White,
@@ -230,8 +242,9 @@ fun PesanOrangTuaSheet(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .imePadding(),
+                    .windowInsetsPadding(
+                        safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                    ),
                 contentAlignment = Alignment.TopCenter
             ) {
                 if (activeStudent == null) {

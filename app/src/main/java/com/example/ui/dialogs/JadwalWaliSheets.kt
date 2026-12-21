@@ -17,14 +17,18 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -232,14 +236,25 @@ fun JadwalMatriksSheet(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
+        com.example.ui.components.ConfigureEdgeToEdgeDialogWindow(
+            lightStatusBars = false,
+            lightNavigationBars = true,
+            adjustSoftInput = true
+        )
+        val safeInsets = com.example.ui.components.rememberEdgeToEdgeDialogSafeInsets()
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("sheet_jadwal_matriks"),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 TopAppBar(
+                    windowInsets = safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                     title = {
                         Column {
                             Text(
@@ -309,6 +324,9 @@ fun JadwalMatriksSheet(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .windowInsetsPadding(
+                        safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                    )
                     .background(MaterialTheme.colorScheme.background)
             ) {
                 // Month Switcher + Search + Quick PDF / Import

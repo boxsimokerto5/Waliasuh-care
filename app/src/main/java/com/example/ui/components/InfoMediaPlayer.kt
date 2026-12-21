@@ -18,16 +18,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -515,8 +516,16 @@ fun FullscreenVideoPlayerDialog(
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
+        ConfigureEdgeToEdgeDialogWindow(
+            lightStatusBars = false,
+            lightNavigationBars = false
+        )
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         val context = LocalContext.current
         val isRobolectric = remember { Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }
         var activeUrl by remember(primaryUrl, fallbackUrl) {
@@ -612,6 +621,9 @@ fun FullscreenVideoPlayerDialog(
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .background(Color.Black.copy(alpha = 0.55f))
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                        )
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -643,6 +655,9 @@ fun FullscreenVideoPlayerDialog(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(Color.Black.copy(alpha = 0.68f))
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     val maxDur = durationMs.coerceAtLeast(1L).toFloat()
@@ -722,8 +737,16 @@ fun FullscreenImagePreviewDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
+        ConfigureEdgeToEdgeDialogWindow(
+            lightStatusBars = false,
+            lightNavigationBars = false
+        )
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = Color.Black
@@ -791,7 +814,9 @@ fun FullscreenImagePreviewDialog(
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .background(Color.Black.copy(alpha = 0.55f))
-                        .statusBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                        )
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -826,7 +851,9 @@ fun FullscreenImagePreviewDialog(
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
                         .padding(bottom = 16.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .clickable(enabled = scale > 1.05f) {

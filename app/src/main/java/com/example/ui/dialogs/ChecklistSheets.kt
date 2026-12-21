@@ -13,13 +13,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -99,6 +102,7 @@ import com.example.data.model.ChecklistSession
 import com.example.data.model.ChecklistStudentRow
 import com.example.data.model.ChildStudent
 import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
+import com.example.ui.components.rememberEdgeToEdgeDialogSafeInsets
 import com.example.ui.components.PopupGradientHeader
 import com.example.ui.components.PopupHeaderPalettes
 import com.example.util.i18n.LocalAppStrings
@@ -174,6 +178,7 @@ fun ChecklistActiveSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false, adjustSoftInput = true)
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
@@ -181,13 +186,17 @@ fun ChecklistActiveSheet(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .navigationBarsPadding()
+                    .windowInsetsPadding(
+                        safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                    )
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(Brush.horizontalGradient(PopupHeaderPalettes.TealOcean.gradientColors))
-                        .statusBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                        )
                 ) {
                     PopupGradientHeader(
                         title = if (isEn) "Student Checklist" else "Checklist Siswa",
@@ -685,6 +694,7 @@ fun ChecklistSessionsManagerSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false, adjustSoftInput = true)
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
@@ -693,13 +703,17 @@ fun ChecklistSessionsManagerSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .navigationBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Brush.horizontalGradient(PopupHeaderPalettes.SkyCyan.gradientColors))
-                            .statusBarsPadding()
+                            .windowInsetsPadding(
+                                safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                            )
                     ) {
                         PopupGradientHeader(
                             title = if (isEn) "Sessions & History" else "Buat Sesi & Histori",
@@ -886,7 +900,9 @@ fun ChecklistSessionsManagerSheet(
                         elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .navigationBarsPadding()
+                            .windowInsetsPadding(
+                                safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                            )
                             .padding(end = 20.dp, bottom = 20.dp)
                             .testTag("fab_create_checklist_session")
                     ) {
@@ -1457,6 +1473,7 @@ fun ChecklistGuideSheet(onDismiss: () -> Unit) {
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false, adjustSoftInput = true)
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
@@ -1464,13 +1481,17 @@ fun ChecklistGuideSheet(onDismiss: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .navigationBarsPadding()
+                    .windowInsetsPadding(
+                        safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                    )
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(Brush.horizontalGradient(PopupHeaderPalettes.AmberBronze.gradientColors))
-                        .statusBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                        )
                 ) {
                     PopupGradientHeader(
                         title = if (isEn) "Checklist Guide" else "Panduan Checklist",

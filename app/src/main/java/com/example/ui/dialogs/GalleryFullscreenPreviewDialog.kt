@@ -12,13 +12,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,6 +66,7 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
+import com.example.ui.components.rememberEdgeToEdgeDialogSafeInsets
 import com.example.util.WaliGalleryMediaHelper
 import com.example.util.i18n.LocalAppStrings
 import kotlinx.coroutines.launch
@@ -105,6 +107,7 @@ fun GalleryFullscreenPreviewDialog(
         )
     ) {
         ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false)
+        val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -208,7 +211,9 @@ fun GalleryFullscreenPreviewDialog(
                                 listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent)
                             )
                         )
-                        .statusBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                        )
                         .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -341,7 +346,9 @@ fun GalleryFullscreenPreviewDialog(
                                 listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))
                             )
                         )
-                        .navigationBarsPadding()
+                        .windowInsetsPadding(
+                            safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
