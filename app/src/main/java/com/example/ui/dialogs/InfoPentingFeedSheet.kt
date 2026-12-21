@@ -86,6 +86,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.InfoPentingComment
@@ -503,9 +504,10 @@ private fun InfoPentingPostCard(
 ) {
     val context = LocalContext.current
     val gifLoader = rememberBannerGifImageLoader(context)
+    val retryEpoch by com.example.util.AppImageLoader.retryEpoch.collectAsStateWithLifecycle()
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy • HH:mm", Locale.forLanguageTag("id-ID")) }
     val authorPublicName = InfoPentingHelper.resolvePublicAuthor(post.authorDisplayName)
-    var useFallbackImage by remember(post.id, post.mediaUrl) { mutableStateOf(false) }
+    var useFallbackImage by remember(post.id, post.mediaUrl, retryEpoch) { mutableStateOf(false) }
 
     ElevatedCard(
         modifier = Modifier
@@ -653,7 +655,7 @@ private fun InfoPentingPostCard(
                     }
                     if (imgUrl.isNotBlank()) {
                         var imageAspectRatio by remember(post.id, imgUrl) { mutableStateOf<Float?>(null) }
-                        var isImageError by remember(post.id, imgUrl) { mutableStateOf(false) }
+                        var isImageError by remember(post.id, imgUrl, retryEpoch) { mutableStateOf(false) }
                         val shape = RoundedCornerShape(14.dp)
                         Box(
                             modifier = Modifier
@@ -690,6 +692,7 @@ private fun InfoPentingPostCard(
                             AsyncImage(
                                 model = ImageRequest.Builder(context)
                                     .data(imgUrl)
+                                    .setParameter("retry_epoch", retryEpoch, memoryCacheKey = null)
                                     .crossfade(true)
                                     .build(),
                                 imageLoader = gifLoader,
@@ -1102,8 +1105,9 @@ private fun CommentedPostContextCard(
 ) {
     val context = LocalContext.current
     val gifLoader = rememberBannerGifImageLoader(context)
+    val retryEpoch by com.example.util.AppImageLoader.retryEpoch.collectAsStateWithLifecycle()
     val mediaUpper = post.mediaType.uppercase()
-    var useFallbackImage by remember(post.id, post.mediaUrl) { mutableStateOf(false) }
+    var useFallbackImage by remember(post.id, post.mediaUrl, retryEpoch) { mutableStateOf(false) }
     val resolvedMediaUrl = if (useFallbackImage && post.fallbackMediaUrl.isNotBlank()) {
         post.fallbackMediaUrl
     } else {
@@ -1145,6 +1149,7 @@ private fun CommentedPostContextCard(
                         AsyncImage(
                             model = ImageRequest.Builder(context)
                                 .data(resolvedMediaUrl)
+                                .setParameter("retry_epoch", retryEpoch, memoryCacheKey = null)
                                 .crossfade(false)
                                 .build(),
                             imageLoader = gifLoader,

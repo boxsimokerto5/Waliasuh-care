@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
@@ -84,9 +85,10 @@ fun GalleryFullscreenPreviewDialog(
     val isEn = LocalAppStrings.current.isEnglish
     val scope = rememberCoroutineScope()
 
+    val retryEpoch by com.example.util.AppImageLoader.retryEpoch.collectAsStateWithLifecycle()
     val cleanPrimary = primaryUrl.trim()
     val cleanFallback = fallbackUrl.trim()
-    var useFallback by remember(cleanPrimary, cleanFallback) { mutableStateOf(false) }
+    var useFallback by remember(cleanPrimary, cleanFallback, retryEpoch) { mutableStateOf(false) }
     val activeUrl = when {
         !useFallback && cleanPrimary.isNotBlank() -> cleanPrimary
         cleanFallback.isNotBlank() -> cleanFallback
@@ -172,10 +174,12 @@ fun GalleryFullscreenPreviewDialog(
                     AsyncImage(
                         model = ImageRequest.Builder(context)
                             .data(activeUrl)
+                            .setParameter("retry_epoch", retryEpoch, memoryCacheKey = null)
                             .crossfade(true)
                             .diskCachePolicy(CachePolicy.ENABLED)
                             .memoryCachePolicy(CachePolicy.ENABLED)
                             .build(),
+                        imageLoader = com.example.util.AppImageLoader.get(context),
                         contentDescription = caption.ifBlank { title },
                         contentScale = ContentScale.Fit,
                         onError = {

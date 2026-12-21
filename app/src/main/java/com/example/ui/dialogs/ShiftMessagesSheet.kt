@@ -1271,10 +1271,11 @@ fun ShiftMessageCardItem(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     photoEntries.forEachIndexed { idx, item ->
+                        val retryEpoch by com.example.util.AppImageLoader.retryEpoch.collectAsStateWithLifecycle()
                         val localFile = remember(item.localPath) {
                             ShiftMessageMediaHelper.resolveExistingLocalFile(item.localPath)
                         }
-                        var useFallback by remember(item) { mutableStateOf(false) }
+                        var useFallback by remember(item, retryEpoch) { mutableStateOf(false) }
                         val primaryModel: Any = localFile ?: item.remoteUrl.ifBlank { item.fallbackUrl }
                         val displayModel: Any = if (useFallback && item.fallbackUrl.isNotBlank()) {
                             item.fallbackUrl
@@ -1294,8 +1295,10 @@ fun ShiftMessageCardItem(
                             AsyncImage(
                                 model = ImageRequest.Builder(context)
                                     .data(displayModel)
+                                    .setParameter("retry_epoch", retryEpoch, memoryCacheKey = null)
                                     .crossfade(true)
                                     .build(),
+                                imageLoader = com.example.util.AppImageLoader.get(context),
                                 contentDescription = if (isEn) {
                                     "Shift photo ${idx + 1} for ${message.title}"
                                 } else {

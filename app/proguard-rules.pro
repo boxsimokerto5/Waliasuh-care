@@ -65,3 +65,15 @@
 -dontwarn com.vungle.**
 -keep class com.iab.omid.library.vungle.** { *; }
 -dontwarn com.iab.omid.library.vungle.**
+
+# Coil & OkHttp image loading safety in minified release builds
+-keep class coil.decode.** { *; }
+-keep class coil.fetch.** { *; }
+-keep class coil.intercept.** { *; }
+-dontwarn coil.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+

@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
@@ -367,10 +368,11 @@ private fun BannerSlideCard(
     }
 
     // Custom Media Banner (Static Image, Animated GIF/WebP, or Looping Video MP4/WebM)
-    var activeModelUrl by remember(primaryUrl, fallbackUrl) {
+    val retryEpoch by com.example.util.AppImageLoader.retryEpoch.collectAsStateWithLifecycle()
+    var activeModelUrl by remember(primaryUrl, fallbackUrl, retryEpoch) {
         mutableStateOf(primaryUrl.ifBlank { fallbackUrl })
     }
-    var mediaFailedAll by remember(primaryUrl, fallbackUrl) {
+    var mediaFailedAll by remember(primaryUrl, fallbackUrl, retryEpoch) {
         mutableStateOf(primaryUrl.isBlank() && fallbackUrl.isBlank())
     }
     var isVideoMuted by remember(item.id) { mutableStateOf(true) }
@@ -403,9 +405,10 @@ private fun BannerSlideCard(
                         onAllFailed = { mediaFailedAll = true }
                     )
                 } else {
-                    val request = remember(activeModelUrl, context) {
+                    val request = remember(activeModelUrl, context, retryEpoch) {
                         ImageRequest.Builder(context)
                             .data(activeModelUrl)
+                            .setParameter("retry_epoch", retryEpoch, memoryCacheKey = null)
                             .crossfade(true)
                             .diskCachePolicy(CachePolicy.ENABLED)
                             .memoryCachePolicy(CachePolicy.ENABLED)

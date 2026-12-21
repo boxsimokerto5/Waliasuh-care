@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
@@ -89,8 +90,9 @@ fun ShiftPhotoFullscreenDialog(
     var activeIdx by remember(photos, initialIndex) {
         mutableIntStateOf(initialIndex.coerceIn(0, photos.lastIndex))
     }
+    val retryEpoch by com.example.util.AppImageLoader.retryEpoch.collectAsStateWithLifecycle()
     val currentEntry = photos[activeIdx.coerceIn(0, photos.lastIndex)]
-    var useFallback by remember(currentEntry) { mutableStateOf(false) }
+    var useFallback by remember(currentEntry, retryEpoch) { mutableStateOf(false) }
     val resolvedModel: Any = if (useFallback && !currentEntry.fallbackModel.isNullOrBlank()) {
         currentEntry.fallbackModel
     } else {
@@ -152,8 +154,10 @@ fun ShiftPhotoFullscreenDialog(
                 AsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(resolvedModel)
+                        .setParameter("retry_epoch", retryEpoch, memoryCacheKey = null)
                         .crossfade(true)
                         .build(),
+                    imageLoader = com.example.util.AppImageLoader.get(context),
                     contentDescription = title,
                     contentScale = ContentScale.Fit,
                     onError = {

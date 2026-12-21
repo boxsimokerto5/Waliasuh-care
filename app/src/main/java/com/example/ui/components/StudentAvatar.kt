@@ -38,10 +38,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.R
+import com.example.util.AppImageLoader
 import java.io.File
 
 @Composable
@@ -54,10 +56,11 @@ fun StudentAvatar(
     photoFallbackUrl: String = ""
 ) {
     val context = LocalContext.current
+    val retryEpoch by AppImageLoader.retryEpoch.collectAsStateWithLifecycle()
     val primaryUrl = photoUrl.trim()
     val fallbackUrl = photoFallbackUrl.trim()
-    var useFallback by remember(primaryUrl, fallbackUrl) { mutableStateOf(false) }
-    var imageFailed by remember(primaryUrl, fallbackUrl) { mutableStateOf(false) }
+    var useFallback by remember(primaryUrl, fallbackUrl, retryEpoch) { mutableStateOf(false) }
+    var imageFailed by remember(primaryUrl, fallbackUrl, retryEpoch) { mutableStateOf(false) }
 
     val activeUrl = when {
         imageFailed -> ""
@@ -84,27 +87,36 @@ fun StudentAvatar(
         )
 
         if (activeUrl.isNotBlank()) {
-            val requestData: Any = if (activeUrl.startsWith("/")) File(activeUrl) else activeUrl
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(requestData)
-                    .crossfade(true)
-                    .diskCachePolicy(CachePolicy.ENABLED)
-                    .memoryCachePolicy(CachePolicy.ENABLED)
-                    .build(),
-                contentDescription = name,
-                contentScale = ContentScale.Crop,
-                onError = {
-                    if (!useFallback && fallbackUrl.isNotBlank() && fallbackUrl != primaryUrl) {
-                        useFallback = true
-                    } else {
-                        imageFailed = true
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
-            )
+            val requestData: Any? = if (activeUrl.startsWith("/")) {
+                File(activeUrl).takeIf { it.exists() && it.length() > 0L }
+                    ?: fallbackUrl.takeIf { it.isNotBlank() && it != activeUrl && !it.startsWith("/") }
+            } else {
+                activeUrl
+            }
+            if (requestData != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(requestData)
+                        .setParameter("retry_epoch", retryEpoch, memoryCacheKey = null)
+                        .crossfade(true)
+                        .diskCachePolicy(CachePolicy.ENABLED)
+                        .memoryCachePolicy(CachePolicy.ENABLED)
+                        .build(),
+                    imageLoader = AppImageLoader.get(context),
+                    contentDescription = name,
+                    contentScale = ContentScale.Crop,
+                    onError = {
+                        if (!useFallback && fallbackUrl.isNotBlank() && fallbackUrl != primaryUrl) {
+                            useFallback = true
+                        } else {
+                            imageFailed = true
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                )
+            }
         }
     }
 }
@@ -125,10 +137,11 @@ fun StudentLargeProfilePhoto(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val retryEpoch by AppImageLoader.retryEpoch.collectAsStateWithLifecycle()
     val primaryUrl = photoUrl.trim()
     val fallbackUrl = photoFallbackUrl.trim()
-    var useFallback by remember(primaryUrl, fallbackUrl) { mutableStateOf(false) }
-    var imageFailed by remember(primaryUrl, fallbackUrl) { mutableStateOf(false) }
+    var useFallback by remember(primaryUrl, fallbackUrl, retryEpoch) { mutableStateOf(false) }
+    var imageFailed by remember(primaryUrl, fallbackUrl, retryEpoch) { mutableStateOf(false) }
 
     val activeUrl = when {
         imageFailed -> ""
@@ -152,25 +165,34 @@ fun StudentLargeProfilePhoto(
         contentAlignment = Alignment.Center
     ) {
         if (activeUrl.isNotBlank()) {
-            val requestData: Any = if (activeUrl.startsWith("/")) File(activeUrl) else activeUrl
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(requestData)
-                    .crossfade(true)
-                    .diskCachePolicy(CachePolicy.ENABLED)
-                    .memoryCachePolicy(CachePolicy.ENABLED)
-                    .build(),
-                contentDescription = name,
-                contentScale = contentScale,
-                onError = {
-                    if (!useFallback && fallbackUrl.isNotBlank() && fallbackUrl != primaryUrl) {
-                        useFallback = true
-                    } else {
-                        imageFailed = true
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+            val requestData: Any? = if (activeUrl.startsWith("/")) {
+                File(activeUrl).takeIf { it.exists() && it.length() > 0L }
+                    ?: fallbackUrl.takeIf { it.isNotBlank() && it != activeUrl && !it.startsWith("/") }
+            } else {
+                activeUrl
+            }
+            if (requestData != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(requestData)
+                        .setParameter("retry_epoch", retryEpoch, memoryCacheKey = null)
+                        .crossfade(true)
+                        .diskCachePolicy(CachePolicy.ENABLED)
+                        .memoryCachePolicy(CachePolicy.ENABLED)
+                        .build(),
+                    imageLoader = AppImageLoader.get(context),
+                    contentDescription = name,
+                    contentScale = contentScale,
+                    onError = {
+                        if (!useFallback && fallbackUrl.isNotBlank() && fallbackUrl != primaryUrl) {
+                            useFallback = true
+                        } else {
+                            imageFailed = true
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             if (showZoomBadge) {
                 Surface(
                     shape = CircleShape,

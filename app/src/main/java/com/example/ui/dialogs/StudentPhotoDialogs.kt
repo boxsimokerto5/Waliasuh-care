@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.data.model.ChildStudent
@@ -104,10 +105,11 @@ fun StudentPhotoPreviewDialog(
 ) {
     val context = LocalContext.current
     val isEn = LocalAppStrings.current.isEnglish
+    val retryEpoch by com.example.util.AppImageLoader.retryEpoch.collectAsStateWithLifecycle()
     val primaryUrl = photoUrl.trim()
     val fallbackUrl = photoFallbackUrl.trim()
-    var useFallback by remember(primaryUrl, fallbackUrl) { mutableStateOf(false) }
-    var imageFailed by remember(primaryUrl, fallbackUrl) { mutableStateOf(false) }
+    var useFallback by remember(primaryUrl, fallbackUrl, retryEpoch) { mutableStateOf(false) }
+    var imageFailed by remember(primaryUrl, fallbackUrl, retryEpoch) { mutableStateOf(false) }
 
     val activeUrl = when {
         imageFailed -> ""
@@ -273,14 +275,20 @@ fun StudentPhotoPreviewDialog(
                                 .testTag("box_student_photo_zoom_canvas"),
                             contentAlignment = Alignment.Center
                         ) {
-                            val requestData: Any = if (activeUrl.startsWith("/")) File(activeUrl) else activeUrl
+                            val requestData: Any = if (activeUrl.startsWith("/")) {
+                                File(activeUrl).takeIf { it.exists() && it.length() > 0L }
+                                    ?: fallbackUrl.takeIf { it.isNotBlank() && !it.startsWith("/") }
+                                    ?: activeUrl
+                            } else activeUrl
                             AsyncImage(
                                 model = ImageRequest.Builder(context)
                                     .data(requestData)
+                                    .setParameter("retry_epoch", retryEpoch, memoryCacheKey = null)
                                     .crossfade(true)
                                     .diskCachePolicy(CachePolicy.ENABLED)
                                     .memoryCachePolicy(CachePolicy.ENABLED)
                                     .build(),
+                                imageLoader = com.example.util.AppImageLoader.get(context),
                                 contentDescription = studentName,
                                 contentScale = ContentScale.Fit,
                                 onError = {

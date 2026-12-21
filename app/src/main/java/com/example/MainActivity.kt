@@ -22,6 +22,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import coil.Coil
+import com.example.util.AppImageLoader
 import com.example.util.NotificationHelper
 import com.example.util.TopOnAdManager
 import com.example.util.i18n.AppLanguageManager
@@ -157,6 +159,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Coil.setImageLoader { AppImageLoader.get(applicationContext) }
+        AppImageLoader.registerNetworkCallback(applicationContext)
         AppLanguageManager.init(applicationContext)
         NotificationHelper.createNotificationChannel(applicationContext)
         NotificationHelper.createParentNotificationChannel(applicationContext)
@@ -181,6 +185,7 @@ class MainActivity : ComponentActivity() {
             DisposableEffect(lifecycleOwner, viewModel) {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
+                        AppImageLoader.notifyRetryNeeded()
                         viewModel.onAppForegrounded()
                     }
                 }

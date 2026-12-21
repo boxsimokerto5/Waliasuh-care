@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
@@ -1151,15 +1152,21 @@ fun GalleryRemoteOrLocalImage(
     contentScale: ContentScale = ContentScale.Crop
 ) {
     val context = LocalContext.current
+    val retryEpoch by com.example.util.AppImageLoader.retryEpoch.collectAsStateWithLifecycle()
     val p = primaryUrl.trim()
     val f = fallbackUrl.trim()
-    var useFallback by remember(p, f) { mutableStateOf(false) }
+    var useFallback by remember(p, f, retryEpoch) { mutableStateOf(false) }
     val active = when {
         !useFallback && p.isNotBlank() -> p
         f.isNotBlank() -> f
         else -> ""
     }
-    if (active.isBlank()) {
+    val requestData: Any? = if (active.startsWith("/")) {
+        java.io.File(active).takeIf { it.exists() && it.length() > 0L }
+            ?: f.takeIf { it.isNotBlank() && it != active && !it.startsWith("/") }
+    } else active.takeIf { it.isNotBlank() }
+
+    if (requestData == null) {
         Box(
             modifier = modifier.background(Color(0xFFE2E8F0)),
             contentAlignment = Alignment.Center
@@ -1169,11 +1176,13 @@ fun GalleryRemoteOrLocalImage(
     } else {
         AsyncImage(
             model = ImageRequest.Builder(context)
-                .data(active)
+                .data(requestData)
+                .setParameter("retry_epoch", retryEpoch, memoryCacheKey = null)
                 .crossfade(true)
                 .diskCachePolicy(CachePolicy.ENABLED)
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .build(),
+            imageLoader = com.example.util.AppImageLoader.get(context),
             contentDescription = contentDescription,
             contentScale = contentScale,
             onError = {

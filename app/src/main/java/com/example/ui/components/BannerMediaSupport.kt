@@ -30,23 +30,13 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import coil.ImageLoader
-import coil.decode.GifDecoder
-import coil.decode.ImageDecoderDecoder
+import com.example.util.AppImageLoader
 
 @Composable
 fun rememberBannerGifImageLoader(context: Context): ImageLoader {
     val appContext = context.applicationContext ?: context
     return remember(appContext) {
-        ImageLoader.Builder(appContext)
-            .components {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    add(ImageDecoderDecoder.Factory())
-                } else {
-                    add(GifDecoder.Factory())
-                }
-            }
-            .crossfade(true)
-            .build()
+        AppImageLoader.get(appContext)
     }
 }
 
