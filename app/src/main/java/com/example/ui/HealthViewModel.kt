@@ -14767,6 +14767,15 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             onResult(false, if (isEn) "Invalid student ID." else "ID siswa tidak valid.")
             return
         }
+        val targetStudent = students.value.firstOrNull { it.id == profile.studentId }
+        if (targetStudent == null || !canCurrentUserEditStudent(targetStudent)) {
+            onResult(
+                false,
+                if (isEn) "Only the claiming caregiver, tandem, or Main Admin can edit contact & home location."
+                else "Hanya Wali Asuh yang mengklaim, tandem, atau Admin Utama yang dapat mengubah kontak & lokasi rumah."
+            )
+            return
+        }
         val tenant = _schoolProfile.value.tenantCode.ifBlank { profile.schoolId.ifBlank { "SRT1-KDR" } }
         val existingNoteId = studentHomeProfiles.value[profile.studentId]?.noteId ?: profile.noteId
         val noteId = if (existingNoteId > 0L) existingNoteId else PocketBaseSyncManager.generateCloudSafeId()

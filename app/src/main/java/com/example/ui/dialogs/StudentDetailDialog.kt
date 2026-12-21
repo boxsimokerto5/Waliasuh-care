@@ -1034,11 +1034,22 @@ fun StudentDetailDialog(
                                             label = if (isEn) "Room" else "Kamar",
                                             value = student.roomNumber.ifBlank { "-" }
                                         )
+                                        val canEditHomeAndPhones = !isPetugasKesehatan && (
+                                            isAdminUser ||
+                                                userRole == UserRole.ADMIN ||
+                                                userRole == UserRole.SUPERADMIN ||
+                                                isAnakAdminSekolah ||
+                                                com.example.data.model.TandemWaliHelper.isAssignedWali(
+                                                    student = student,
+                                                    username = currentUsername,
+                                                    displayName = waliName
+                                                )
+                                        )
                                         StudentParentPhonesSection(
                                             student = student,
                                             homeProfile = studentHomeProfile,
-                                            canEdit = !isPetugasKesehatan,
-                                            onSaveProfile = if (onSaveStudentHomeProfile != null) {
+                                            canEdit = canEditHomeAndPhones,
+                                            onSaveProfile = if (canEditHomeAndPhones && onSaveStudentHomeProfile != null) {
                                                 { updated ->
                                                     onSaveStudentHomeProfile(updated) { _, msg ->
                                                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -1079,11 +1090,22 @@ fun StudentDetailDialog(
                                 }
 
                                 // Kartu 3: Rumah & Lokasi (Link Maps + Salin + Buka + 3 Foto Rumah Zoomable)
+                                val canEditHomeLocation = !isPetugasKesehatan && (
+                                    isAdminUser ||
+                                        userRole == UserRole.ADMIN ||
+                                        userRole == UserRole.SUPERADMIN ||
+                                        isAnakAdminSekolah ||
+                                        com.example.data.model.TandemWaliHelper.isAssignedWali(
+                                            student = student,
+                                            username = currentUsername,
+                                            displayName = waliName
+                                        )
+                                )
                                 StudentHomeLocationCard(
                                     student = student,
                                     homeProfile = studentHomeProfile,
-                                    canEdit = !isPetugasKesehatan,
-                                    onSaveProfile = if (onSaveStudentHomeProfile != null) {
+                                    canEdit = canEditHomeLocation,
+                                    onSaveProfile = if (canEditHomeLocation && onSaveStudentHomeProfile != null) {
                                         { updated ->
                                             onSaveStudentHomeProfile(updated) { _, msg ->
                                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
