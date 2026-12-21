@@ -4231,7 +4231,7 @@ object PocketBaseSyncManager {
 
             // 15. Sinkronkan Catatan Jurnal & Aturan Bersama (shared_journal_notes)
             runCatching {
-                syncSharedJournalNotesMerged(service, cleanSchoolId, filter, repository)
+                syncSharedJournalNotesMerged(context, service, cleanSchoolId, filter, repository)
             }
 
             // 16. Sinkronkan Laporan & Draft Serah Terima Shift (shift_handovers)
@@ -6560,37 +6560,88 @@ object PocketBaseSyncManager {
                     item
                 }
             }
-            note.copy(imageUrlsJson = SharedJournalHelper.serializeImages(updatedAttachments))
+            val updatedNote = note.copy(
+                imageUrlsJson = SharedJournalHelper.serializeImages(updatedAttachments),
+                updatedAt = maxOf(System.currentTimeMillis(), note.updatedAt + 1L)
+            )
+            updatedNote
         }.getOrNull()
     }
 
     private suspend fun syncSharedJournalNotesMerged(
+        context: Context,
         service: PocketBaseService,
         schoolId: String,
         filter: String,
         repository: HealthRepository
     ) {
+        val baseUrl = PocketBaseConfig.getBaseUrl(context).trim().trimEnd('/')
         val localAll = repository.getAllSharedJournalNotesIncludingDeletedList()
             .filter { it.schoolId.equals(schoolId, ignoreCase = true) }
+
+        // Auto-retry any pending local image uploads (e.g. Home Visit / Student Home photos saved offline or before fix)
+        val retriedById = mutableMapOf<Long, SharedJournalNote>()
+        localAll.filter { !it.isDeleted && it.imageUrlsJson.isNotBlank() }.forEach { loc ->
+            val attachments = SharedJournalHelper.parseImages(loc.imageUrlsJson)
+            val hasPendingLocalFile = attachments.any { att ->
+                !att.url.startsWith("http") && !att.fallbackUrl.startsWith("http") &&
+                    att.localPath.isNotBlank() && java.io.File(att.localPath).let { f -> f.exists() && f.length() > 0L }
+            }
+            if (hasPendingLocalFile) {
+                val uploaded = runCatching { uploadPendingSharedJournalImages(context, loc) }.getOrNull()
+                if (uploaded != null && uploaded.imageUrlsJson != loc.imageUrlsJson) {
+                    repository.updateSharedJournalNote(uploaded)
+                    uploadSingleSharedJournalNote(context, uploaded)
+                    retriedById[uploaded.id] = uploaded
+                }
+            }
+        }
+
+        val freshLocalAll = if (retriedById.isEmpty()) localAll else {
+            localAll.map { retriedById[it.id] ?: it }
+        }
+
         val remoteRes = fetchAllPages { page ->
             service.listSharedJournalNotes(page = page, perPage = 500, filter = filter)
         }
-        val remoteList = remoteRes.getOrNull()?.map { it.toDomainModel(schoolId) } ?: return
+        val remoteList = remoteRes.getOrNull()?.map { it.toDomainModel(schoolId, baseUrl) } ?: return
 
-        val localById = localAll.associateBy { it.id }
+        val localById = freshLocalAll.associateBy { it.id }
         val remoteById = remoteList.associateBy { it.id }
 
-        val toInsertLocal = remoteList.filter { rem ->
+        val toInsertLocal = remoteList.mapNotNull { rem ->
             val loc = localById[rem.id]
-            loc == null || rem.updatedAt >= loc.updatedAt
+            when {
+                loc == null -> rem
+                rem.updatedAt > loc.updatedAt -> rem
+                rem.updatedAt == loc.updatedAt -> {
+                    // Prefer whichever copy already has HTTP R2 URLs populated
+                    val remHasHttp = SharedJournalHelper.parseImages(rem.imageUrlsJson)
+                        .any { it.url.startsWith("http") || it.fallbackUrl.startsWith("http") }
+                    val locHasHttp = SharedJournalHelper.parseImages(loc.imageUrlsJson)
+                        .any { it.url.startsWith("http") || it.fallbackUrl.startsWith("http") }
+                    if (locHasHttp && !remHasHttp) null else rem
+                }
+                else -> null
+            }
         }
         if (toInsertLocal.isNotEmpty()) {
             repository.insertAllSharedJournalNotes(toInsertLocal)
         }
 
-        val toPushRemote = localAll.filter { loc ->
+        val toPushRemote = freshLocalAll.filter { loc ->
             val rem = remoteById[loc.id]
-            rem == null || loc.updatedAt > rem.updatedAt
+            if (rem == null || loc.updatedAt > rem.updatedAt) {
+                true
+            } else if (loc.updatedAt == rem.updatedAt) {
+                val locHasHttp = SharedJournalHelper.parseImages(loc.imageUrlsJson)
+                    .any { it.url.startsWith("http") || it.fallbackUrl.startsWith("http") }
+                val remHasHttp = SharedJournalHelper.parseImages(rem.imageUrlsJson)
+                    .any { it.url.startsWith("http") || it.fallbackUrl.startsWith("http") }
+                locHasHttp && !remHasHttp
+            } else {
+                false
+            }
         }
         if (toPushRemote.isNotEmpty()) {
             val pairs = toPushRemote.map { item ->
@@ -6610,7 +6661,7 @@ object PocketBaseSyncManager {
         val service = PocketBaseClient.getService(context) ?: return@withContext
         val cleanSchoolId = schoolId.trim().ifBlank { "SRT1-KDR" }
         val filter = buildSchoolFilter(cleanSchoolId)
-        runCatching { syncSharedJournalNotesMerged(service, cleanSchoolId, filter, repository) }
+        runCatching { syncSharedJournalNotesMerged(context, service, cleanSchoolId, filter, repository) }
     }
 
     // --- Serah Terima Shift Wali Asuh (Draft & Laporan Sinkron) ---

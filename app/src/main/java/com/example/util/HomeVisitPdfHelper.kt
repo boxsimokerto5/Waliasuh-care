@@ -138,14 +138,66 @@ object HomeVisitPdfHelper {
             y += 20f
 
             // DOKUMENTASI KUNJUNGAN :
-            val cols = 2
-            val rowsNeeded = if (loadedBitmaps.isEmpty()) 1 else (loadedBitmaps.size + 1) / 2
+            val validBitmaps = loadedBitmaps.filter { !it.isRecycled && it.width > 0 && it.height > 0 }
             val gap = 12f
-            val cellWidth = (contentWidth - gap) / cols
-            val cellHeight = if (rowsNeeded == 1) 185f else 160f
-            val totalPhotosHeight = 28f + (rowsNeeded * cellHeight) + ((rowsNeeded - 1) * gap)
+            val headerSpace = 22f
 
-            if (y + totalPhotosHeight > bottomLimit && pageNumber == 1) {
+            data class PhotoDrawItem(val bitmap: Bitmap, val width: Float, val height: Float)
+            data class PhotoRowLayout(val items: List<PhotoDrawItem>, val rowHeight: Float)
+
+            val photoRows: List<PhotoRowLayout> = validBitmaps.chunked(2).map { rowBmps ->
+                if (rowBmps.size == 1) {
+                    val bmp = rowBmps[0]
+                    val ratio = (bmp.width.toFloat() / bmp.height.toFloat()).coerceIn(0.4f, 3.0f)
+                    val maxH = if (ratio < 1f) 265f else 225f
+                    var drawW = contentWidth
+                    var drawH = drawW / ratio
+                    if (drawH > maxH) {
+                        drawH = maxH
+                        drawW = drawH * ratio
+                    }
+                    PhotoRowLayout(
+                        items = listOf(PhotoDrawItem(bmp, drawW, drawH)),
+                        rowHeight = drawH
+                    )
+                } else {
+                    val b0 = rowBmps[0]
+                    val b1 = rowBmps[1]
+                    val r0 = (b0.width.toFloat() / b0.height.toFloat()).coerceIn(0.4f, 3.0f)
+                    val r1 = (b1.width.toFloat() / b1.height.toFloat()).coerceIn(0.4f, 3.0f)
+                    val bothPortrait = r0 < 0.95f && r1 < 0.95f
+                    val bothLandscape = r0 >= 0.95f && r1 >= 0.95f
+                    val maxRowH = when {
+                        bothPortrait -> 270f
+                        bothLandscape -> 225f
+                        else -> 255f
+                    }
+                    val minRowH = 120f
+                    val idealRowH = (contentWidth - gap) / (r0 + r1)
+                    val rowH = idealRowH.coerceIn(minRowH, maxRowH)
+                    var w0 = rowH * r0
+                    var w1 = rowH * r1
+                    val totalW = w0 + w1 + gap
+                    if (totalW > contentWidth) {
+                        val scale = (contentWidth - gap) / (w0 + w1)
+                        w0 *= scale
+                        w1 *= scale
+                        val adjustedH = (rowH * scale).coerceAtLeast(1f)
+                        PhotoRowLayout(
+                            items = listOf(PhotoDrawItem(b0, w0, adjustedH), PhotoDrawItem(b1, w1, adjustedH)),
+                            rowHeight = adjustedH
+                        )
+                    } else {
+                        PhotoRowLayout(
+                            items = listOf(PhotoDrawItem(b0, w0, rowH), PhotoDrawItem(b1, w1, rowH)),
+                            rowHeight = rowH
+                        )
+                    }
+                }
+            }
+
+            val firstBlockHeight = headerSpace + (photoRows.firstOrNull()?.rowHeight ?: 24f)
+            if (y + firstBlockHeight > bottomLimit) {
                 document.finishPage(page)
                 pageNumber += 1
                 page = document.startPage(
@@ -160,42 +212,62 @@ object HomeVisitPdfHelper {
             paint.textSize = 10.5f
             paint.color = Color.rgb(15, 23, 42)
             canvas.drawText("DOKUMENTASI KUNJUNGAN :", labelX, y, paint)
-            y += 12f
+            y += 14f
 
-            if (loadedBitmaps.isEmpty()) {
+            if (photoRows.isEmpty()) {
                 paint.style = Paint.Style.FILL
                 paint.typeface = Typeface.DEFAULT
                 paint.textSize = 9.5f
                 paint.color = Color.rgb(100, 116, 139)
-                canvas.drawText("Foto dokumentasi sedang dimuat atau belum tersedia secara lokal.", marginX, y + 16f, paint)
+                canvas.drawText("Foto dokumentasi sedang dimuat atau belum tersedia.", marginX, y + 14f, paint)
             } else {
-                loadedBitmaps.forEachIndexed { idx, bmp ->
-                    val col = idx % cols
-                    val row = idx / cols
-                    val left = marginX + col * (cellWidth + gap)
-                    val top = y + row * (cellHeight + gap)
-                    val destRect = RectF(left, top, left + cellWidth, top + cellHeight)
+                paint.isFilterBitmap = true
+                photoRows.forEachIndexed { rowIdx, row ->
+                    if (rowIdx > 0 && y + row.rowHeight > bottomLimit) {
+                        document.finishPage(page)
+                        pageNumber += 1
+                        page = document.startPage(
+                            PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+                        )
+                        canvas = page.canvas
+                        y = 54f
+                        paint.isFilterBitmap = true
+                    }
+                    val totalRowWidth = row.items.sumOf { it.width.toDouble() }.toFloat() +
+                        (row.items.size - 1).coerceAtLeast(0) * gap
+                    var cursorX = marginX + ((contentWidth - totalRowWidth) / 2f).coerceAtLeast(0f)
 
-                    // Subtle frame background
-                    paint.style = Paint.Style.FILL
-                    paint.color = Color.rgb(248, 250, 252)
-                    canvas.drawRoundRect(destRect, 6f, 6f, paint)
+                    row.items.forEach { item ->
+                        val destRect = RectF(cursorX, y, cursorX + item.width, y + item.height)
+                        val srcRect = Rect(0, 0, item.bitmap.width, item.bitmap.height)
 
-                    // Center-crop bitmap into frame
-                    val srcRect = computeCenterCropRect(bmp.width, bmp.height, cellWidth, cellHeight)
-                    canvas.drawBitmap(bmp, srcRect, destRect, paint)
+                        // Clip bitmap cleanly into rounded rectangle preserving 100% aspect ratio
+                        canvas.save()
+                        val clipPath = android.graphics.Path().apply {
+                            addRoundRect(destRect, 6f, 6f, android.graphics.Path.Direction.CW)
+                        }
+                        canvas.clipPath(clipPath)
+                        paint.style = Paint.Style.FILL
+                        paint.color = Color.rgb(248, 250, 252)
+                        canvas.drawRect(destRect, paint)
+                        canvas.drawBitmap(item.bitmap, srcRect, destRect, paint)
+                        canvas.restore()
 
-                    // Border
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = 0.8f
-                    paint.color = Color.rgb(203, 213, 225)
-                    canvas.drawRoundRect(destRect, 6f, 6f, paint)
+                        // Subtle border around actual photo bounds
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeWidth = 0.8f
+                        paint.color = Color.rgb(203, 213, 225)
+                        canvas.drawRoundRect(destRect, 6f, 6f, paint)
+
+                        cursorX += item.width + gap
+                    }
+                    y += row.rowHeight + gap
                 }
             }
 
             document.finishPage(page)
 
-            loadedBitmaps.forEach { it.recycle() }
+            loadedBitmaps.forEach { if (!it.isRecycled) it.recycle() }
 
             val outDir = File(context.cacheDir, "pdfs").apply { mkdirs() }
             val safeName = report.studentName

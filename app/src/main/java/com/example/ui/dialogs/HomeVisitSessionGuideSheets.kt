@@ -3,7 +3,19 @@ package com.example.ui.dialogs
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -447,25 +459,69 @@ fun HomeVisitDetailSheet(
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.5.sp
                         )
-                        val rows = report.photos.chunked(2)
+                        val rows = report.photos.mapIndexed { idx, att -> idx to att }.chunked(2)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            rows.forEach { pair ->
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    pair.forEach { att ->
-                                        val src = att.preferredDisplaySource()
+                            rows.forEach { rowItems ->
+                                if (rowItems.size == 1) {
+                                    val (_, att) = rowItems[0]
+                                    val src = att.preferredDisplaySource()
+                                    var aspect by remember(src) { mutableFloatStateOf(4f / 3f) }
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
                                         AsyncImage(
                                             model = src,
                                             contentDescription = "Foto kunjungan",
-                                            contentScale = ContentScale.Crop,
+                                            contentScale = ContentScale.Fit,
+                                            onSuccess = { state ->
+                                                val sz = state.painter.intrinsicSize
+                                                if (sz.width > 0f && sz.height > 0f) {
+                                                    aspect = (sz.width / sz.height).coerceIn(0.45f, 2.5f)
+                                                }
+                                            },
                                             modifier = Modifier
-                                                .weight(1f)
-                                                .aspectRatio(4f / 3f)
+                                                .fillMaxWidth(if (aspect < 0.9f) 0.65f else 1f)
+                                                .aspectRatio(aspect)
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(Color(0xFFE2E8F0))
+                                                .background(Color(0xFFF1F5F9))
                                                 .clickable { zoomedPhotoUrl = src }
                                         )
                                     }
-                                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        rowItems.forEach { (_, att) ->
+                                            val src = att.preferredDisplaySource()
+                                            var aspect by remember(src) { mutableFloatStateOf(4f / 3f) }
+                                            val weightFactor = aspect.coerceIn(0.55f, 1.85f)
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .weight(weightFactor)
+                                                    .aspectRatio(aspect)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(Color(0xFFF1F5F9))
+                                                    .clickable { zoomedPhotoUrl = src }
+                                            ) {
+                                                AsyncImage(
+                                                    model = src,
+                                                    contentDescription = "Foto kunjungan",
+                                                    contentScale = ContentScale.Fit,
+                                                    onSuccess = { state ->
+                                                        val sz = state.painter.intrinsicSize
+                                                        if (sz.width > 0f && sz.height > 0f) {
+                                                            aspect = (sz.width / sz.height).coerceIn(0.45f, 2.5f)
+                                                        }
+                                                    },
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -513,23 +569,15 @@ fun HomeVisitDetailSheet(
     }
 
     val zUrl = zoomedPhotoUrl
-    if (zUrl != null) {
-        Dialog(onDismissRequest = { zoomedPhotoUrl = null }) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.Black)
-                    .clickable { zoomedPhotoUrl = null }
-            ) {
-                AsyncImage(
-                    model = zUrl,
-                    contentDescription = "Foto diperbesar",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp)
-                )
-            }
-        }
+    if (zUrl != null && report.photos.isNotEmpty()) {
+        val sources = remember(report.photos) { report.photos.map { it.preferredDisplaySource() } }
+        val startIdx = sources.indexOf(zUrl).coerceAtLeast(0)
+        HvFullscreenZoomPhotoDialog(
+            sources = sources,
+            initialIndex = startIdx,
+            isEn = isEn,
+            onDismiss = { zoomedPhotoUrl = null }
+        )
     }
 
     if (confirmDelete) {
@@ -632,6 +680,233 @@ fun HomeVisitGuideSheet(onDismiss: () -> Unit) {
                     ) {
                         Text(if (isEn) "Got It" else "Mengerti")
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HvFullscreenZoomPhotoDialog(
+    sources: List<String>,
+    initialIndex: Int,
+    isEn: Boolean,
+    onDismiss: () -> Unit
+) {
+    var currentIndex by remember(initialIndex, sources) {
+        mutableIntStateOf(initialIndex.coerceIn(0, (sources.size - 1).coerceAtLeast(0)))
+    }
+    var scale by remember(currentIndex) { mutableFloatStateOf(1f) }
+    var offset by remember(currentIndex) { mutableStateOf(Offset.Zero) }
+    val activeSource = sources.getOrNull(currentIndex).orEmpty()
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        ConfigureEdgeToEdgeDialogWindow(lightStatusBars = false, adjustSoftInput = false)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(currentIndex) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                if (scale > 1.2f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = 2.5f
+                                }
+                            }
+                        )
+                    }
+                    .pointerInput(currentIndex) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val newScale = (scale * zoom).coerceIn(1f, 5f)
+                            scale = newScale
+                            offset = if (newScale > 1.02f) {
+                                val maxX = (size.width * (newScale - 1f)) / 2f
+                                val maxY = (size.height * (newScale - 1f)) / 2f
+                                Offset(
+                                    x = (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                    y = (offset.y + pan.y).coerceIn(-maxY, maxY)
+                                )
+                            } else {
+                                Offset.Zero
+                            }
+                        }
+                    }
+            ) {
+                AsyncImage(
+                    model = activeSource,
+                    contentDescription = if (isEn) "Home Visit photo fullscreen" else "Foto kunjungan layar penuh",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        }
+                )
+            }
+
+            // Top bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.Black.copy(alpha = 0.55f)
+                ) {
+                    Text(
+                        text = "${currentIndex + 1} / ${sources.size}",
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (scale > 1.05f) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.55f),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                }
+                                .testTag("btn_hv_zoom_reset")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = if (isEn) "Reset zoom" else "Reset zoom",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.55f),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss)
+                            .testTag("btn_hv_zoom_close")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = if (isEn) "Close" else "Tutup",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Bottom prev/next controls
+            if (sources.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = if (currentIndex > 0) 0.65f else 0.25f),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(enabled = currentIndex > 0) {
+                                if (currentIndex > 0) currentIndex -= 1
+                            }
+                            .testTag("btn_hv_zoom_prev")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp)) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = if (isEn) "Previous photo" else "Foto sebelumnya",
+                                tint = Color.White.copy(alpha = if (currentIndex > 0) 1f else 0.4f),
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Black.copy(alpha = 0.55f)
+                    ) {
+                        Text(
+                            text = if (isEn) "Pinch or double-tap to zoom" else "Cubit 2 jari / ketuk 2x untuk zoom",
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = if (currentIndex < sources.lastIndex) 0.65f else 0.25f),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(enabled = currentIndex < sources.lastIndex) {
+                                if (currentIndex < sources.lastIndex) currentIndex += 1
+                            }
+                            .testTag("btn_hv_zoom_next")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp)) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = if (isEn) "Next photo" else "Foto berikutnya",
+                                tint = Color.White.copy(alpha = if (currentIndex < sources.lastIndex) 1f else 0.4f),
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.Black.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 20.dp)
+                ) {
+                    Text(
+                        text = if (isEn) "Pinch or double-tap to zoom" else "Cubit 2 jari / ketuk 2x untuk zoom",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
                 }
             }
         }

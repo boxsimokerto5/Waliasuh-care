@@ -14686,11 +14686,14 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (!isUnitTestEnvironment()) {
                 launch(Dispatchers.IO) {
-                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
                     val uploaded = PocketBaseSyncManager.uploadPendingSharedJournalImages(getApplication(), mirror)
-                    if (uploaded != null && uploaded.imageUrlsJson != mirror.imageUrlsJson) {
+                    val finalToSync = if (uploaded != null && uploaded.imageUrlsJson != mirror.imageUrlsJson) {
                         repository.updateSharedJournalNote(uploaded)
+                        uploaded
+                    } else {
+                        mirror
                     }
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), finalToSync)
                 }
             }
             onResult(
@@ -14788,11 +14791,14 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (!isUnitTestEnvironment()) {
                 launch(Dispatchers.IO) {
-                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
                     val uploaded = PocketBaseSyncManager.uploadPendingSharedJournalImages(getApplication(), mirror)
-                    if (uploaded != null && uploaded.imageUrlsJson != mirror.imageUrlsJson) {
+                    val finalToSync = if (uploaded != null && uploaded.imageUrlsJson != mirror.imageUrlsJson) {
                         repository.updateSharedJournalNote(uploaded)
+                        uploaded
+                    } else {
+                        mirror
                     }
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), finalToSync)
                 }
             }
             onResult(

@@ -3128,6 +3128,7 @@ data class PbBibleNoteDto(
 @JsonClass(generateAdapter = true)
 data class PbSharedJournalNoteDto(
     @Json(name = "id") val id: String? = null,
+    @Json(name = "collectionId") val collectionId: String? = null,
     @Json(name = "local_id") val localId: Long? = null,
     @Json(name = "school_id") val schoolId: String? = null,
     @Json(name = "category") val category: String? = null,
@@ -3135,6 +3136,7 @@ data class PbSharedJournalNoteDto(
     @Json(name = "content") val content: String? = null,
     @Json(name = "checklist_json") val checklistJson: String? = null,
     @Json(name = "image_urls_json") val imageUrlsJson: String? = null,
+    @Json(name = "image_files") val imageFiles: PbFlexFileList? = null,
     @Json(name = "is_pinned") val isPinned: Boolean? = null,
     @Json(name = "author_username") val authorUsername: String? = null,
     @Json(name = "author_name") val authorName: String? = null,
@@ -3142,9 +3144,19 @@ data class PbSharedJournalNoteDto(
     @Json(name = "created_at") val createdAt: Long? = null,
     @Json(name = "updated_at") val updatedAt: Long? = null
 ) {
-    fun toDomainModel(fallbackSchoolId: String = "SRT1-KDR"): SharedJournalNote {
+    fun toDomainModel(
+        fallbackSchoolId: String = "SRT1-KDR",
+        pbBaseUrl: String = ""
+    ): SharedJournalNote {
         val now = System.currentTimeMillis()
         val resolvedSchool = schoolId?.takeIf { it.isNotBlank() } ?: fallbackSchoolId
+        val resolvedImagesJson = resolveRecoveredImagesJson(
+            rawImagesJson = imageUrlsJson.orEmpty(),
+            serverFiles = imageFiles?.files.orEmpty(),
+            collectionId = collectionId.orEmpty().ifBlank { "shared_journal_notes" },
+            recordId = id.orEmpty().trim(),
+            pbBaseUrl = pbBaseUrl
+        )
         return SharedJournalNote(
             id = PocketBaseIdCodec.resolveLocalId(localId, id),
             schoolId = resolvedSchool,
@@ -3152,7 +3164,7 @@ data class PbSharedJournalNoteDto(
             title = title.orEmpty(),
             content = content.orEmpty(),
             checklistJson = checklistJson.orEmpty(),
-            imageUrlsJson = imageUrlsJson.orEmpty(),
+            imageUrlsJson = resolvedImagesJson,
             isPinned = isPinned ?: false,
             authorUsername = authorUsername.orEmpty().trim(),
             authorName = authorName?.takeIf { it.isNotBlank() } ?: "Wali Asuh",
@@ -3163,12 +3175,71 @@ data class PbSharedJournalNoteDto(
     }
 
     companion object {
+        private fun resolveRecoveredImagesJson(
+            rawImagesJson: String,
+            serverFiles: List<String>,
+            collectionId: String,
+            recordId: String,
+            pbBaseUrl: String
+        ): String {
+            val cleanFiles = serverFiles.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+            if (cleanFiles.isEmpty() || recordId.isBlank()) return rawImagesJson
+
+            val existing = SharedJournalHelper.parseImages(rawImagesJson)
+            val missingAnyHttpUrl = existing.isEmpty() || existing.any {
+                !it.url.startsWith("http") && !it.fallbackUrl.startsWith("http")
+            }
+            if (!missingAnyHttpUrl) return rawImagesJson
+
+            val matched = if (existing.isNotEmpty()) {
+                val pendingCount = existing.count { !it.url.startsWith("http") && !it.fallbackUrl.startsWith("http") }
+                val candidateFiles = if (cleanFiles.size >= pendingCount) {
+                    cleanFiles.takeLast(pendingCount)
+                } else {
+                    cleanFiles
+                }
+                var fileIdx = 0
+                existing.map { att ->
+                    if (!att.url.startsWith("http") && !att.fallbackUrl.startsWith("http")) {
+                        val fn = candidateFiles.getOrNull(fileIdx++).orEmpty()
+                        if (fn.isNotBlank()) {
+                            val cdn = DashboardBannerItem.buildR2CdnUrl(collectionId, recordId, fn)
+                            val pb = if (pbBaseUrl.startsWith("http")) {
+                                DashboardBannerItem.buildPbApiFileUrl(pbBaseUrl, collectionId, recordId, fn)
+                            } else ""
+                            att.copy(
+                                url = cdn.ifBlank { pb },
+                                fallbackUrl = pb
+                            )
+                        } else att
+                    } else {
+                        att
+                    }
+                }
+            } else {
+                cleanFiles.mapIndexed { idx, fn ->
+                    val cdn = DashboardBannerItem.buildR2CdnUrl(collectionId, recordId, fn)
+                    val pb = if (pbBaseUrl.startsWith("http")) {
+                        DashboardBannerItem.buildPbApiFileUrl(pbBaseUrl, collectionId, recordId, fn)
+                    } else ""
+                    com.example.data.model.JournalImageAttachment(
+                        id = "pb_${idx}_${fn.takeLast(6)}",
+                        url = cdn.ifBlank { pb },
+                        fallbackUrl = pb,
+                        localPath = ""
+                    )
+                }
+            }
+            return SharedJournalHelper.serializeImages(matched)
+        }
+
         fun fromDomain(model: SharedJournalNote): PbSharedJournalNoteDto {
             val safeId = if (model.id > 0L) model.id else PocketBaseIdCodec.stablePositiveHash(
                 "shared_journal:${model.schoolId}:${model.authorUsername}:${model.createdAt}:${model.title.hashCode()}"
             )
             return PbSharedJournalNoteDto(
                 id = PocketBaseIdCodec.toPbId(safeId),
+                collectionId = null,
                 localId = safeId,
                 schoolId = model.schoolId.ifBlank { "SRT1-KDR" },
                 category = SharedJournalHelper.normalizeCategory(model.category),
@@ -3176,6 +3247,7 @@ data class PbSharedJournalNoteDto(
                 content = model.content,
                 checklistJson = model.checklistJson,
                 imageUrlsJson = model.imageUrlsJson,
+                imageFiles = null,
                 isPinned = model.isPinned,
                 authorUsername = model.authorUsername,
                 authorName = model.authorName,
