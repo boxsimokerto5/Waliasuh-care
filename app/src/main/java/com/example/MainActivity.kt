@@ -162,7 +162,11 @@ class MainActivity : ComponentActivity() {
         NotificationHelper.createParentNotificationChannel(applicationContext)
         NotificationHelper.createWaliNotificationChannel(applicationContext)
         com.example.util.DownloadNotificationHelper.ensureChannel(applicationContext)
-        TopOnAdManager.init(this)
+        window.decorView.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                TopOnAdManager.init(applicationContext)
+            }
+        }, 800L)
         inAppUpdateCoordinator = InAppUpdateCoordinator(applicationContext).also { coordinator ->
             coordinator.registerListener()
             coordinator.checkForImmediateUpdate(flexibleUpdateLauncher)

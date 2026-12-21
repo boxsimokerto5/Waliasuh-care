@@ -7896,12 +7896,21 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 ?: repository.getParentAccessLinkByUsername(username)
         }
 
-        // Jika belum ditemukan di lokal (misal baru login di perangkat lain), tarik katalog auth dari PocketBase
+        // Jika belum ditemukan di lokal (misal HP baru diinstal) atau password lokal berbeda (barangkali baru direset admin),
+        // lakukan pencarian langsung per username ke server (ringan, cepat, & mendeteksi error koneksi secara jujur).
         var matchedSchool = findLocalSchoolAdmin(cleanUser)
         var account = if (matchedSchool == null) findLocalWali(cleanUser, cleanPass) else null
         var parentLink = if (matchedSchool == null && account == null) findLocalParentLink(cleanUser, cleanPass) else null
-        if (matchedSchool == null && account == null && parentLink == null && !isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
-            PocketBaseSyncManager.syncAuthCatalogFromCloud(getApplication(), repository)
+        val localPasswordMismatch = (matchedSchool != null && matchedSchool.generatedAdminPassword != cleanPass) ||
+            (account != null && account.password.trim() != cleanPass) ||
+            (parentLink != null && parentLink.password.trim() != cleanPass)
+        var cloudLookupError: String? = null
+        if ((matchedSchool == null && account == null && parentLink == null || localPasswordMismatch) &&
+            !isUnitTestEnvironment() &&
+            PocketBaseConfig.isConfigured(getApplication())
+        ) {
+            val lookupRes = PocketBaseSyncManager.lookupAuthAccountFromCloud(getApplication(), repository, cleanUser)
+            cloudLookupError = lookupRes.networkError
             matchedSchool = findLocalSchoolAdmin(cleanUser)
             if (matchedSchool == null) {
                 account = findLocalWali(cleanUser, cleanPass)
@@ -8157,6 +8166,16 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             }
             _sessionLoginCredentialHint.value = parentLink.username to cleanPass
             return LoginResult.SuccessParent(parentLink)
+        }
+
+        if (!cloudLookupError.isNullOrBlank()) {
+            return LoginResult.Error(
+                if (isEn) {
+                    "Unable to reach the server to verify '$cleanUser'. Please check your internet connection (or disable VPN / Private DNS) and try again."
+                } else {
+                    "Tidak dapat terhubung ke server untuk memverifikasi akun '$cleanUser'. Periksa koneksi internet (atau matikan VPN / DNS Pribadi sementara) lalu coba lagi."
+                }
+            )
         }
 
         return LoginResult.Error(

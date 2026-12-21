@@ -24,9 +24,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -211,15 +213,19 @@ fun LoginScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = pageBg
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .navigationBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             // Soft Atmospheric Ocean-Emerald Header Hero
             Box(
                 modifier = Modifier
@@ -532,7 +538,7 @@ fun LoginScreen(
                             colors = fieldColors,
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Text,
+                                keyboardType = KeyboardType.Ascii,
                                 imeAction = ImeAction.Next
                             ),
                             shape = RoundedCornerShape(14.dp),
@@ -939,6 +945,16 @@ fun LoginScreen(
                 pageBg = pageBg,
                 isLight = isLight,
                 isEn = isEn
+            )
+            }
+
+            // Solid status bar backdrop so scrolling header text never collides with system icons
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .align(Alignment.TopCenter)
+                    .background(if (isLight) Color(0xFF064E78) else Color(0xFF042B47))
             )
         }
     }

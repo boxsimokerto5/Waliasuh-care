@@ -41,19 +41,27 @@
 # WorkManager worker instantiated via reflection
 -keep class com.example.util.ParentPortalSyncWorker { *; }
 
-# TopOn (AnyThink / Secmtp) Core & Mediation
--keep class com.secmtp.sdk.** { *; }
--dontwarn com.secmtp.sdk.**
+# TopOn (AnyThink / Secmtp / ThinkUp) Core & Mediation
+-keep class com.secmtp.** { *; }
+-dontwarn com.secmtp.**
 -keep class com.anythink.** { *; }
 -dontwarn com.anythink.**
--keepattributes EnclosingMethod, InnerClasses, Signature, *Annotation*
+-keep class com.thinkup.** { *; }
+-dontwarn com.thinkup.**
+-keepattributes Exceptions, EnclosingMethod, InnerClasses, Signature, *Annotation*
+
+# Google Advertising ID (required by TopOn, Meta, and Vungle in minified release builds)
+-keep class com.google.android.gms.ads.identifier.** { *; }
+-dontwarn com.google.android.gms.**
 
 # Meta Audience Network
 -keep class com.facebook.ads.** { *; }
 -dontwarn com.facebook.ads.**
+-keep class com.facebook.infer.annotation.** { *; }
+-dontwarn com.facebook.infer.annotation.**
 
 # Liftoff Monetize (Vungle)
--keep class com.vungle.ads.** { *; }
--dontwarn com.vungle.ads.**
+-keep class com.vungle.** { *; }
+-dontwarn com.vungle.**
 -keep class com.iab.omid.library.vungle.** { *; }
 -dontwarn com.iab.omid.library.vungle.**

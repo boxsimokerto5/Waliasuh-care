@@ -2463,6 +2463,165 @@ object PocketBaseSyncManager {
     /**
      * Menarik daftar pendaftaran sekolah & akun wali dari PocketBase saat login lintas perangkat.
      */
+    data class AuthLookupResult(
+        val found: Boolean,
+        val networkError: String? = null
+    )
+
+    private fun escapePbFilterValue(raw: String): String {
+        return raw.replace("\\", "\\\\").replace("'", "\\'")
+    }
+
+    private suspend fun <T> executeLookupWithRetry(
+        block: suspend () -> retrofit2.Response<PbListResponse<T>>
+    ): Result<List<T>> {
+        var lastError: Throwable? = null
+        repeat(2) { attempt ->
+            try {
+                val resp = block()
+                if (resp.isSuccessful) {
+                    return Result.success(resp.body()?.items.orEmpty())
+                }
+                val code = resp.code()
+                val errBody = runCatching { resp.errorBody()?.string().orEmpty() }.getOrDefault("")
+                if (code in 500..599 && attempt == 0) {
+                    kotlinx.coroutines.delay(450L)
+                    lastError = Exception("HTTP $code")
+                } else {
+                    return Result.failure(Exception("HTTP $code${if (errBody.isNotBlank()) ": $errBody" else ""}"))
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                lastError = e
+                if (attempt == 0) {
+                    kotlinx.coroutines.delay(450L)
+                }
+            }
+        }
+        return Result.failure(lastError ?: Exception("Koneksi ke server gagal"))
+    }
+
+    /**
+     * Targeted fast lookup by username/name/phone during login (avoids downloading all accounts
+     * on fresh installs like Oppo/Poco on slow cellular connections) and reports real network errors.
+     */
+    suspend fun lookupAuthAccountFromCloud(
+        context: Context,
+        repository: HealthRepository,
+        rawUsername: String
+    ): AuthLookupResult = withContext(Dispatchers.IO) {
+        val clean = rawUsername.trim()
+        if (clean.isEmpty()) return@withContext AuthLookupResult(found = false)
+        if (!PocketBaseConfig.isConfigured(context)) {
+            return@withContext AuthLookupResult(
+                found = false,
+                networkError = "Alamat server belum dikonfigurasi."
+            )
+        }
+        val service = PocketBaseClient.getService(context)
+            ?: return@withContext AuthLookupResult(
+                found = false,
+                networkError = "Konfigurasi koneksi server tidak valid."
+            )
+
+        val escaped = escapePbFilterValue(clean)
+        var foundAny = false
+        var anyNetworkFailure: String? = null
+        var shouldFallbackFullSync = false
+
+        // 1. Cek Admin Sekolah (school_registrations)
+        val regFilter = "generated_admin_username ~ '$escaped'"
+        val regRes = executeLookupWithRetry {
+            service.listSchoolRegistrations(page = 1, perPage = 25, filter = regFilter)
+        }
+        if (regRes.isSuccess) {
+            val matchedRegs = regRes.getOrNull().orEmpty()
+                .map { it.toDomainModel() }
+                .filter { !PocketBaseConfig.isSchoolRegistrationDeleted(context, it) }
+            if (matchedRegs.isNotEmpty()) {
+                repository.insertAllSchoolRegistrations(matchedRegs)
+                foundAny = foundAny || matchedRegs.any {
+                    it.generatedAdminUsername.trim().equals(clean, ignoreCase = true)
+                }
+            }
+        } else {
+            val msg = regRes.exceptionOrNull()?.message.orEmpty()
+            if (msg.startsWith("HTTP 400")) shouldFallbackFullSync = true
+            else if (anyNetworkFailure == null) anyNetworkFailure = msg.ifBlank { "Gagal menghubungi server" }
+        }
+
+        // 2. Cek Akun Wali Asuh / Guru Ngaji / Petugas Kesehatan (wali_accounts)
+        val waliFilter = "username ~ '$escaped' || name ~ '$escaped' || phone ~ '$escaped'"
+        val waliRes = executeLookupWithRetry {
+            service.listWaliAccounts(page = 1, perPage = 25, filter = waliFilter)
+        }
+        if (waliRes.isSuccess) {
+            val matchedWalis = waliRes.getOrNull().orEmpty().map { it.toDomainModel() }
+            if (matchedWalis.isNotEmpty()) {
+                repository.insertAllWaliAccounts(matchedWalis)
+                val spaceless = clean.replace(" ", "")
+                val hit = matchedWalis.any {
+                    it.username.trim().equals(clean, ignoreCase = true) ||
+                        it.username.trim().replace(" ", "").equals(spaceless, ignoreCase = true) ||
+                        it.name.trim().equals(clean, ignoreCase = true) ||
+                        it.name.trim().replace(" ", "").equals(spaceless, ignoreCase = true) ||
+                        (it.phone.isNotBlank() && it.phone.trim().equals(clean, ignoreCase = true))
+                }
+                if (hit) foundAny = true
+                // Ensure matching school registration is also present locally
+                val schoolCodes = matchedWalis.map { it.schoolId.trim() }.filter { it.isNotBlank() }.distinct()
+                schoolCodes.forEach { code ->
+                    val escCode = escapePbFilterValue(code)
+                    val sRes = executeLookupWithRetry {
+                        service.listSchoolRegistrations(page = 1, perPage = 5, filter = "generated_school_code = '$escCode'")
+                    }
+                    sRes.getOrNull()?.map { it.toDomainModel() }?.takeIf { it.isNotEmpty() }?.let { regs ->
+                        repository.insertAllSchoolRegistrations(regs)
+                    }
+                }
+            }
+        } else {
+            val msg = waliRes.exceptionOrNull()?.message.orEmpty()
+            if (msg.startsWith("HTTP 400")) shouldFallbackFullSync = true
+            else if (anyNetworkFailure == null) anyNetworkFailure = msg.ifBlank { "Gagal menghubungi server" }
+        }
+
+        // 3. Cek Akun Orang Tua (parent_access_links)
+        if (!foundAny) {
+            val parentFilter = "username ~ '$escaped'"
+            val parentRes = executeLookupWithRetry {
+                service.listParentAccessLinks(page = 1, perPage = 25, filter = parentFilter)
+            }
+            if (parentRes.isSuccess) {
+                val matchedParents = parentRes.getOrNull().orEmpty().map { it.toDomainModel() }
+                if (matchedParents.isNotEmpty()) {
+                    repository.insertAllParentAccessLinks(matchedParents)
+                    val spaceless = clean.replace(" ", "")
+                    val hit = matchedParents.any {
+                        it.username.trim().equals(clean, ignoreCase = true) ||
+                            it.username.trim().replace(" ", "").equals(spaceless, ignoreCase = true)
+                    }
+                    if (hit) foundAny = true
+                }
+            } else {
+                val msg = parentRes.exceptionOrNull()?.message.orEmpty()
+                if (msg.startsWith("HTTP 400")) shouldFallbackFullSync = true
+                else if (anyNetworkFailure == null) anyNetworkFailure = msg.ifBlank { "Gagal menghubungi server" }
+            }
+        }
+
+        // Fallback to full catalog sync only if direct filter syntax returned HTTP 400
+        if (!foundAny && shouldFallbackFullSync) {
+            syncAuthCatalogFromCloud(context, repository)
+        }
+
+        AuthLookupResult(
+            found = foundAny,
+            networkError = if (foundAny) null else anyNetworkFailure
+        )
+    }
+
     suspend fun syncAuthCatalogFromCloud(
         context: Context,
         repository: HealthRepository
