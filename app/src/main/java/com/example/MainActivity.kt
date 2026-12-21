@@ -553,6 +553,7 @@ private fun WaliAsuhCareAppContent(
         dashboardModalState.showManageShiftCodesDialog,
         dashboardModalState.showImportJadwalMatriksDialog,
         dashboardModalState.showSerahTerimaShiftSheet,
+        dashboardModalState.showTukarShiftSheet,
         schoolProfile.tenantCode
     ) {
         if (currentScreen == WaliNavScreen.JADWAL ||
@@ -561,10 +562,12 @@ private fun WaliAsuhCareAppContent(
             dashboardModalState.showDaftarKodeSopSheet ||
             dashboardModalState.showManageShiftCodesDialog ||
             dashboardModalState.showImportJadwalMatriksDialog ||
-            dashboardModalState.showSerahTerimaShiftSheet
+            dashboardModalState.showSerahTerimaShiftSheet ||
+            dashboardModalState.showTukarShiftSheet
         ) {
             viewModel.ensureSchoolShiftCodesSeeded(schoolProfile.tenantCode)
             viewModel.syncShiftHandoversOnlineQuietly()
+            viewModel.syncSharedJournalNotesOnlineQuietly()
         }
     }
     LaunchedEffect(
@@ -1269,6 +1272,10 @@ private fun WaliAsuhCareAppContent(
                 onOpenSerahTerimaShift = {
                     TopOnAdManager.onUserActionClick(context)
                     dashboardModalState.showSerahTerimaShiftSheet = true
+                },
+                onOpenTukarShift = {
+                    TopOnAdManager.onUserActionClick(context)
+                    dashboardModalState.showTukarShiftSheet = true
                 },
                 sholatRecords = sholatRecords,
                 onOpenAbsenSholatSheet = { tabIdx, autoScan, scopeFilter, targetStudent ->

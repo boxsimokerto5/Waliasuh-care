@@ -269,6 +269,7 @@ fun AdminScreen(
     val schoolScheduleEntries by viewModel.schoolScheduleEntries.collectAsStateWithLifecycle()
     val shiftMessages by viewModel.shiftMessages.collectAsStateWithLifecycle()
     val shiftHandovers by viewModel.shiftHandovers.collectAsStateWithLifecycle()
+    val waliShiftSwapLogs by viewModel.waliShiftSwapLogs.collectAsStateWithLifecycle()
     val adminShiftHandoverDraftCount = remember(shiftHandovers) {
         shiftHandovers.count {
             it.status.equals(com.example.data.model.ShiftHandoverHelper.STATUS_DRAFT, ignoreCase = true)
@@ -313,6 +314,7 @@ fun AdminScreen(
     var importJadwalInitialTab by remember { mutableIntStateOf(0) }
     var editingJadwalCellTarget by remember { mutableStateOf<Pair<WaliScheduleEntry, Int>?>(null) }
     var showSerahTerimaShiftSheet by remember { mutableStateOf(false) }
+    var showTukarShiftSheet by remember { mutableStateOf(false) }
     var readyAdminJadwalPdf by remember { mutableStateOf<File?>(null) }
     var showEditSchoolDialog by remember { mutableStateOf(false) }
     var showCsvBackupSheet by remember { mutableStateOf(false) }
@@ -437,11 +439,13 @@ fun AdminScreen(
         showJadwalMatriksSheet,
         showManageShiftCodes,
         showImportJadwalMatriks,
-        showSerahTerimaShiftSheet
+        showSerahTerimaShiftSheet,
+        showTukarShiftSheet
     ) {
-        if (activeAdminPage == 4 || showJadwalMatriksSheet || showManageShiftCodes || showImportJadwalMatriks || showSerahTerimaShiftSheet) {
+        if (activeAdminPage == 4 || showJadwalMatriksSheet || showManageShiftCodes || showImportJadwalMatriks || showSerahTerimaShiftSheet || showTukarShiftSheet) {
             viewModel.ensureSchoolShiftCodesSeeded(activeSchoolCode)
             viewModel.syncShiftHandoversOnlineQuietly()
+            viewModel.syncSharedJournalNotesOnlineQuietly()
         }
     }
 
@@ -3720,6 +3724,21 @@ fun AdminScreen(
                                         )
                                     }
                                     Button(
+                                        onClick = { showTukarShiftSheet = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4338CA)),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("btn_admin_tukar_shift")
+                                    ) {
+                                        Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = if (isEn) "Swap Shift" else "Tukar Shift",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Button(
                                         onClick = { showManageShiftCodes = true },
                                         shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1)),
@@ -5695,6 +5714,39 @@ fun AdminScreen(
                 viewModel.deleteShiftHandover(report, cb)
             },
             onDismiss = { showSerahTerimaShiftSheet = false }
+        )
+    }
+
+    if (showTukarShiftSheet) {
+        com.example.ui.dialogs.TukarShiftWaliSheet(
+            isEn = isEn,
+            schoolProfile = schoolProfile,
+            initialMonthKey = jadwalMonthKey,
+            initialDay = jadwalSelectedDay,
+            allScheduleEntries = schoolScheduleEntries,
+            shiftCodes = schoolShiftCodes,
+            swapLogs = waliShiftSwapLogs,
+            canManageSchedule = true,
+            onExecuteSwap = { leftEntry, leftDay, rightEntry, rightDay, movePins, reason, onDone ->
+                viewModel.executeWaliShiftSwap(
+                    leftEntry = leftEntry,
+                    leftDay = leftDay,
+                    rightEntry = rightEntry,
+                    rightDay = rightDay,
+                    movePinnedTasks = movePins,
+                    reason = reason
+                ) { ok, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    onDone(ok)
+                }
+            },
+            onUndoSwap = { log, onDone ->
+                viewModel.undoWaliShiftSwap(log) { ok, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    onDone(ok)
+                }
+            },
+            onDismiss = { showTukarShiftSheet = false }
         )
     }
 

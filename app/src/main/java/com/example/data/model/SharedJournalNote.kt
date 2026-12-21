@@ -66,6 +66,7 @@ object SharedJournalHelper {
     const val CATEGORY_HOME_VISIT_SESSION_MIRROR = "HOME_VISIT_SESSION_MIRROR"
     const val CATEGORY_HOME_VISIT_REPORT_MIRROR = "HOME_VISIT_REPORT_MIRROR"
     const val CATEGORY_STUDENT_HOME_PROFILE_MIRROR = "STUDENT_HOME_PROFILE_MIRROR"
+    const val CATEGORY_WALI_SHIFT_SWAP_MIRROR = "WALI_SHIFT_SWAP_MIRROR"
 
     fun normalizeCategory(raw: String?): String {
         val clean = raw?.trim()?.uppercase().orEmpty()
@@ -83,6 +84,7 @@ object SharedJournalHelper {
             CATEGORY_HOME_VISIT_SESSION_MIRROR -> CATEGORY_HOME_VISIT_SESSION_MIRROR
             CATEGORY_HOME_VISIT_REPORT_MIRROR -> CATEGORY_HOME_VISIT_REPORT_MIRROR
             CATEGORY_STUDENT_HOME_PROFILE_MIRROR -> CATEGORY_STUDENT_HOME_PROFILE_MIRROR
+            CATEGORY_WALI_SHIFT_SWAP_MIRROR -> CATEGORY_WALI_SHIFT_SWAP_MIRROR
             CATEGORY_PRIBADI, "PRIVATE", "PERSONAL", "CATATAN PRIBADI" -> CATEGORY_PRIBADI
             CATEGORY_ATURAN, "RULE", "RULES", "ATURAN BERSAMA" -> CATEGORY_ATURAN
             else -> CATEGORY_JURNAL
@@ -103,7 +105,8 @@ object SharedJournalHelper {
             cat.equals(CATEGORY_CHECKLIST_RECORD_MIRROR, ignoreCase = true) ||
             cat.equals(CATEGORY_HOME_VISIT_SESSION_MIRROR, ignoreCase = true) ||
             cat.equals(CATEGORY_HOME_VISIT_REPORT_MIRROR, ignoreCase = true) ||
-            cat.equals(CATEGORY_STUDENT_HOME_PROFILE_MIRROR, ignoreCase = true)
+            cat.equals(CATEGORY_STUDENT_HOME_PROFILE_MIRROR, ignoreCase = true) ||
+            cat.equals(CATEGORY_WALI_SHIFT_SWAP_MIRROR, ignoreCase = true)
     }
 
     fun isSchoolCalendarMirror(note: SharedJournalNote): Boolean {

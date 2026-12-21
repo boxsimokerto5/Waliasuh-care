@@ -14835,6 +14835,272 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
     }
+
+    // --- Tukar Shift Wali Asuh (1 Tanggal & Beda Tanggal, Sinkron via Mirror Shared Journal) ---
+
+    val waliShiftSwapLogs: StateFlow<List<com.example.data.model.WaliShiftSwapLog>> = combine(
+        repository.allSharedJournalNotes,
+        _schoolProfile
+    ) { notes, profile ->
+        val activeSchool = profile.tenantCode.trim().ifBlank { "SRT1-KDR" }
+        notes.asSequence()
+            .filter { !it.isDeleted && it.schoolId.equals(activeSchool, ignoreCase = true) }
+            .filter { it.category.equals(com.example.data.model.SharedJournalHelper.CATEGORY_WALI_SHIFT_SWAP_MIRROR, ignoreCase = true) }
+            .mapNotNull { com.example.data.model.WaliShiftSwapHelper.parseFromNote(it) }
+            .sortedWith(
+                compareByDescending<com.example.data.model.WaliShiftSwapLog> { it.createdAt }
+                    .thenByDescending { it.updatedAt }
+            )
+            .toList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun executeWaliShiftSwap(
+        leftEntry: WaliScheduleEntry,
+        leftDay: Int,
+        rightEntry: WaliScheduleEntry,
+        rightDay: Int,
+        movePinnedTasks: Boolean,
+        reason: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        if (!canManageSchoolSchedule()) {
+            onResult(
+                false,
+                if (isEn) "Only the main admin can swap shifts." else "Hanya Admin Utama yang dapat menukar shift."
+            )
+            return
+        }
+        val maxLeftDay = WaliScheduleHelper.daysInMonth(leftEntry.monthKey)
+        val maxRightDay = WaliScheduleHelper.daysInMonth(rightEntry.monthKey)
+        val safeLeftDay = leftDay.coerceIn(1, maxLeftDay)
+        val safeRightDay = rightDay.coerceIn(1, maxRightDay)
+
+        val isSameEntry = leftEntry.id == rightEntry.id
+        if (isSameEntry && safeLeftDay == safeRightDay) {
+            onResult(
+                false,
+                if (isEn) "Choose two different caregivers or different dates." else "Pilih 2 Wali Asuh berbeda atau tanggal berbeda."
+            )
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        val actor = scheduleActorName()
+        val actorUser = currentActorIdentifier()
+        val tenant = _schoolProfile.value.tenantCode.trim().ifBlank { leftEntry.schoolId.ifBlank { "SRT1-KDR" } }
+        val isCrossDate = leftEntry.monthKey != rightEntry.monthKey || safeLeftDay != safeRightDay
+
+        val leftCodes = WaliScheduleHelper.parseDayCodes(leftEntry.dayCodesJson).toMutableMap()
+        val rightCodes = if (isSameEntry) leftCodes else WaliScheduleHelper.parseDayCodes(rightEntry.dayCodesJson).toMutableMap()
+        val leftOldShift = leftCodes[safeLeftDay].orEmpty().trim().uppercase()
+        val rightOldShift = rightCodes[safeRightDay].orEmpty().trim().uppercase()
+
+        val leftPinsMap = WaliScheduleHelper.parseDayPins(leftEntry.dayPinsJson).toMutableMap()
+        val rightPinsMap = if (isSameEntry) leftPinsMap else WaliScheduleHelper.parseDayPins(rightEntry.dayPinsJson).toMutableMap()
+        val leftOldPins = leftPinsMap[safeLeftDay].orEmpty()
+        val rightOldPins = rightPinsMap[safeRightDay].orEmpty()
+
+        val leftLeave = WaliScheduleHelper.parseDayLeaves(leftEntry.dayLeaveJson)[safeLeftDay]?.status.orEmpty()
+        val rightLeave = WaliScheduleHelper.parseDayLeaves(rightEntry.dayLeaveJson)[safeRightDay]?.status.orEmpty()
+
+        if (rightOldShift.isBlank()) leftCodes.remove(safeLeftDay) else leftCodes[safeLeftDay] = rightOldShift
+        if (leftOldShift.isBlank()) rightCodes.remove(safeRightDay) else rightCodes[safeRightDay] = leftOldShift
+
+        if (movePinnedTasks) {
+            if (rightOldPins.isEmpty()) leftPinsMap.remove(safeLeftDay) else leftPinsMap[safeLeftDay] = rightOldPins
+            if (leftOldPins.isEmpty()) rightPinsMap.remove(safeRightDay) else rightPinsMap[safeRightDay] = leftOldPins
+        }
+
+        val updatedEntries = if (isSameEntry) {
+            listOf(
+                leftEntry.copy(
+                    dayCodesJson = WaliScheduleHelper.serializeDayCodes(leftCodes),
+                    dayPinsJson = if (movePinnedTasks) WaliScheduleHelper.serializeDayPins(leftPinsMap) else leftEntry.dayPinsJson,
+                    updatedBy = actor,
+                    updatedAt = now
+                )
+            )
+        } else {
+            listOf(
+                leftEntry.copy(
+                    dayCodesJson = WaliScheduleHelper.serializeDayCodes(leftCodes),
+                    dayPinsJson = if (movePinnedTasks) WaliScheduleHelper.serializeDayPins(leftPinsMap) else leftEntry.dayPinsJson,
+                    updatedBy = actor,
+                    updatedAt = now
+                ),
+                rightEntry.copy(
+                    dayCodesJson = WaliScheduleHelper.serializeDayCodes(rightCodes),
+                    dayPinsJson = if (movePinnedTasks) WaliScheduleHelper.serializeDayPins(rightPinsMap) else rightEntry.dayPinsJson,
+                    updatedBy = actor,
+                    updatedAt = now
+                )
+            )
+        }
+
+        val log = com.example.data.model.WaliShiftSwapLog(
+            noteId = PocketBaseSyncManager.generateCloudSafeId(),
+            schoolId = tenant,
+            isCrossDate = isCrossDate,
+            leftMonthKey = leftEntry.monthKey,
+            leftDay = safeLeftDay,
+            leftEntryId = leftEntry.id,
+            leftWaliUsername = leftEntry.waliUsername,
+            leftWaliName = leftEntry.waliName,
+            leftWaliCode = leftEntry.waliCode,
+            leftOldShift = leftOldShift,
+            leftNewShift = rightOldShift,
+            leftOldPinsJson = com.example.data.model.WaliShiftSwapHelper.serializePinsForDay(leftOldPins),
+            leftLeaveStatus = leftLeave,
+            rightMonthKey = rightEntry.monthKey,
+            rightDay = safeRightDay,
+            rightEntryId = rightEntry.id,
+            rightWaliUsername = rightEntry.waliUsername,
+            rightWaliName = rightEntry.waliName,
+            rightWaliCode = rightEntry.waliCode,
+            rightOldShift = rightOldShift,
+            rightNewShift = leftOldShift,
+            rightOldPinsJson = com.example.data.model.WaliShiftSwapHelper.serializePinsForDay(rightOldPins),
+            rightLeaveStatus = rightLeave,
+            movePinnedTasks = movePinnedTasks,
+            reason = reason.trim(),
+            actorUsername = actorUser,
+            actorName = actor,
+            status = com.example.data.model.WaliShiftSwapHelper.STATUS_ACTIVE,
+            createdAt = now,
+            updatedAt = now
+        )
+        val mirror = com.example.data.model.WaliShiftSwapHelper.toMirrorNote(log)
+
+        viewModelScope.launch {
+            updatedEntries.forEach { repository.updateWaliScheduleEntry(it) }
+            repository.insertSharedJournalNote(mirror)
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                launch(Dispatchers.IO) {
+                    PocketBaseSyncManager.uploadWaliScheduleEntries(getApplication(), updatedEntries)
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
+                }
+            }
+            onResult(
+                true,
+                if (isEn) {
+                    "Shift swapped: ${leftEntry.waliName} ↔ ${rightEntry.waliName}"
+                } else {
+                    "Shift berhasil ditukar: ${leftEntry.waliName} ↔ ${rightEntry.waliName}"
+                }
+            )
+        }
+    }
+
+    fun undoWaliShiftSwap(
+        log: com.example.data.model.WaliShiftSwapLog,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val isEn = AppLanguageManager.getStrings(getApplication()).isEnglish
+        if (!canManageSchoolSchedule()) {
+            onResult(
+                false,
+                if (isEn) "Only the main admin can undo swaps." else "Hanya Admin Utama yang dapat membatalkan tukar shift."
+            )
+            return
+        }
+        if (log.status.equals(com.example.data.model.WaliShiftSwapHelper.STATUS_CANCELLED, ignoreCase = true)) {
+            onResult(
+                false,
+                if (isEn) "This swap was already cancelled." else "Riwayat tukar ini sudah dibatalkan sebelumnya."
+            )
+            return
+        }
+        val allEntries = schoolScheduleEntries.value
+        val leftEntry = allEntries.firstOrNull { it.id == log.leftEntryId && it.monthKey == log.leftMonthKey }
+            ?: allEntries.firstOrNull {
+                it.monthKey == log.leftMonthKey &&
+                    WaliScheduleHelper.matchesWaliEntry(it, log.leftWaliUsername.ifBlank { null }, log.leftWaliName)
+            }
+        val rightEntry = allEntries.firstOrNull { it.id == log.rightEntryId && it.monthKey == log.rightMonthKey }
+            ?: allEntries.firstOrNull {
+                it.monthKey == log.rightMonthKey &&
+                    WaliScheduleHelper.matchesWaliEntry(it, log.rightWaliUsername.ifBlank { null }, log.rightWaliName)
+            }
+
+        if (leftEntry == null || rightEntry == null) {
+            onResult(
+                false,
+                if (isEn) "Matching schedule rows were not found." else "Data jadwal asli tidak ditemukan untuk dibatalkan."
+            )
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        val actor = scheduleActorName()
+        val isSameEntry = leftEntry.id == rightEntry.id
+        val safeLeftDay = log.leftDay.coerceIn(1, WaliScheduleHelper.daysInMonth(leftEntry.monthKey))
+        val safeRightDay = log.rightDay.coerceIn(1, WaliScheduleHelper.daysInMonth(rightEntry.monthKey))
+
+        val leftCodes = WaliScheduleHelper.parseDayCodes(leftEntry.dayCodesJson).toMutableMap()
+        val rightCodes = if (isSameEntry) leftCodes else WaliScheduleHelper.parseDayCodes(rightEntry.dayCodesJson).toMutableMap()
+
+        if (log.leftOldShift.isBlank()) leftCodes.remove(safeLeftDay) else leftCodes[safeLeftDay] = log.leftOldShift.trim().uppercase()
+        if (log.rightOldShift.isBlank()) rightCodes.remove(safeRightDay) else rightCodes[safeRightDay] = log.rightOldShift.trim().uppercase()
+
+        val leftPinsMap = WaliScheduleHelper.parseDayPins(leftEntry.dayPinsJson).toMutableMap()
+        val rightPinsMap = if (isSameEntry) leftPinsMap else WaliScheduleHelper.parseDayPins(rightEntry.dayPinsJson).toMutableMap()
+        if (log.movePinnedTasks) {
+            val origLeftPins = com.example.data.model.WaliShiftSwapHelper.parsePinsForDay(log.leftOldPinsJson)
+            val origRightPins = com.example.data.model.WaliShiftSwapHelper.parsePinsForDay(log.rightOldPinsJson)
+            if (origLeftPins.isEmpty()) leftPinsMap.remove(safeLeftDay) else leftPinsMap[safeLeftDay] = origLeftPins
+            if (origRightPins.isEmpty()) rightPinsMap.remove(safeRightDay) else rightPinsMap[safeRightDay] = origRightPins
+        }
+
+        val updatedEntries = if (isSameEntry) {
+            listOf(
+                leftEntry.copy(
+                    dayCodesJson = WaliScheduleHelper.serializeDayCodes(leftCodes),
+                    dayPinsJson = if (log.movePinnedTasks) WaliScheduleHelper.serializeDayPins(leftPinsMap) else leftEntry.dayPinsJson,
+                    updatedBy = actor,
+                    updatedAt = now
+                )
+            )
+        } else {
+            listOf(
+                leftEntry.copy(
+                    dayCodesJson = WaliScheduleHelper.serializeDayCodes(leftCodes),
+                    dayPinsJson = if (log.movePinnedTasks) WaliScheduleHelper.serializeDayPins(leftPinsMap) else leftEntry.dayPinsJson,
+                    updatedBy = actor,
+                    updatedAt = now
+                ),
+                rightEntry.copy(
+                    dayCodesJson = WaliScheduleHelper.serializeDayCodes(rightCodes),
+                    dayPinsJson = if (log.movePinnedTasks) WaliScheduleHelper.serializeDayPins(rightPinsMap) else rightEntry.dayPinsJson,
+                    updatedBy = actor,
+                    updatedAt = now
+                )
+            )
+        }
+
+        val cancelledLog = log.copy(
+            status = com.example.data.model.WaliShiftSwapHelper.STATUS_CANCELLED,
+            cancelledBy = actor,
+            cancelledAt = now,
+            updatedAt = now
+        )
+        val updatedMirror = com.example.data.model.WaliShiftSwapHelper.toMirrorNote(cancelledLog)
+
+        viewModelScope.launch {
+            updatedEntries.forEach { repository.updateWaliScheduleEntry(it) }
+            repository.updateSharedJournalNote(updatedMirror)
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                launch(Dispatchers.IO) {
+                    PocketBaseSyncManager.uploadWaliScheduleEntries(getApplication(), updatedEntries)
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), updatedMirror)
+                }
+            }
+            onResult(
+                true,
+                if (isEn) "Swap cancelled and original shifts restored." else "Tukar shift dibatalkan, jadwal dikembalikan seperti semula."
+            )
+        }
+    }
 }
 
 

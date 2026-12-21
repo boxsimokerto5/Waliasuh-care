@@ -413,6 +413,7 @@ fun DashboardScreen(
         modalState.showManageShiftCodesDialog,
         modalState.showImportJadwalMatriksDialog,
         modalState.showSerahTerimaShiftSheet,
+        modalState.showTukarShiftSheet,
         schoolProfile.tenantCode
     ) {
         if (modalState.activeCategoryHub == DashboardCategoryHub.JADWAL_WALI ||
@@ -420,10 +421,12 @@ fun DashboardScreen(
             modalState.showDaftarKodeSopSheet ||
             modalState.showManageShiftCodesDialog ||
             modalState.showImportJadwalMatriksDialog ||
-            modalState.showSerahTerimaShiftSheet
+            modalState.showSerahTerimaShiftSheet ||
+            modalState.showTukarShiftSheet
         ) {
             viewModel.ensureSchoolShiftCodesSeeded(schoolProfile.tenantCode)
             viewModel.syncShiftHandoversOnlineQuietly()
+            viewModel.syncSharedJournalNotesOnlineQuietly()
         }
     }
     LaunchedEffect(
@@ -2107,6 +2110,10 @@ private fun DashboardInlineCategoryHubHost(
         },
         shiftHandoverDraftCount = shiftHandoverDraftCount,
         onOpenSerahTerimaShift = { modalState.showSerahTerimaShiftSheet = true },
+        onOpenTukarShift = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showTukarShiftSheet = true
+        },
         sholatRecords = sholatRecords,
         onOpenAbsenSholatSheet = { tabIdx, autoScan, scopeFilter, targetStudent ->
             TopOnAdManager.onUserActionClick(context)
@@ -5330,6 +5337,40 @@ private fun DashboardJadwalAndInfoModalsHost(
                 viewModel.deleteShiftHandover(report, cb)
             },
             onDismiss = { modalState.showSerahTerimaShiftSheet = false }
+        )
+    }
+
+    if (modalState.showTukarShiftSheet) {
+        val waliShiftSwapLogs by viewModel.waliShiftSwapLogs.collectAsStateWithLifecycle()
+        com.example.ui.dialogs.TukarShiftWaliSheet(
+            isEn = isEn,
+            schoolProfile = schoolProfile,
+            initialMonthKey = modalState.jadwalSelectedMonthKey,
+            initialDay = modalState.jadwalSelectedDay,
+            allScheduleEntries = schoolScheduleEntries,
+            shiftCodes = schoolShiftCodes,
+            swapLogs = waliShiftSwapLogs,
+            canManageSchedule = canManageSchedule,
+            onExecuteSwap = { leftEntry, leftDay, rightEntry, rightDay, movePins, reason, onDone ->
+                viewModel.executeWaliShiftSwap(
+                    leftEntry = leftEntry,
+                    leftDay = leftDay,
+                    rightEntry = rightEntry,
+                    rightDay = rightDay,
+                    movePinnedTasks = movePins,
+                    reason = reason
+                ) { ok, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    onDone(ok)
+                }
+            },
+            onUndoSwap = { log, onDone ->
+                viewModel.undoWaliShiftSwap(log) { ok, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    onDone(ok)
+                }
+            },
+            onDismiss = { modalState.showTukarShiftSheet = false }
         )
     }
 

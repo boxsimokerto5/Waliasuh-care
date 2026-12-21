@@ -2780,7 +2780,8 @@ internal fun LazyListScope.jadwalWaliCategoryItems(
     onShareDailyWhatsapp: () -> Unit,
     onExportMatriksPdf: () -> Unit,
     shiftHandoverDraftCount: Int = 0,
-    onOpenSerahTerimaShift: (() -> Unit)? = null
+    onOpenSerahTerimaShift: (() -> Unit)? = null,
+    onOpenTukarShift: (() -> Unit)? = null
 ) {
     val effectiveCodes = shiftCodes.ifEmpty { WaliScheduleHelper.defaultShiftCodes(schoolProfile.tenantCode) }
     val shiftMap = WaliScheduleHelper.buildShiftMap(effectiveCodes, schoolProfile.tenantCode)
@@ -3450,7 +3451,8 @@ internal fun LazyListScope.jadwalWaliCategoryItems(
         onEditCell = onEditCell,
         onOpenImportMatriks = onOpenImportMatriks,
         shiftHandoverDraftCount = shiftHandoverDraftCount,
-        onOpenSerahTerimaShift = onOpenSerahTerimaShift
+        onOpenSerahTerimaShift = onOpenSerahTerimaShift,
+        onOpenTukarShift = onOpenTukarShift
     )
 }
 
@@ -3475,6 +3477,7 @@ internal fun LazyListScope.jadwalDailyRosterItems(
     onOpenImportMatriks: (() -> Unit)? = null,
     shiftHandoverDraftCount: Int = 0,
     onOpenSerahTerimaShift: (() -> Unit)? = null,
+    onOpenTukarShift: (() -> Unit)? = null,
     showPersonalAssignmentBanner: Boolean = false,
     currentUsername: String? = null,
     currentWaliName: String = ""
@@ -3563,6 +3566,98 @@ internal fun LazyListScope.jadwalDailyRosterItems(
                                 if (isEn) "Open" else "Lanjutkan"
                             } else {
                                 if (isEn) "Create" else "Buka"
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (onOpenTukarShift != null) {
+        item(key = "jadwal_tukar_shift_card") {
+            Surface(
+                onClick = onOpenTukarShift,
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF4338CA).copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, Color(0xFF4338CA).copy(alpha = 0.32f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("card_jadwal_tukar_shift")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFF4338CA)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SwapHoriz,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier
+                                .padding(8.dp)
+                                .size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = if (isEn) "Swap Caregiver Shift" else "Tukar Shift Wali Asuh",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF3730A3)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (canManageSchedule) Color(0xFF4338CA) else Color(0xFF64748B)
+                            ) {
+                                Text(
+                                    text = if (canManageSchedule) {
+                                        if (isEn) "Main Admin" else "Admin Utama"
+                                    } else {
+                                        if (isEn) "History" else "Riwayat"
+                                    },
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (isEn) {
+                                "Same-date & cross-date swap, preview, warnings & undo history"
+                            } else {
+                                "Tukar 1 tanggal atau beda tanggal, pratinjau & riwayat lengkap"
+                            },
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(9.dp),
+                        color = Color(0xFF4338CA)
+                    ) {
+                        Text(
+                            text = if (canManageSchedule) {
+                                if (isEn) "Swap" else "Tukar"
+                            } else {
+                                if (isEn) "View" else "Lihat"
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,

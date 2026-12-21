@@ -209,6 +209,7 @@ fun CategoryHubOverlay(
     onExportJadwalMatriksPdf: () -> Unit = {},
     shiftHandoverDraftCount: Int = 0,
     onOpenSerahTerimaShift: (() -> Unit)? = null,
+    onOpenTukarShift: (() -> Unit)? = null,
     sholatRecords: List<SholatRecord> = emptyList(),
     onOpenAbsenSholatSheet: (tabIndex: Int, autoScanner: Boolean, scopeFilter: String, targetStudent: ChildStudent?) -> Unit = { _, _, _, _ -> },
     christianWorshipRecords: List<ChristianWorshipRecord> = emptyList(),
@@ -894,7 +895,8 @@ fun CategoryHubOverlay(
                                     onShareDailyWhatsapp = onShareJadwalWhatsapp,
                                     onExportMatriksPdf = onExportJadwalMatriksPdf,
                                     shiftHandoverDraftCount = shiftHandoverDraftCount,
-                                    onOpenSerahTerimaShift = onOpenSerahTerimaShift
+                                    onOpenSerahTerimaShift = onOpenSerahTerimaShift,
+                                    onOpenTukarShift = onOpenTukarShift
                                 )
                                 DashboardCategoryHub.SHOLAT -> sholatCategoryItems(
                                     isEn = isEn,

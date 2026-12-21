@@ -33,6 +33,7 @@ import com.example.ui.dialogs.EditJadwalSelDialog
 import com.example.ui.dialogs.ImportJadwalMatriksDialog
 import com.example.ui.dialogs.JadwalPersonalSheet
 import com.example.ui.dialogs.SerahTerimaShiftSheet
+import com.example.ui.dialogs.TukarShiftWaliSheet
 import com.example.util.TopOnAdManager
 import com.example.util.i18n.LocalAppStrings
 
@@ -56,6 +57,7 @@ fun JadwalQuickScreen(
     var selectedGroup by rememberSaveable { mutableStateOf("ALL") }
 
     val shiftHandovers by viewModel.shiftHandovers.collectAsStateWithLifecycle()
+    val waliShiftSwapLogs by viewModel.waliShiftSwapLogs.collectAsStateWithLifecycle()
     val students by viewModel.students.collectAsStateWithLifecycle()
     val allRecords by viewModel.allRecords.collectAsStateWithLifecycle()
     val fastingRecords by viewModel.fastingRecords.collectAsStateWithLifecycle()
@@ -67,10 +69,16 @@ fun JadwalQuickScreen(
 
     LaunchedEffect(Unit) {
         viewModel.syncShiftHandoversOnlineQuietly()
+        viewModel.syncSharedJournalNotesOnlineQuietly()
     }
     LaunchedEffect(modalState.showSerahTerimaShiftSheet) {
         if (modalState.showSerahTerimaShiftSheet) {
             viewModel.syncShiftHandoversOnlineQuietly()
+        }
+    }
+    LaunchedEffect(modalState.showTukarShiftSheet) {
+        if (modalState.showTukarShiftSheet) {
+            viewModel.syncSharedJournalNotesOnlineQuietly()
         }
     }
 
@@ -138,6 +146,10 @@ fun JadwalQuickScreen(
                 onOpenSerahTerimaShift = {
                     TopOnAdManager.onUserActionClick(context)
                     modalState.showSerahTerimaShiftSheet = true
+                },
+                onOpenTukarShift = {
+                    TopOnAdManager.onUserActionClick(context)
+                    modalState.showTukarShiftSheet = true
                 },
                 showPersonalAssignmentBanner = true,
                 currentUsername = currentUsername,
@@ -309,6 +321,39 @@ fun JadwalQuickScreen(
                 viewModel.deleteShiftHandover(report, cb)
             },
             onDismiss = { modalState.showSerahTerimaShiftSheet = false }
+        )
+    }
+
+    if (modalState.showTukarShiftSheet) {
+        TukarShiftWaliSheet(
+            isEn = isEn,
+            schoolProfile = schoolProfile,
+            initialMonthKey = modalState.jadwalSelectedMonthKey,
+            initialDay = modalState.jadwalSelectedDay,
+            allScheduleEntries = scheduleEntries,
+            shiftCodes = shiftCodes,
+            swapLogs = waliShiftSwapLogs,
+            canManageSchedule = canManageSchedule,
+            onExecuteSwap = { leftEntry, leftDay, rightEntry, rightDay, movePins, reason, onDone ->
+                viewModel.executeWaliShiftSwap(
+                    leftEntry = leftEntry,
+                    leftDay = leftDay,
+                    rightEntry = rightEntry,
+                    rightDay = rightDay,
+                    movePinnedTasks = movePins,
+                    reason = reason
+                ) { ok, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    onDone(ok)
+                }
+            },
+            onUndoSwap = { log, onDone ->
+                viewModel.undoWaliShiftSwap(log) { ok, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    onDone(ok)
+                }
+            },
+            onDismiss = { modalState.showTukarShiftSheet = false }
         )
     }
 }
