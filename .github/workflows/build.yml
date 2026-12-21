@@ -75,17 +75,19 @@ jobs:
           if [ -f "gradlew" ]; then
             GRADLE_CMD="./gradlew"
           fi
-          for attempt in 1 2 3; do
-            echo "Build Release APK attempt $attempt/3..."
+          for attempt in 1 2 3 4; do
+            echo "Build Release APK attempt $attempt/4..."
             if $GRADLE_CMD :app:assembleRelease \
-              -Dorg.gradle.internal.http.connectionTimeout=120000 \
-              -Dorg.gradle.internal.http.socketTimeout=120000 \
+              -Dorg.gradle.internal.http.connectionTimeout=180000 \
+              -Dorg.gradle.internal.http.socketTimeout=180000 \
+              -Dsun.net.client.defaultConnectTimeout=180000 \
+              -Dsun.net.client.defaultReadTimeout=180000 \
               --stacktrace; then
               exit 0
             fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Attempt $attempt failed (possibly transient download timeout). Retrying in 15s..."
-              sleep 15
+            if [ "$attempt" -lt 4 ]; then
+              echo "Attempt $attempt failed (possibly transient download timeout). Retrying in 20s..."
+              sleep 20
             fi
           done
           exit 1
@@ -102,17 +104,19 @@ jobs:
           if [ -f "gradlew" ]; then
             GRADLE_CMD="./gradlew"
           fi
-          for attempt in 1 2 3; do
-            echo "Build Release AAB attempt $attempt/3..."
+          for attempt in 1 2 3 4; do
+            echo "Build Release AAB attempt $attempt/4..."
             if $GRADLE_CMD :app:bundleRelease \
-              -Dorg.gradle.internal.http.connectionTimeout=120000 \
-              -Dorg.gradle.internal.http.socketTimeout=120000 \
+              -Dorg.gradle.internal.http.connectionTimeout=180000 \
+              -Dorg.gradle.internal.http.socketTimeout=180000 \
+              -Dsun.net.client.defaultConnectTimeout=180000 \
+              -Dsun.net.client.defaultReadTimeout=180000 \
               --stacktrace; then
               exit 0
             fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Attempt $attempt failed (possibly transient download timeout). Retrying in 15s..."
-              sleep 15
+            if [ "$attempt" -lt 4 ]; then
+              echo "Attempt $attempt failed (possibly transient download timeout). Retrying in 20s..."
+              sleep 20
             fi
           done
           exit 1
