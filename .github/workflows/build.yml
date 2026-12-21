@@ -71,11 +71,24 @@ jobs:
         run: |
           export STORE_PASSWORD="${SECRET_STORE_PASS:-waliasuhcare2026}"
           export KEY_PASSWORD="${SECRET_KEY_PASS:-waliasuhcare2026}"
+          GRADLE_CMD="gradle"
           if [ -f "gradlew" ]; then
-            ./gradlew :app:assembleRelease --stacktrace
-          else
-            gradle :app:assembleRelease --stacktrace
+            GRADLE_CMD="./gradlew"
           fi
+          for attempt in 1 2 3; do
+            echo "Build Release APK attempt $attempt/3..."
+            if $GRADLE_CMD :app:assembleRelease \
+              -Dorg.gradle.internal.http.connectionTimeout=120000 \
+              -Dorg.gradle.internal.http.socketTimeout=120000 \
+              --stacktrace; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Attempt $attempt failed (possibly transient download timeout). Retrying in 15s..."
+              sleep 15
+            fi
+          done
+          exit 1
 
       - name: Build Release AAB (Android App Bundle)
         env:
@@ -85,11 +98,24 @@ jobs:
         run: |
           export STORE_PASSWORD="${SECRET_STORE_PASS:-waliasuhcare2026}"
           export KEY_PASSWORD="${SECRET_KEY_PASS:-waliasuhcare2026}"
+          GRADLE_CMD="gradle"
           if [ -f "gradlew" ]; then
-            ./gradlew :app:bundleRelease --stacktrace
-          else
-            gradle :app:bundleRelease --stacktrace
+            GRADLE_CMD="./gradlew"
           fi
+          for attempt in 1 2 3; do
+            echo "Build Release AAB attempt $attempt/3..."
+            if $GRADLE_CMD :app:bundleRelease \
+              -Dorg.gradle.internal.http.connectionTimeout=120000 \
+              -Dorg.gradle.internal.http.socketTimeout=120000 \
+              --stacktrace; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Attempt $attempt failed (possibly transient download timeout). Retrying in 15s..."
+              sleep 15
+            fi
+          done
+          exit 1
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
