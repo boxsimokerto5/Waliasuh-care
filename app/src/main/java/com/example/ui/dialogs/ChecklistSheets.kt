@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -89,7 +90,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -173,6 +176,22 @@ fun ChecklistActiveSheet(
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("ALL") } // ALL, CHECKED, PENDING
 
+    val activeAllRows = remember(students, activeSession, records) {
+        if (activeSession != null) {
+            ChecklistHelper.buildRowsForSession(students, activeSession, records)
+        } else {
+            emptyList()
+        }
+    }
+    val activeStats = remember(activeAllRows) {
+        val total = activeAllRows.size
+        val checked = activeAllRows.count { it.isChecked }
+        Triple(total, checked, (total - checked).coerceAtLeast(0))
+    }
+    val activeProgressFraction = if (activeStats.first > 0) {
+        activeStats.second.toFloat() / activeStats.first.toFloat()
+    } else 0f
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -200,16 +219,50 @@ fun ChecklistActiveSheet(
                 ) {
                     PopupGradientHeader(
                         title = if (isEn) "Student Checklist" else "Checklist Siswa",
-                        subtitle = if (selectedTab == 0) {
-                            if (isEn) "Active sessions ready to mark" else "Sesi aktif yang bisa dicentang Wali Asuh"
+                        subtitle = if (activeSession != null) {
+                            val jenjang = ChecklistHelper.formatJenjangLabel(activeSession.targetJenjang, isEn)
+                            val pct = (activeProgressFraction * 100f).toInt()
+                            if (activeSession.isActive) {
+                                "$jenjang • ${activeStats.second}/${activeStats.first} ($pct%)"
+                            } else {
+                                if (isEn) "$jenjang • History • ${activeStats.second}/${activeStats.first}"
+                                else "$jenjang • Histori • ${activeStats.second}/${activeStats.first}"
+                            }
+                        } else if (selectedTab == 0) {
+                            if (isEn) "Active sessions ready to mark" else "Sesi aktif siap dicentang"
                         } else {
-                            if (isEn) "Read-only history & PDF recap" else "Histori sesi nonaktif (hanya lihat & PDF)"
+                            if (isEn) "Read-only history" else "Histori sesi nonaktif"
                         },
                         icon = Icons.Default.Checklist,
                         palette = PopupHeaderPalettes.TealOcean,
                         onDismiss = onDismiss,
                         closeTestTag = "btn_close_checklist_active_sheet",
-                        showDragHandle = false
+                        showDragHandle = false,
+                        trailingContent = if (activeSession != null) {
+                            {
+                                IconButton(
+                                    onClick = { onExportPdf(activeSession) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("btn_checklist_export_pdf")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.22f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PictureAsPdf,
+                                            contentDescription = if (isEn) "PDF Recap" else "Rekap PDF",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else null
                     )
                 }
 
@@ -220,7 +273,8 @@ fun ChecklistActiveSheet(
                         text = {
                             Text(
                                 text = if (isEn) "Active (${activeSessions.size})" else "Aktif (${activeSessions.size})",
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
                             )
                         },
                         modifier = Modifier.testTag("tab_checklist_active")
@@ -231,10 +285,22 @@ fun ChecklistActiveSheet(
                         text = {
                             Text(
                                 text = if (isEn) "History (${historySessions.size})" else "Histori (${historySessions.size})",
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
                             )
                         },
                         modifier = Modifier.testTag("tab_checklist_history")
+                    )
+                }
+
+                if (activeSession != null) {
+                    LinearProgressIndicator(
+                        progress = { activeProgressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.5.dp),
+                        color = if (activeSession.isActive) Color(0xFF059669) else Color(0xFF64748B),
+                        trackColor = Color(0xFFE2E8F0)
                     )
                 }
 
@@ -295,158 +361,72 @@ fun ChecklistActiveSheet(
                         }
                     }
                 } else {
-                    // Side-by-side Month/Year & Session dropdowns (Daftar Hadir Kunjungan style)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ChecklistMonthDropdownPill(
-                            selectedMonthKey = selectedMonthKey,
-                            availableMonths = availableMonths,
-                            monthCounts = monthSessionCounts,
-                            totalCount = currentList.size,
-                            isEn = isEn,
-                            onSelectMonth = { selectedMonthKey = it },
-                            buttonTestTag = "btn_checklist_month_filter",
-                            modifier = Modifier.weight(0.42f)
-                        )
-
-                        ChecklistSessionDropdownPill(
-                            sessions = monthFilteredSessions,
-                            selectedSession = activeSession,
-                            statsMap = sessionStatsMap,
-                            isEn = isEn,
-                            onSelectSession = { selectedSessionId = it.id },
-                            buttonTestTag = "btn_checklist_session_dropdown",
-                            modifier = Modifier.weight(0.58f)
-                        )
+                    val filteredRows = remember(activeAllRows, searchQuery, statusFilter) {
+                        val q = searchQuery.trim().lowercase()
+                        activeAllRows.filter { row ->
+                            val matchStatus = when (statusFilter) {
+                                "CHECKED" -> row.isChecked
+                                "PENDING" -> !row.isChecked
+                                else -> true
+                            }
+                            val matchQuery = q.isBlank() ||
+                                row.studentName.lowercase().contains(q) ||
+                                row.studentClass.lowercase().contains(q) ||
+                                row.studentNis.lowercase().contains(q) ||
+                                row.lastActorName.lowercase().contains(q)
+                            matchStatus && matchQuery
+                        }
                     }
 
-                    if (activeSession != null) {
-                        val allRows = remember(students, activeSession, records) {
-                            ChecklistHelper.buildRowsForSession(students, activeSession, records)
-                        }
-                        val stats = remember(allRows) {
-                            val total = allRows.size
-                            val checked = allRows.count { it.isChecked }
-                            Triple(total, checked, (total - checked).coerceAtLeast(0))
-                        }
-                        val filteredRows = remember(allRows, searchQuery, statusFilter) {
-                            val q = searchQuery.trim().lowercase()
-                            allRows.filter { row ->
-                                val matchStatus = when (statusFilter) {
-                                    "CHECKED" -> row.isChecked
-                                    "PENDING" -> !row.isChecked
-                                    else -> true
-                                }
-                                val matchQuery = q.isBlank() ||
-                                    row.studentName.lowercase().contains(q) ||
-                                    row.studentClass.lowercase().contains(q) ||
-                                    row.studentNis.lowercase().contains(q) ||
-                                    row.lastActorName.lowercase().contains(q)
-                                matchStatus && matchQuery
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // Collapsible top controls: scroll away smoothly so the list fills the screen
+                        item(key = "checklist_month_session_selectors") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ChecklistMonthDropdownPill(
+                                    selectedMonthKey = selectedMonthKey,
+                                    availableMonths = availableMonths,
+                                    monthCounts = monthSessionCounts,
+                                    totalCount = currentList.size,
+                                    isEn = isEn,
+                                    onSelectMonth = { selectedMonthKey = it },
+                                    buttonTestTag = "btn_checklist_month_filter",
+                                    modifier = Modifier.weight(0.40f)
+                                )
+
+                                ChecklistSessionDropdownPill(
+                                    sessions = monthFilteredSessions,
+                                    selectedSession = activeSession,
+                                    statsMap = sessionStatsMap,
+                                    isEn = isEn,
+                                    onSelectSession = { selectedSessionId = it.id },
+                                    buttonTestTag = "btn_checklist_session_dropdown",
+                                    modifier = Modifier.weight(0.60f)
+                                )
                             }
                         }
 
-                        // Summary Banner
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (activeSession.isActive) Color(0xFFF0FDFA) else Color(0xFFF1F5F9)
-                            ),
-                            border = BorderStroke(
-                                1.dp,
-                                if (activeSession.isActive) Color(0xFF99F6E4) else Color(0xFFCBD5E1)
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                        if (activeSession != null && !activeSession.isActive) {
+                            item(key = "checklist_locked_notice") {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xFFF1F5F9),
+                                    border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = activeSession.title,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp,
-                                            color = Color(0xFF0F172A)
-                                        )
-                                        val metaText = if (activeSession.isActive) {
-                                            "${ChecklistHelper.formatJenjangLabel(activeSession.targetJenjang, isEn)} • ${if (isEn) "Active" else "Aktif"}"
-                                        } else {
-                                            "${ChecklistHelper.formatJenjangLabel(activeSession.targetJenjang, isEn)} • ${if (isEn) "Read-only History" else "Histori (Hanya Lihat)"}"
-                                        }
-                                        Text(
-                                            text = metaText,
-                                            fontSize = 11.5.sp,
-                                            color = if (activeSession.isActive) Color(0xFF0F766E) else Color(0xFF475569),
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                    Button(
-                                        onClick = { onExportPdf(activeSession) },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFF0F766E),
-                                            contentColor = Color.White
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("btn_checklist_export_pdf")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.PictureAsPdf,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(if (isEn) "PDF Recap" else "Rekap PDF", fontSize = 12.sp)
-                                    }
-                                }
-
-                                val frac = if (stats.first > 0) stats.second.toFloat() / stats.first else 0f
-                                LinearProgressIndicator(
-                                    progress = { frac },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(7.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
-                                    color = if (activeSession.isActive) Color(0xFF059669) else Color(0xFF64748B),
-                                    trackColor = Color(0xFFE2E8F0)
-                                )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = if (isEn) "${stats.second}/${stats.first} Checked"
-                                        else "${stats.second}/${stats.first} Sudah Dicentang",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF0F172A)
-                                    )
-                                    Text(
-                                        text = if (isEn) "${stats.third} Pending" else "${stats.third} Belum",
-                                        fontSize = 11.5.sp,
-                                        color = Color(0xFFD97706),
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-
-                                if (!activeSession.isActive) {
                                     Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
@@ -458,83 +438,152 @@ fun ChecklistActiveSheet(
                                         )
                                         Text(
                                             text = if (isEn) {
-                                                "This session is locked by Admin. You can view and download PDF only."
+                                                "Locked by Admin • View & PDF only"
                                             } else {
-                                                "Sesi dinonaktifkan Admin. Anda tetap dapat melihat dan mengunduh ulang PDF."
+                                                "Sesi dinonaktifkan Admin • Hanya lihat & PDF"
                                             },
                                             fontSize = 11.sp,
-                                            color = Color(0xFF475569)
+                                            color = Color(0xFF475569),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // Search & Filter Row
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                placeholder = {
-                                    Text(if (isEn) "Search student, class, or marker..." else "Cari siswa, kelas, atau pencatat...")
-                                },
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                                trailingIcon = if (searchQuery.isNotBlank()) {
-                                    {
-                                        IconButton(onClick = { searchQuery = "" }) {
-                                            Icon(Icons.Default.Close, contentDescription = if (isEn) "Clear" else "Hapus")
+                        if (activeSession != null) {
+                            item(key = "checklist_search_bar") {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 12.dp, end = if (searchQuery.isNotBlank()) 0.dp else 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Search,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(vertical = 12.dp),
+                                            contentAlignment = Alignment.CenterStart
+                                        ) {
+                                            if (searchQuery.isEmpty()) {
+                                                Text(
+                                                    text = if (isEn) "Search student, class, or marker..."
+                                                    else "Cari siswa, kelas, atau pencatat...",
+                                                    fontSize = 13.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            BasicTextField(
+                                                value = searchQuery,
+                                                onValueChange = { searchQuery = it },
+                                                singleLine = true,
+                                                textStyle = TextStyle(
+                                                    fontSize = 13.sp,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                ),
+                                                cursorBrush = SolidColor(Color(0xFF0F766E)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("input_checklist_search")
+                                            )
+                                        }
+                                        if (searchQuery.isNotBlank()) {
+                                            IconButton(
+                                                onClick = { searchQuery = "" },
+                                                modifier = Modifier.size(48.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = if (isEn) "Clear" else "Hapus",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                     }
-                                } else null,
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("input_checklist_search")
-                            )
+                                }
+                            }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(
-                                    "ALL" to (if (isEn) "All (${allRows.size})" else "Semua (${allRows.size})"),
-                                    "CHECKED" to (if (isEn) "Checked (${stats.second})" else "Sudah (${stats.second})"),
-                                    "PENDING" to (if (isEn) "Pending (${stats.third})" else "Belum (${stats.third})")
-                                ).forEach { (key, label) ->
-                                    FilterChip(
-                                        selected = statusFilter == key,
-                                        onClick = { statusFilter = key },
-                                        label = { Text(label, fontSize = 12.sp) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = Color(0xFFCCFBF1),
-                                            selectedLabelColor = Color(0xFF0F766E)
+                            item(key = "checklist_filter_chips") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    listOf(
+                                        "ALL" to (if (isEn) "All (${activeAllRows.size})" else "Semua (${activeAllRows.size})"),
+                                        "CHECKED" to (if (isEn) "Checked (${activeStats.second})" else "Sudah (${activeStats.second})"),
+                                        "PENDING" to (if (isEn) "Pending (${activeStats.third})" else "Belum (${activeStats.third})")
+                                    ).forEach { (key, label) ->
+                                        FilterChip(
+                                            selected = statusFilter == key,
+                                            onClick = { statusFilter = key },
+                                            label = {
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = if (statusFilter == key) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 1
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = Color(0xFFCCFBF1),
+                                                selectedLabelColor = Color(0xFF0F766E)
+                                            )
                                         )
+                                    }
+                                }
+                            }
+
+                            if (filteredRows.isEmpty()) {
+                                item(key = "checklist_empty_filtered") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 36.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (isEn) "No matching students found"
+                                            else "Tidak ada siswa yang sesuai pencarian/filter",
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(filteredRows, key = { "${activeSession.id}_${it.studentId}" }) { row ->
+                                    ChecklistStudentItemCard(
+                                        row = row,
+                                        isEditable = activeSession.isActive,
+                                        isEn = isEn,
+                                        onToggle = { nextChecked ->
+                                            onToggleCheck(activeSession, row, nextChecked)
+                                        }
                                     )
                                 }
                             }
-                        }
-
-                        LazyColumn(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(filteredRows, key = { "${activeSession.id}_${it.studentId}" }) { row ->
-                                ChecklistStudentItemCard(
-                                    row = row,
-                                    isEditable = activeSession.isActive,
-                                    isEn = isEn,
-                                    onToggle = { nextChecked ->
-                                        onToggleCheck(activeSession, row, nextChecked)
-                                    }
-                                )
-                            }
-                            item { Spacer(modifier = Modifier.height(24.dp)) }
+                            item(key = "checklist_bottom_spacer") { Spacer(modifier = Modifier.height(24.dp)) }
                         }
                     }
                 }
@@ -580,9 +629,9 @@ private fun ChecklistStudentItemCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
                 modifier = Modifier.size(48.dp),
@@ -596,19 +645,21 @@ private fun ChecklistStudentItemCard(
                         if (isEn) "Not checked" else "Belum dicentang"
                     },
                     tint = if (row.isChecked) Color(0xFF059669) else Color(0xFF94A3B8),
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(26.dp)
                 )
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
                     text = row.studentName,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontSize = 13.5.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = buildList {
@@ -616,8 +667,10 @@ private fun ChecklistStudentItemCard(
                         if (row.studentJenjang.isNotBlank()) add(row.studentJenjang)
                         if (row.studentDorm.isNotBlank()) add(row.studentDorm)
                     }.joinToString(" • ").ifBlank { "-" },
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 if (hasHistory) {
