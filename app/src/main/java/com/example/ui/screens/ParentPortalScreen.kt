@@ -830,6 +830,43 @@ fun ParentPortalScreen(
                                 },
                                 modifier = Modifier.testTag("btn_parent_change_password")
                             )
+                            if (currentTab == ParentPortalTab.GALLERY) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = if (isEn) {
+                                                if (parentGalleryAutoSaveEnabled) "Auto-save to Phone: On" else "Auto-save to Phone: Off"
+                                            } else {
+                                                if (parentGalleryAutoSaveEnabled) "Simpan Otomatis ke HP: Aktif" else "Simpan Otomatis ke HP: Nonaktif"
+                                            },
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (parentGalleryAutoSaveEnabled) Icons.Default.CheckCircle else Icons.Default.PhotoLibrary,
+                                            contentDescription = null,
+                                            tint = if (parentGalleryAutoSaveEnabled) Color(0xFF0F766E) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    onClick = {
+                                        showTopOverflowMenu = false
+                                        val next = !parentGalleryAutoSaveEnabled
+                                        viewModel.setParentGalleryAutoSaveEnabled(next)
+                                        Toast.makeText(
+                                            context,
+                                            if (isEn) {
+                                                if (next) "Auto-save to phone gallery enabled" else "Auto-save to phone gallery disabled"
+                                            } else {
+                                                if (next) "Simpan otomatis ke Galeri HP diaktifkan" else "Simpan otomatis ke Galeri HP dinonaktifkan"
+                                            },
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    modifier = Modifier.testTag("switch_parent_gallery_autosave")
+                                )
+                            }
                             HorizontalDivider()
                             DropdownMenuItem(
                                 text = {

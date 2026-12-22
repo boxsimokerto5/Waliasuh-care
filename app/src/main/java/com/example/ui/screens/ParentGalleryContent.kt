@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,13 +19,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -34,8 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,7 +61,6 @@ import com.example.data.model.SchoolProfile
 import com.example.data.model.WaliGalleryHelper
 import com.example.data.model.WaliGalleryLocalSave
 import com.example.data.model.WaliGalleryPost
-import com.example.ui.components.ParentMenuPdfHeaderCard
 import com.example.ui.components.ParentReadyPdfDialogData
 import com.example.ui.dialogs.GalleryFullscreenPreviewDialog
 import com.example.ui.dialogs.GalleryRemoteOrLocalImage
@@ -133,116 +135,153 @@ fun ParentGalleryContent(
         modifier = Modifier
             .fillMaxSize()
             .testTag("parent_gallery_content"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item(key = "parent_gallery_header") {
-            Card(
+        item(key = "parent_gallery_slim_toolbar") {
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDFA)),
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFFF0FDFA),
                 border = BorderStroke(1.dp, Color(0xFF99F6E4))
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    // Slim segmented period switch
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f, fill = false)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isEn) "Caregiver Activity Gallery" else "Galeri Wali Asuh",
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF0F766E)
-                            )
-                            Text(
-                                text = if (waliName.isNotBlank()) {
-                                    if (isEn) "Photos shared by $waliName" else "Momen kiriman $waliName"
-                                } else {
-                                    if (isEn) "Photos from your child's caregiver" else "Momen kegiatan dari Wali Asuh ananda"
-                                },
-                                fontSize = 11.5.sp,
-                                color = Color(0xFF134E4A)
-                            )
-                        }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFF0F766E)
+                            color = Color.White,
+                            border = BorderStroke(0.75.dp, Color(0xFF99F6E4))
                         ) {
-                            Text(
-                                text = "${posts.size} ${if (isEn) "Photos" else "Foto"}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(2.dp)
+                            ) {
+                                val monthBg = if (monthOnly) Color(0xFF0F766E) else Color.Transparent
+                                val monthFg = if (monthOnly) Color.White else Color(0xFF0F766E)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(monthBg)
+                                        .clickable { monthOnly = true }
+                                        .padding(horizontal = 9.dp, vertical = 6.dp)
+                                        .testTag("chip_parent_gallery_month"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (isEn) "This Month" else "Bulan Ini",
+                                        fontSize = 11.sp,
+                                        fontWeight = if (monthOnly) FontWeight.Bold else FontWeight.Medium,
+                                        color = monthFg,
+                                        maxLines = 1
+                                    )
+                                }
+                                val allBg = if (!monthOnly) Color(0xFF0F766E) else Color.Transparent
+                                val allFg = if (!monthOnly) Color.White else Color(0xFF0F766E)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(allBg)
+                                        .clickable { monthOnly = false }
+                                        .padding(horizontal = 9.dp, vertical = 6.dp)
+                                        .testTag("chip_parent_gallery_all"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (isEn) "All" else "Semua",
+                                        fontSize = 11.sp,
+                                        fontWeight = if (!monthOnly) FontWeight.Bold else FontWeight.Medium,
+                                        color = allFg,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isEn) "Auto-save to Phone Gallery" else "Simpan Otomatis ke Galeri HP",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF134E4A)
-                            )
-                            Text(
-                                text = if (isEn) {
-                                    "Automatically saved to your phone gallery so your child's activity moments stay safe."
-                                } else {
-                                    "Otomatis tersimpan ke Galeri HP agar momen kegiatan ananda selalu aman di perangkat Anda."
-                                },
-                                fontSize = 10.5.sp,
-                                lineHeight = 14.sp,
-                                color = Color(0xFF115E59)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Switch(
-                            checked = autoSaveEnabled,
-                            onCheckedChange = onToggleAutoSave,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = Color(0xFF0F766E)
-                            ),
-                            modifier = Modifier.testTag("switch_parent_gallery_autosave")
+                        Text(
+                            text = "${displayedPosts.size} ${if (isEn) "Photo" else "Foto"}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF134E4A),
+                            maxLines = 1
                         )
                     }
 
-                    if (pendingDownloadPosts.isNotEmpty()) {
-                        Button(
-                            onClick = { onSaveAllPending(pendingDownloadPosts) },
-                            enabled = !isSavingMedia,
+                    if (student != null) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFF0F766E).copy(alpha = 0.55f)),
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("btn_parent_save_all_gallery")
-                        ) {
-                            if (isSavingMedia) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(if (isEn) "Saving to Phone Gallery..." else "Menyimpan ke Galeri HP...")
-                            } else {
-                                Icon(Icons.Default.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isEn) {
-                                        "Save All (${pendingDownloadPosts.size}) to Phone Gallery"
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    val file = ParentPortalPdfHelper.generateStudentGalleryReportPdf(
+                                        context = context,
+                                        student = student,
+                                        posts = displayedPosts,
+                                        localSavesByPostId = localSavesByPostId,
+                                        periodLabel = periodLabel,
+                                        waliName = waliName.ifBlank { "Wali Asuh" },
+                                        schoolProfile = schoolProfile
+                                    )
+                                    if (file != null) {
+                                        val ready = ParentReadyPdfDialogData(
+                                            file = file,
+                                            title = if (isEn) "Gallery Album PDF Ready" else "PDF Album Galeri Siap",
+                                            description = if (isEn) {
+                                                "Open or share the activity gallery documentation PDF for ${student.name}."
+                                            } else {
+                                                "Pilih buka PDF atau bagikan album dokumentasi galeri wali untuk ${student.name}."
+                                            },
+                                            shareSubject = if (isEn) "Caregiver Gallery Report: ${student.name}" else "Laporan Galeri Wali: ${student.name}",
+                                            shareText = if (isEn) {
+                                                "Attached caregiver gallery documentation PDF for ${student.name} ($periodLabel)."
+                                            } else {
+                                                "Terlampir PDF dokumentasi galeri wali asuh ${student.name} ($periodLabel)."
+                                            }
+                                        )
+                                        if (onPdfReady != null) {
+                                            onPdfReady(ready)
+                                        } else {
+                                            PdfReportGenerator.openPdfFile(context, file)
+                                        }
                                     } else {
-                                        "Simpan Semua (${pendingDownloadPosts.size}) ke Galeri HP"
-                                    },
-                                    fontWeight = FontWeight.Bold
+                                        Toast.makeText(
+                                            context,
+                                            if (isEn) "Unable to create Gallery PDF" else "Gagal membuat PDF Galeri Wali",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                                .testTag("btn_parent_gallery_pdf")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PictureAsPdf,
+                                    contentDescription = if (isEn) "Download Gallery PDF" else "Unduh PDF Galeri",
+                                    tint = Color(0xFF0F766E),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = if (isEn) "PDF" else "Unduh PDF",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F766E),
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -251,63 +290,67 @@ fun ParentGalleryContent(
             }
         }
 
-        if (student != null) {
-            item(key = "parent_gallery_pdf_header") {
-                val savedCount = displayedPosts.count { localSavesByPostId[it.id]?.localGalleryUri?.isNotBlank() == true }
-                ParentMenuPdfHeaderCard(
-                    title = if (isEn) "Caregiver Gallery Album PDF" else "Album Dokumentasi Galeri Wali",
-                    subtitle = if (isEn) {
-                        "${displayedPosts.size} photo(s) • $savedCount saved locally ($periodLabel)"
-                    } else {
-                        "${displayedPosts.size} foto • $savedCount tersimpan di HP ($periodLabel)"
-                    },
-                    accentColor = Color(0xFF0F766E),
-                    containerColor = Color(0xFFF0FDFA),
-                    borderColor = Color(0xFF99F6E4),
-                    isEn = isEn,
-                    selectedMonthOnly = monthOnly,
-                    onToggleMonthOnly = { monthOnly = it },
-                    pdfButtonTestTag = "btn_parent_gallery_pdf",
-                    onDownloadPdf = {
-                        val file = ParentPortalPdfHelper.generateStudentGalleryReportPdf(
-                            context = context,
-                            student = student,
-                            posts = displayedPosts,
-                            localSavesByPostId = localSavesByPostId,
-                            periodLabel = periodLabel,
-                            waliName = waliName.ifBlank { "Wali Asuh" },
-                            schoolProfile = schoolProfile
-                        )
-                        if (file != null) {
-                            val ready = ParentReadyPdfDialogData(
-                                file = file,
-                                title = if (isEn) "Gallery Album PDF Ready" else "PDF Album Galeri Siap",
-                                description = if (isEn) {
-                                    "Open or share the activity gallery documentation PDF for ${student.name}."
-                                } else {
-                                    "Pilih buka PDF atau bagikan album dokumentasi galeri wali untuk ${student.name}."
-                                },
-                                shareSubject = if (isEn) "Caregiver Gallery Report: ${student.name}" else "Laporan Galeri Wali: ${student.name}",
-                                shareText = if (isEn) {
-                                    "Attached caregiver gallery documentation PDF for ${student.name} ($periodLabel)."
-                                } else {
-                                    "Terlampir PDF dokumentasi galeri wali asuh ${student.name} ($periodLabel)."
-                                }
-                            )
-                            if (onPdfReady != null) {
-                                onPdfReady(ready)
+        if (pendingDownloadPosts.isNotEmpty()) {
+            item(key = "parent_gallery_pending_save_strip") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFECFDF5),
+                    border = BorderStroke(0.75.dp, Color(0xFF6EE7B7))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isEn) {
+                                "${pendingDownloadPosts.size} photo(s) not yet saved on phone"
                             } else {
-                                PdfReportGenerator.openPdfFile(context, file)
+                                "${pendingDownloadPosts.size} foto belum tersimpan di HP"
+                            },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF065F46),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { onSaveAllPending(pendingDownloadPosts) },
+                            enabled = !isSavingMedia,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                            modifier = Modifier
+                                .heightIn(min = 32.dp)
+                                .testTag("btn_parent_save_all_gallery")
+                        ) {
+                            if (isSavingMedia) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(13.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.SaveAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (isEn) "Save" else "Simpan",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                        } else {
-                            Toast.makeText(
-                                context,
-                                if (isEn) "Unable to create Gallery PDF" else "Gagal membuat PDF Galeri Wali",
-                                Toast.LENGTH_SHORT
-                            ).show()
                         }
                     }
-                )
+                }
             }
         }
 
@@ -321,19 +364,27 @@ fun ParentGalleryContent(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Column(
+                        Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(28.dp),
+                            .padding(horizontal = 24.dp, vertical = 48.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.PhotoLibrary,
-                            contentDescription = null,
-                            tint = Color(0xFF0F766E),
-                            modifier = Modifier.size(40.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF0FDFA)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PhotoLibrary,
+                                contentDescription = null,
+                                tint = Color(0xFF0F766E),
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
                         Text(
                             text = if (monthOnly && posts.isNotEmpty()) {
                                 if (isEn) "No Gallery Photos This Month" else "Belum Ada Foto Bulan Ini"
@@ -341,21 +392,24 @@ fun ParentGalleryContent(
                                 if (isEn) "No Gallery Photos Yet" else "Belum Ada Foto dari Wali Asuh"
                             },
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
                         )
                         Text(
                             text = if (monthOnly && posts.isNotEmpty()) {
                                 if (isEn) {
-                                    "Switch to \"All History\" above to view photos from previous months."
+                                    "Switch to \"All\" above to view photos from previous months."
                                 } else {
-                                    "Pilih \"Semua Riwayat\" di atas untuk melihat dokumentasi bulan sebelumnya."
+                                    "Pilih \"Semua\" di atas untuk melihat dokumentasi bulan sebelumnya."
                                 }
                             } else if (isEn) {
-                                "When your child's foster caregiver posts activity photos, they will appear here and save to your gallery."
+                                "Activity moments shared by your child's caregiver will appear neatly here."
                             } else {
-                                "Saat Wali Asuh ananda membagikan foto kegiatan, fotonya akan muncul di sini dan langsung dapat tersimpan ke Galeri HP Anda."
+                                "Saat Wali Asuh ananda membagikan foto kegiatan, momennya akan tampil rapi di sini."
                             },
                             fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
