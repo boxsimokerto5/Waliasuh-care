@@ -3488,182 +3488,149 @@ internal fun LazyListScope.jadwalDailyRosterItems(
     val daysInMonth = WaliScheduleHelper.daysInMonth(monthKey)
     val safeDay = selectedDay.coerceIn(1, daysInMonth)
 
-    if (onOpenSerahTerimaShift != null) {
-        item(key = "jadwal_serah_terima_shift_card") {
-            Surface(
-                onClick = onOpenSerahTerimaShift,
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF0F766E).copy(alpha = 0.09f),
-                border = BorderStroke(1.dp, Color(0xFF0F766E).copy(alpha = 0.35f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("card_jadwal_serah_terima_shift")
+    if (onOpenSerahTerimaShift != null || onOpenTukarShift != null) {
+        item(key = "jadwal_quick_shift_actions_row") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                if (onOpenSerahTerimaShift != null) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFF0F766E)
+                        onClick = onOpenSerahTerimaShift,
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF0F766E).copy(alpha = 0.09f),
+                        border = BorderStroke(1.dp, Color(0xFF0F766E).copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("card_jadwal_serah_terima_shift")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.SwapHoriz,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier
-                                .padding(8.dp)
-                                .size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = if (isEn) "Shift Handover Report" else "Serah Terima Shift",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
                                 color = Color(0xFF0F766E)
-                            )
-                            if (shiftHandoverDraftCount > 0) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = Color(0xFFD97706)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Description,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier
+                                        .padding(7.dp)
+                                        .size(18.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "$shiftHandoverDraftCount Draft",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        text = if (isEn) "Handover" else "Serah Terima",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF0F766E),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
+                                    if (shiftHandoverDraftCount > 0) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Color(0xFFD97706)
+                                        ) {
+                                            Text(
+                                                text = "$shiftHandoverDraftCount",
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
                                 }
+                                Text(
+                                    text = if (shiftHandoverDraftCount > 0) {
+                                        if (isEn) "$shiftHandoverDraftCount draft saved" else "$shiftHandoverDraftCount draft • WA"
+                                    } else {
+                                        if (isEn) "Report & WA" else "Laporan & WA"
+                                    },
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
-                        Text(
-                            text = if (isEn) {
-                                "Auto-fill handover, save draft, sync & share WhatsApp"
-                            } else {
-                                "Buat laporan otomatis, lanjutkan draft & share WhatsApp"
-                            },
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(9.dp),
-                        color = Color(0xFF0F766E)
-                    ) {
-                        Text(
-                            text = if (shiftHandoverDraftCount > 0) {
-                                if (isEn) "Open" else "Lanjutkan"
-                            } else {
-                                if (isEn) "Create" else "Buka"
-                            },
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
                     }
                 }
-            }
-        }
-    }
 
-    if (onOpenTukarShift != null) {
-        item(key = "jadwal_tukar_shift_card") {
-            Surface(
-                onClick = onOpenTukarShift,
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF4338CA).copy(alpha = 0.08f),
-                border = BorderStroke(1.dp, Color(0xFF4338CA).copy(alpha = 0.32f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("card_jadwal_tukar_shift")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                if (onOpenTukarShift != null) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFF4338CA)
+                        onClick = onOpenTukarShift,
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF4338CA).copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, Color(0xFF4338CA).copy(alpha = 0.32f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("card_jadwal_tukar_shift")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.SwapHoriz,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier
-                                .padding(8.dp)
-                                .size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = if (isEn) "Swap Caregiver Shift" else "Tukar Shift Wali Asuh",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF3730A3)
-                            )
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (canManageSchedule) Color(0xFF4338CA) else Color(0xFF64748B)
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFF4338CA)
                             ) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier
+                                        .padding(7.dp)
+                                        .size(18.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = if (isEn) "Swap Shift" else "Tukar Shift",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF3730A3),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Text(
                                     text = if (canManageSchedule) {
                                         if (isEn) "Main Admin" else "Admin Utama"
                                     } else {
-                                        if (isEn) "History" else "Riwayat"
+                                        if (isEn) "View history" else "Lihat riwayat"
                                     },
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (canManageSchedule) Color(0xFF4338CA) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        Text(
-                            text = if (isEn) {
-                                "Same-date & cross-date swap, preview, warnings & undo history"
-                            } else {
-                                "Tukar 1 tanggal atau beda tanggal, pratinjau & riwayat lengkap"
-                            },
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(9.dp),
-                        color = Color(0xFF4338CA)
-                    ) {
-                        Text(
-                            text = if (canManageSchedule) {
-                                if (isEn) "Swap" else "Tukar"
-                            } else {
-                                if (isEn) "View" else "Lihat"
-                            },
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
                     }
                 }
             }
