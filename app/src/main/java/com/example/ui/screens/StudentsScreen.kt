@@ -548,6 +548,7 @@ fun StudentsScreen(
             isAnakAdminSekolah = isAnakAdminSekolah,
             studentHomeProfile = studentHomeProfiles[student.id],
             onSaveStudentHomeProfile = { updated, cb -> viewModel.saveStudentHomeProfile(updated, cb) },
+            portfolioDataProvider = { target -> viewModel.buildStudentPortfolioData(target, medicalOnlyMode = medicalOnlyMode) },
             allowedTabs = if (medicalOnlyMode) {
                 listOf(com.example.ui.dialogs.StudentDetailTab.BIODATA, com.example.ui.dialogs.StudentDetailTab.BEROBAT)
             } else {

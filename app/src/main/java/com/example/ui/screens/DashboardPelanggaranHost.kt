@@ -316,6 +316,7 @@ fun DashboardPelanggaranModalsHost(
             userRole = currentUserRole,
             studentHomeProfile = studentHomeProfiles[detailStudent.id],
             onSaveStudentHomeProfile = { updated, cb -> viewModel.saveStudentHomeProfile(updated, cb) },
+            portfolioDataProvider = { target -> viewModel.buildStudentPortfolioData(target) },
             isAnakAdminSekolah = isAnakAdminSekolah,
             initialTab = StudentDetailTab.PELANGGARAN,
             onInputPelanggaran = { st ->

@@ -4290,6 +4290,7 @@ fun AdminScreen(
             userRole = com.example.ui.UserRole.ADMIN,
             studentHomeProfile = studentHomeProfiles[student.id],
             onSaveStudentHomeProfile = { updated, cb -> viewModel.saveStudentHomeProfile(updated, cb) },
+            portfolioDataProvider = { target -> viewModel.buildStudentPortfolioData(target) },
             onInputMengaji = { target ->
                 selectedDetailStudent = null
                 studentForMengajiInput = target

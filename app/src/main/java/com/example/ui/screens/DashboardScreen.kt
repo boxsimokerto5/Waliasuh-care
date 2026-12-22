@@ -3554,6 +3554,7 @@ private fun DashboardVisitAndParentModalsHost(
             isAnakAdminSekolah = isAnakAdminSekolah,
             studentHomeProfile = studentHomeProfiles[detailStudent.id],
             onSaveStudentHomeProfile = { updated, cb -> viewModel.saveStudentHomeProfile(updated, cb) },
+            portfolioDataProvider = { target -> viewModel.buildStudentPortfolioData(target) },
             onEditStudent = if (!canEditDetailStudent) null else { target ->
                 modalState.visitStudentForDetail = null
                 modalState.studentToEditParentPhone = target

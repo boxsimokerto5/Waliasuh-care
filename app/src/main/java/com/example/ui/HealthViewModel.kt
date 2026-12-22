@@ -15101,6 +15101,107 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
     }
+
+    fun buildStudentPortfolioData(
+        student: ChildStudent,
+        medicalOnlyMode: Boolean = false
+    ): com.example.util.StudentPortfolioData {
+        val cleanSchool = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+        val role = _currentUserRole.value
+        val curUser = _currentUsername.value
+        val curWali = _waliName.value.ifBlank { "Wali Asuh" }
+        val isSuperAnak = isAnakSuperAdmin.value
+        val schoolStudents = students.value
+
+        val cleanNis = student.nis.trim()
+        val cleanName = student.name.trim()
+
+        fun matchesBasicStudent(id: Long, nis: String, name: String): Boolean {
+            if (student.id > 0L && id == student.id) return true
+            if (cleanNis.isNotBlank() && nis.isNotBlank() && nis.trim().equals(cleanNis, ignoreCase = true)) return true
+            return cleanName.isNotBlank() && name.isNotBlank() && name.trim().equals(cleanName, ignoreCase = true)
+        }
+
+        val medical = allRecords.value.filter { it.studentId == student.id }
+        val mengaji = if (medicalOnlyMode) emptyList() else MengajiHelper.recordsForStudent(mengajiRecords.value, student)
+        val sholat = if (medicalOnlyMode) emptyList() else SholatHelper.recordsForStudent(sholatRecords.value, student)
+        val christian = if (medicalOnlyMode) emptyList() else ChristianWorshipHelper.recordsForStudent(christianWorshipRecords.value, student)
+        val hindu = if (medicalOnlyMode) emptyList() else HinduWorshipHelper.recordsForStudent(hinduWorshipRecords.value, student)
+        val fasting = if (medicalOnlyMode) emptyList() else fastingRecords.value.filter {
+            matchesBasicStudent(it.studentId, it.studentNis, it.studentName)
+        }
+        val haid = if (medicalOnlyMode) emptyList() else allHaidRecords.value.filter {
+            matchesBasicStudent(it.studentId, it.studentNis, it.studentName)
+        }
+        val attendance = if (medicalOnlyMode) emptyList() else activityAttendanceRecords.value.filter {
+            !it.isDeleted && com.example.data.model.ActivityAttendanceHelper.matchesStudent(it, student)
+        }
+        val discipline = if (medicalOnlyMode) emptyList() else PelanggaranHelper.recordsForStudent(pelanggaranRecords.value, student)
+        val ruleSpecs = allPelanggaranRuleSpecsForLookup.value
+
+        val canAccessCounseling = !medicalOnlyMode && role == UserRole.WALI
+        val konseling = if (canAccessCounseling) {
+            KonselingHelper.filterPrivateRecords(
+                allRecords = konselingRecords.value,
+                schoolId = cleanSchool,
+                role = role,
+                currentUsername = curUser,
+                currentWaliName = curWali,
+                students = schoolStudents
+            ).filter { KonselingHelper.matchesStudent(it, student) }
+        } else {
+            emptyList()
+        }
+
+        val canAccessSavings = !medicalOnlyMode && (isSuperAnak || role == UserRole.WALI)
+        val savings = if (canAccessSavings) {
+            TabunganHelper.filterPrivateTransactions(
+                allTransactions = tabunganTransactions.value,
+                schoolId = cleanSchool,
+                role = role,
+                isAnakSuperAdmin = isSuperAnak,
+                currentUsername = curUser,
+                currentWaliName = curWali
+            ).filter { TabunganHelper.matchesStudent(it, student) }
+        } else {
+            emptyList()
+        }
+
+        val visits = if (medicalOnlyMode) emptyList() else visitRecords.value.filter {
+            matchesBasicStudent(it.studentId, it.studentNis, it.studentName)
+        }
+        val homeVisits = if (medicalOnlyMode) emptyList() else homeVisitReports.value.filter {
+            !it.isDeleted && matchesBasicStudent(it.studentId, "", it.studentName)
+        }
+        val expectations = if (medicalOnlyMode) emptyList() else parentExpectations.value.filter {
+            ParentExpectationHelper.matchesStudent(it, student)
+        }
+
+        return com.example.util.StudentPortfolioData(
+            student = student,
+            schoolProfile = _schoolProfile.value,
+            waliName = student.assignedWaliName.trim().ifBlank { curWali },
+            homeProfile = studentHomeProfiles.value[student.id],
+            medicalRecords = medical,
+            mengajiRecords = mengaji,
+            sholatRecords = sholat,
+            christianWorshipRecords = christian,
+            hinduWorshipRecords = hindu,
+            fastingRecords = fasting,
+            haidRecords = haid,
+            activityAttendanceRecords = attendance,
+            pelanggaranRecords = discipline,
+            pelanggaranRuleSpecs = ruleSpecs,
+            konselingRecords = konseling,
+            visitRecords = visits,
+            homeVisitReports = homeVisits,
+            tabunganTransactions = savings,
+            parentExpectations = expectations,
+            canAccessCounseling = canAccessCounseling,
+            canAccessSavings = canAccessSavings,
+            medicalOnlyMode = medicalOnlyMode
+        )
+    }
 }
 
 

@@ -204,6 +204,7 @@ fun StudentDetailDialog(
     onRemoveStudentPhoto: ((ChildStudent, (Boolean, String) -> Unit) -> Unit)? = null,
     studentHomeProfile: com.example.data.model.StudentHomeProfile? = null,
     onSaveStudentHomeProfile: ((com.example.data.model.StudentHomeProfile, (Boolean, String) -> Unit) -> Unit)? = null,
+    portfolioDataProvider: ((ChildStudent) -> com.example.util.StudentPortfolioData)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -247,6 +248,7 @@ fun StudentDetailDialog(
     }
     var showPrintPdfDialog by remember { mutableStateOf(false) }
     var showCardGeneratorForStudent by remember { mutableStateOf(false) }
+    var showPortfolioSheet by remember { mutableStateOf(false) }
     var showInlineKartuMengaji by remember { mutableStateOf(false) }
     var showAllMengajiHistory by remember { mutableStateOf(false) }
     var showPhotoManager by remember { mutableStateOf(false) }
@@ -3062,6 +3064,27 @@ fun StudentDetailDialog(
                             Text(if (isEn) "Card & QR" else "Kartu & QR", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                    OutlinedButton(
+                        onClick = { showPortfolioSheet = true },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        border = BorderStroke(1.dp, Color(0xFF0F2A4A).copy(alpha = 0.35f)),
+                        modifier = Modifier.testTag("btn_student_open_portfolio")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PictureAsPdf,
+                            contentDescription = if (isEn) "Print Student Portfolio" else "Cetak Portofolio Siswa",
+                            tint = Color(0xFF0F2A4A),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isEn) "Portfolio" else "Portofolio",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF0F2A4A)
+                        )
+                    }
                     if (onEditStudent != null) {
                         OutlinedButton(
                             onClick = { onEditStudent(student) },
@@ -3103,6 +3126,52 @@ fun StudentDetailDialog(
             schoolProfile = schoolProfile,
             initialStudent = student,
             onDismiss = { showCardGeneratorForStudent = false }
+        )
+    }
+
+    if (showPortfolioSheet) {
+        val resolvedPortfolioData = remember(
+            student,
+            studentRecords,
+            orderedMengajiRecords,
+            orderedChristianRecords,
+            orderedHinduRecords,
+            fastingRecords,
+            orderedSholatRecords,
+            haidRecords,
+            orderedPelanggaranRecords,
+            pelanggaranRuleSpecs,
+            schoolProfile,
+            waliName,
+            studentHomeProfile,
+            allowCardQr
+        ) {
+            portfolioDataProvider?.invoke(student) ?: com.example.util.StudentPortfolioData(
+                student = student,
+                schoolProfile = schoolProfile,
+                waliName = student.assignedWaliName.trim().ifBlank { waliName },
+                homeProfile = studentHomeProfile,
+                medicalRecords = studentRecords,
+                mengajiRecords = orderedMengajiRecords,
+                sholatRecords = orderedSholatRecords,
+                christianWorshipRecords = orderedChristianRecords,
+                hinduWorshipRecords = orderedHinduRecords,
+                fastingRecords = fastingRecords.filter {
+                    (student.id > 0L && it.studentId == student.id) ||
+                        (student.nis.isNotBlank() && it.studentNis.equals(student.nis, true))
+                },
+                haidRecords = haidRecords.filter {
+                    (student.id > 0L && it.studentId == student.id) ||
+                        (student.nis.isNotBlank() && it.studentNis.equals(student.nis, true))
+                },
+                pelanggaranRecords = orderedPelanggaranRecords,
+                pelanggaranRuleSpecs = pelanggaranRuleSpecs,
+                medicalOnlyMode = !allowCardQr
+            )
+        }
+        CetakPortofolioSiswaSheet(
+            portfolioData = resolvedPortfolioData,
+            onDismiss = { showPortfolioSheet = false }
         )
     }
 
