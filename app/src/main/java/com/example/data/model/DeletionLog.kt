@@ -24,5 +24,6 @@ data class DeletionLog(
         const val CATEGORY_SHOLAT = "SHOLAT"
         const val CATEGORY_PARENT_MESSAGE = "PARENT_MESSAGE"
         const val CATEGORY_PARENT_ACCESS = "PARENT_ACCESS"
+        const val CATEGORY_VISIT_SESSION = "VISIT_SESSION"
     }
 }

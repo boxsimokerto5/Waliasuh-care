@@ -704,7 +704,7 @@ object PocketBaseSyncManager {
             if (!PocketBaseConfig.isConfigured(context)) return@withContext
             try {
                 val service = PocketBaseClient.getService(context) ?: return@withContext
-                deleteCollectionByFilter(service, "visit_records", buildSessionFilter(sessionId))
+                runCatching { deleteCollectionByFilter(service, "visit_records", buildSessionFilter(sessionId)) }
                 runCatching { deleteCollectionByFilter(service, "visit_confirmations", buildSessionFilter(sessionId)) }
                 runCatching {
                     deleteCollectionByFilter(
@@ -713,7 +713,13 @@ object PocketBaseSyncManager {
                         "from_session_id = $sessionId || to_session_id = $sessionId"
                     )
                 }
-                service.deleteRecord("visit_sessions", PocketBaseIdCodec.toPbId(sessionId))
+                val encodedId = PocketBaseIdCodec.toPbId(sessionId)
+                val directResp = runCatching { service.deleteRecord("visit_sessions", encodedId) }.getOrNull()
+                if (directResp != null && !directResp.isSuccessful && directResp.code() != 404) {
+                    Log.w(TAG, "Gagal hapus visit_sessions/$encodedId: HTTP ${directResp.code()}")
+                }
+                // Fallback: hapus juga record PocketBase dengan ID non-encoded yang memiliki local_id == sessionId
+                runCatching { deleteCollectionByFilter(service, "visit_sessions", "(local_id=$sessionId)") }
             } catch (e: Exception) {
                 Log.e(TAG, "Silent error deleteRemoteVisitSession ke PocketBase", e)
             }
@@ -2834,10 +2840,18 @@ object PocketBaseSyncManager {
         val cleanSchoolId = schoolId.trim().ifBlank { "SRT1-KDR" }
         val filter = buildSchoolFilter(cleanSchoolId)
 
-        runCatching { syncVisitSessionsMerged(service, cleanSchoolId, filter, repository) }
-        runCatching { syncVisitRecordsMerged(service, cleanSchoolId, filter, repository) }
-        runCatching { syncVisitConfirmationsMerged(service, cleanSchoolId, filter, repository) }
-        runCatching { syncVisitSessionSwapsMerged(service, cleanSchoolId, filter, repository) }
+        val mergedDeletionLogs = runCatching {
+            syncDeletionLogsMerged(service, cleanSchoolId, filter, repository, null)
+        }.getOrDefault(repository.getDeletionLogsBySchoolList(cleanSchoolId))
+        val deletedVisitSessionIds = mergedDeletionLogs
+            .filter { it.category.equals(DeletionLog.CATEGORY_VISIT_SESSION, ignoreCase = true) && it.recordId > 0L }
+            .map { it.recordId }
+            .toSet()
+
+        runCatching { syncVisitSessionsMerged(service, cleanSchoolId, filter, repository, deletedVisitSessionIds) }
+        runCatching { syncVisitRecordsMerged(service, cleanSchoolId, filter, repository, deletedVisitSessionIds) }
+        runCatching { syncVisitConfirmationsMerged(service, cleanSchoolId, filter, repository, deletedVisitSessionIds) }
+        runCatching { syncVisitSessionSwapsMerged(service, cleanSchoolId, filter, repository, deletedVisitSessionIds) }
         runCatching { reconcileVisitConfirmationsWithSwaps(service, cleanSchoolId, repository) }
     }
 
@@ -3441,13 +3455,32 @@ object PocketBaseSyncManager {
         service: PocketBaseService,
         cleanSchoolId: String,
         filter: String,
-        repository: HealthRepository
+        repository: HealthRepository,
+        deletedSessionIds: Set<Long> = emptySet()
     ) {
-        val localSessions = repository.getVisitSessionsBySchoolList(cleanSchoolId)
+        val localSessionsAll = repository.getVisitSessionsBySchoolList(cleanSchoolId)
+        val staleLocalSessions = if (deletedSessionIds.isEmpty()) emptyList()
+        else localSessionsAll.filter { it.id in deletedSessionIds }
+        staleLocalSessions.forEach { stale ->
+            runCatching { repository.deleteVisitSession(stale) }
+        }
+        val localSessions = localSessionsAll.filterNot { it.id in deletedSessionIds }
+
         val remoteRes = fetchAllPages { page ->
             service.listVisitSessions(page = page, perPage = 500, filter = filter)
         }
-        val remoteSessions = remoteRes.getOrNull()?.map { it.toDomainModel(cleanSchoolId) } ?: return
+        val remoteDtos = remoteRes.getOrNull() ?: return
+        val remotePairs = remoteDtos.map { dto -> dto.id to dto.toDomainModel(cleanSchoolId) }
+
+        val staleRemotePairs = if (deletedSessionIds.isEmpty()) emptyList()
+        else remotePairs.filter { it.second.id in deletedSessionIds }
+        staleRemotePairs.forEach { (remotePbId, domain) ->
+            if (!remotePbId.isNullOrBlank()) {
+                runCatching { service.deleteRecord("visit_sessions", remotePbId) }
+            }
+            runCatching { service.deleteRecord("visit_sessions", PocketBaseIdCodec.toPbId(domain.id)) }
+        }
+        val remoteSessions = remotePairs.map { it.second }.filterNot { it.id in deletedSessionIds }
 
         val localById = localSessions.associateBy { it.id }
         val remoteById = remoteSessions.associateBy { it.id }
@@ -3477,14 +3510,26 @@ object PocketBaseSyncManager {
         service: PocketBaseService,
         cleanSchoolId: String,
         filter: String,
-        repository: HealthRepository
+        repository: HealthRepository,
+        deletedSessionIds: Set<Long> = emptySet()
     ) {
         val localRecords = repository.getVisitRecordsBySchoolList(cleanSchoolId)
+            .filterNot { it.sessionId in deletedSessionIds }
         val remoteRes = fetchAllPages { page ->
             service.listVisitRecords(page = page, perPage = 500, filter = filter)
         }
         val remoteDtos = remoteRes.getOrNull() ?: return
-        val remoteRecords = remoteDtos.map { it.toDomainModel(cleanSchoolId) }
+        val remoteRecords = remoteDtos
+            .filter { dto ->
+                val domain = dto.toDomainModel(cleanSchoolId)
+                if (domain.sessionId in deletedSessionIds) {
+                    if (!dto.id.isNullOrBlank()) {
+                        runCatching { service.deleteRecord("visit_records", dto.id) }
+                    }
+                    false
+                } else true
+            }
+            .map { it.toDomainModel(cleanSchoolId) }
 
         val localById = localRecords.associateBy { it.id }
         val remoteById = remoteRecords.associateBy { it.id }
@@ -3514,14 +3559,26 @@ object PocketBaseSyncManager {
         service: PocketBaseService,
         cleanSchoolId: String,
         filter: String,
-        repository: HealthRepository
+        repository: HealthRepository,
+        deletedSessionIds: Set<Long> = emptySet()
     ) {
         val localConfirmations = repository.getVisitConfirmationsBySchoolList(cleanSchoolId)
+            .filterNot { it.sessionId in deletedSessionIds }
         val remoteRes = fetchAllPages { page ->
             service.listVisitConfirmations(page = page, perPage = 500, filter = filter)
         }
         val remoteDtos = remoteRes.getOrNull() ?: return
-        val remoteConfirmations = remoteDtos.map { it.toDomainModel(cleanSchoolId) }
+        val remoteConfirmations = remoteDtos
+            .filter { dto ->
+                val domain = dto.toDomainModel(cleanSchoolId)
+                if (domain.sessionId in deletedSessionIds) {
+                    if (!dto.id.isNullOrBlank()) {
+                        runCatching { service.deleteRecord("visit_confirmations", dto.id) }
+                    }
+                    false
+                } else true
+            }
+            .map { it.toDomainModel(cleanSchoolId) }
 
         val localById = localConfirmations.associateBy { it.id }
         val remoteById = remoteConfirmations.associateBy { it.id }
@@ -3551,14 +3608,26 @@ object PocketBaseSyncManager {
         service: PocketBaseService,
         cleanSchoolId: String,
         filter: String,
-        repository: HealthRepository
+        repository: HealthRepository,
+        deletedSessionIds: Set<Long> = emptySet()
     ) {
         val localSwaps = repository.getVisitSessionSwapsBySchoolList(cleanSchoolId)
+            .filterNot { it.fromSessionId in deletedSessionIds || it.toSessionId in deletedSessionIds }
         val remoteRes = fetchAllPages { page ->
             service.listVisitSessionSwaps(page = page, perPage = 500, filter = filter)
         }
         val remoteDtos = remoteRes.getOrNull() ?: return
-        val remoteSwaps = remoteDtos.map { it.toDomainModel(cleanSchoolId) }
+        val remoteSwaps = remoteDtos
+            .filter { dto ->
+                val domain = dto.toDomainModel(cleanSchoolId)
+                if (domain.fromSessionId in deletedSessionIds || domain.toSessionId in deletedSessionIds) {
+                    if (!dto.id.isNullOrBlank()) {
+                        runCatching { service.deleteRecord("visit_session_swaps", dto.id) }
+                    }
+                    false
+                } else true
+            }
+            .map { it.toDomainModel(cleanSchoolId) }
 
         val localById = localSwaps.associateBy { it.id }
         val remoteById = remoteSwaps.associateBy { it.id }
@@ -4272,17 +4341,21 @@ object PocketBaseSyncManager {
             }
 
             // 8. Sinkronkan Sesi, Konfirmasi, Daftar Hadir & Pindah Sesi Kunjungan (visit_sessions, visit_records, visit_confirmations, visit_session_swaps)
+            val deletedVisitSessionIds = mergedDeletionLogs
+                .filter { it.category.equals(DeletionLog.CATEGORY_VISIT_SESSION, ignoreCase = true) && it.recordId > 0L }
+                .map { it.recordId }
+                .toSet()
             runCatching {
-                syncVisitSessionsMerged(service, cleanSchoolId, filter, repository)
+                syncVisitSessionsMerged(service, cleanSchoolId, filter, repository, deletedVisitSessionIds)
             }
             runCatching {
-                syncVisitRecordsMerged(service, cleanSchoolId, filter, repository)
+                syncVisitRecordsMerged(service, cleanSchoolId, filter, repository, deletedVisitSessionIds)
             }
             runCatching {
-                syncVisitConfirmationsMerged(service, cleanSchoolId, filter, repository)
+                syncVisitConfirmationsMerged(service, cleanSchoolId, filter, repository, deletedVisitSessionIds)
             }
             runCatching {
-                syncVisitSessionSwapsMerged(service, cleanSchoolId, filter, repository)
+                syncVisitSessionSwapsMerged(service, cleanSchoolId, filter, repository, deletedVisitSessionIds)
             }
             runCatching {
                 reconcileVisitConfirmationsWithSwaps(service, cleanSchoolId, repository)

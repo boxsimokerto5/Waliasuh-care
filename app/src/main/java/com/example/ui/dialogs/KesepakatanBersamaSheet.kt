@@ -264,12 +264,13 @@ fun KesepakatanBersamaSheet(
                             )
                         )
                         .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
                 ) {
+                    val totalClauses = remember(categories) { categories.sumOf { it.clauses.size } }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         IconButton(
                             onClick = {
@@ -299,7 +300,7 @@ fun KesepakatanBersamaSheet(
                                     if (isEn) "Joint Agreements" else "Kesepakatan Bersama"
                                 },
                                 color = Color.White,
-                                fontSize = 17.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -307,17 +308,20 @@ fun KesepakatanBersamaSheet(
                             Text(
                                 text = if (selectedCategory != null) {
                                     if (isEn) {
-                                        "${selectedCategory.clauses.size} Articles • Tap any article for revision history"
+                                        "${selectedCategory.clauses.size} Articles • Tap for history"
                                     } else {
-                                        "${selectedCategory.clauses.size} Pasal • Ketuk pasal untuk lihat riwayat"
+                                        "${selectedCategory.clauses.size} Pasal • Ketuk untuk riwayat"
                                     }
                                 } else {
-                                    schoolName.ifBlank {
-                                        if (isEn) "School Caregiver Rules" else "Aturan & Kesepakatan Sekolah"
+                                    if (isEn) {
+                                        "${categories.size} Categories • $totalClauses Articles"
+                                    } else {
+                                        "${categories.size} Kategori • $totalClauses Pasal"
                                     }
                                 },
                                 color = Color.White.copy(alpha = 0.88f),
                                 fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -382,63 +386,6 @@ fun KesepakatanBersamaSheet(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = if (isEn) "Close" else "Tutup",
                                 tint = Color.White
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.20f),
-                            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.35f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (canManage) Icons.Default.AdminPanelSettings else Icons.Default.Visibility,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = if (canManage) {
-                                        if (isEn) "Main Admin • Manage Mode" else "Admin Utama • Mode Kelola"
-                                    } else {
-                                        if (isEn) "Caregiver • Read Only" else "Wali Asuh • Mode Baca"
-                                    },
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        val totalClauses = remember(categories) { categories.sumOf { it.clauses.size } }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = if (isEn) {
-                                    "${categories.size} Categories • $totalClauses Articles"
-                                } else {
-                                    "${categories.size} Kategori • $totalClauses Pasal"
-                                },
-                                color = Color.White.copy(alpha = 0.94f),
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -788,83 +735,6 @@ private fun KesepakatanCategoryListView(
                     .fillMaxWidth()
                     .testTag("input_kesepakatan_search_category")
             )
-        }
-
-        if (totalCategoriesCount > 0) {
-            item(key = "kesepakatan_pdf_recap_bar") {
-                Surface(
-                    onClick = onPrintRecapPdf,
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isDark) Color(0xFF2B2148) else LavenderTintLight,
-                    border = BorderStroke(1.dp, if (isDark) Color(0xFF4C3A7A) else LavenderBorderLight),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("btn_kesepakatan_print_recap_banner")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(LavenderMid.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PictureAsPdf,
-                                contentDescription = null,
-                                tint = LavenderMid,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isEn) "Print Joint Agreements Recap (PDF)" else "Cetak Rekap Kesepakatan (PDF)",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDark) Color(0xFFE9D5FF) else LavenderDeep
-                            )
-                            Text(
-                                text = if (isEn) {
-                                    "Save, print, or share official PDF documentation"
-                                } else {
-                                    "Dokumentasikan seluruh pasal berkop sekolah untuk arsip"
-                                },
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = LavenderMid
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Print,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = if (isEn) "PDF" else "Cetak",
-                                    color = Color.White,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         if (categories.isEmpty()) {

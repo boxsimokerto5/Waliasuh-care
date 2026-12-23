@@ -5745,13 +5745,28 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteVisitSession(session: VisitSession, onComplete: () -> Unit = {}) {
         if (!canManageVisitSessions()) {
-            onComplete()
             return
         }
         viewModelScope.launch {
+            val activeSchool = session.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
+            val deletionLog = DeletionLog(
+                id = PocketBaseSyncManager.generateCloudSafeId(),
+                category = DeletionLog.CATEGORY_VISIT_SESSION,
+                studentId = 0L,
+                studentName = session.title.ifBlank { "Sesi Kunjungan" },
+                studentClass = "",
+                recordId = session.id,
+                deletedSummary = session.monthYear,
+                deletedBy = resolveVisitSessionCreatorName(),
+                deletedByUsername = _currentUsername.value.orEmpty(),
+                schoolId = activeSchool,
+                createdAt = System.currentTimeMillis()
+            )
+            repository.insertDeletionLog(deletionLog)
             repository.deleteVisitSession(session)
             onComplete()
             if (!isUnitTestEnvironment()) {
+                PocketBaseSyncManager.uploadSingleDeletionLog(getApplication(), deletionLog)
                 PocketBaseSyncManager.deleteRemoteVisitSession(getApplication(), session.id)
             }
         }
@@ -6552,7 +6567,10 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         _currentUserRole
     ) { logs, profile, role ->
         val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
-        val auditOnly = logs.filter { !it.category.equals(DeletionLog.CATEGORY_PARENT_MESSAGE, ignoreCase = true) }
+        val auditOnly = logs.filter {
+            !it.category.equals(DeletionLog.CATEGORY_PARENT_MESSAGE, ignoreCase = true) &&
+                !it.category.equals(DeletionLog.CATEGORY_VISIT_SESSION, ignoreCase = true)
+        }
         val filtered = if (role == UserRole.SUPERADMIN) {
             auditOnly
         } else {
@@ -6711,6 +6729,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         val peerLogs = newLogs.filter { log ->
             log.id > 0L &&
                 !log.category.equals(DeletionLog.CATEGORY_PARENT_MESSAGE, ignoreCase = true) &&
+                !log.category.equals(DeletionLog.CATEGORY_VISIT_SESSION, ignoreCase = true) &&
                 log.id !in alreadyPushed &&
                 !isDeletionLogByCurrentUser(log)
         }
