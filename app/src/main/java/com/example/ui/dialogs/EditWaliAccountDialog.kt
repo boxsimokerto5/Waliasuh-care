@@ -190,9 +190,7 @@ fun EditWaliAccountDialog(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    val wasAlreadyAnakAdmin = account.isAnakAdminSekolah()
                     val wasAlreadyPinAdmin = account.isAnakAdminPenyematan()
-                    val quotaBlocked = !wasAlreadyAnakAdmin && anakAdminCount >= maxAnakAdmin
                     val quotaPinBlocked = !wasAlreadyPinAdmin && anakAdminPinCount >= maxAnakAdminPin
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -214,16 +212,14 @@ fun EditWaliAccountDialog(
                         )
                         FilterChip(
                             selected = selectedRole.equals(WaliAccount.ROLE_WALI_ANAK_ADMIN, ignoreCase = true),
-                            enabled = !quotaBlocked || selectedRole.equals(WaliAccount.ROLE_WALI_ANAK_ADMIN, ignoreCase = true),
+                            enabled = true,
                             onClick = {
-                                if (!quotaBlocked) {
-                                    selectedRole = WaliAccount.ROLE_WALI_ANAK_ADMIN
-                                }
+                                selectedRole = WaliAccount.ROLE_WALI_ANAK_ADMIN
                             },
                             label = {
                                 Text(
-                                    if (isEn) "Wali + Main Sub-Admin ($anakAdminCount/$maxAnakAdmin)"
-                                    else "Wali + Anak Admin Utama ($anakAdminCount/$maxAnakAdmin)",
+                                    if (isEn) "Wali + Main Sub-Admin ($anakAdminCount)"
+                                    else "Wali + Anak Admin Utama ($anakAdminCount)",
                                     fontSize = 11.sp
                                 )
                             },
@@ -305,12 +301,12 @@ fun EditWaliAccountDialog(
                             color = androidx.compose.ui.graphics.Color(0xFF0F766E),
                             lineHeight = 14.sp
                         )
-                    } else if (quotaBlocked && quotaPinBlocked && selectedRole.equals(WaliAccount.ROLE_WALI, ignoreCase = true)) {
+                    } else if (quotaPinBlocked && selectedRole.equals(WaliAccount.ROLE_WALI, ignoreCase = true)) {
                         Text(
                             text = if (isEn) {
-                                "Both Sub-Admin quotas are full ($anakAdminCount/$maxAnakAdmin Main, $anakAdminPinCount/$maxAnakAdminPin Pin)."
+                                "Task Pin Sub-Admin quota is full ($anakAdminPinCount/$maxAnakAdminPin)."
                             } else {
-                                "Kuota Anak Admin Utama ($anakAdminCount/$maxAnakAdmin) & Penyematan ($anakAdminPinCount/$maxAnakAdminPin) penuh."
+                                "Kuota Anak Admin Penyematan penuh ($anakAdminPinCount/$maxAnakAdminPin)."
                             },
                             fontSize = 10.5.sp,
                             color = MaterialTheme.colorScheme.error,

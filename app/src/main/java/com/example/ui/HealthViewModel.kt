@@ -6417,7 +6417,6 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 .associateBy { it.username.trim().lowercase() }
             val existingByName = existingAccounts
                 .groupBy { it.name.trim().lowercase() }
-            var utamaSlotsUsed = existingAccounts.count { it.isAnakAdminSekolah() }
             var pinSlotsUsed = existingAccounts.count { it.isAnakAdminPenyematan() }
             val stampedAccounts = accountList.map { acc ->
                 val matchedExisting = if (!replace) {
@@ -6433,16 +6432,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 val normalizedRole = when {
                     acc.role.trim().equals(WaliAccount.ROLE_GURU_NGAJI, ignoreCase = true) -> WaliAccount.ROLE_GURU_NGAJI
                     acc.role.trim().equals(WaliAccount.ROLE_PETUGAS_KESEHATAN, ignoreCase = true) -> WaliAccount.ROLE_PETUGAS_KESEHATAN
-                    acc.role.trim().equals(WaliAccount.ROLE_WALI_ANAK_ADMIN, ignoreCase = true) -> {
-                        if (matchedExisting?.isAnakAdminSekolah() == true) {
-                            WaliAccount.ROLE_WALI_ANAK_ADMIN
-                        } else if (utamaSlotsUsed < WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL) {
-                            utamaSlotsUsed++
-                            WaliAccount.ROLE_WALI_ANAK_ADMIN
-                        } else {
-                            WaliAccount.ROLE_WALI
-                        }
-                    }
+                    acc.role.trim().equals(WaliAccount.ROLE_WALI_ANAK_ADMIN, ignoreCase = true) -> WaliAccount.ROLE_WALI_ANAK_ADMIN
                     acc.role.trim().equals(WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN, ignoreCase = true) -> {
                         if (matchedExisting?.isAnakAdminPenyematan() == true) {
                             WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN
@@ -8597,20 +8587,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 trimmedRole.equals(WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN, ignoreCase = true) -> WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN
                 else -> WaliAccount.ROLE_WALI
             }
-            if (normalizedRole == WaliAccount.ROLE_WALI_ANAK_ADMIN) {
-                val existingPinned = repository.getWaliAccountsBySchoolList(tenant)
-                    .count { it.isAnakAdminSekolah() }
-                if (existingPinned >= WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL) {
-                    onError(
-                        if (isEn) {
-                            "Main Sub-Admin quota is full (max ${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} per school). Unpin one first."
-                        } else {
-                            "Kuota Anak Admin Utama penuh (maksimal ${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} Wali Asuh per sekolah). Cabut salah satu terlebih dahulu."
-                        }
-                    )
-                    return@launch
-                }
-            } else if (normalizedRole == WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN) {
+            if (normalizedRole == WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN) {
                 val existingPinAdmins = repository.getWaliAccountsBySchoolList(tenant)
                     .count { it.isAnakAdminPenyematan() }
                 if (existingPinAdmins >= WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL) {
@@ -8692,20 +8669,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 account.role.trim().equals(WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN, ignoreCase = true) -> WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN
                 else -> WaliAccount.ROLE_WALI
             }
-            if (normalizedRole == WaliAccount.ROLE_WALI_ANAK_ADMIN) {
-                val otherPinned = repository.getWaliAccountsBySchoolList(tenant)
-                    .count { it.isAnakAdminSekolah() && it.id != account.id }
-                if (otherPinned >= WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL) {
-                    onError(
-                        if (isEn) {
-                            "Main Sub-Admin quota is full (max ${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} per school). Unpin another Wali Asuh first."
-                        } else {
-                            "Kuota Anak Admin Utama penuh (maksimal ${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} Wali Asuh per sekolah). Cabut sematan akun lain dulu."
-                        }
-                    )
-                    return@launch
-                }
-            } else if (normalizedRole == WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN) {
+            if (normalizedRole == WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN) {
                 val otherPinAdmins = repository.getWaliAccountsBySchoolList(tenant)
                     .count { it.isAnakAdminPenyematan() && it.id != account.id }
                 if (otherPinAdmins >= WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL) {
@@ -8759,20 +8723,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             }
             val tenant = account.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
             val schoolAccounts = repository.getWaliAccountsBySchoolList(tenant)
-            if (normalizedTarget == WaliAccount.ROLE_WALI_ANAK_ADMIN) {
-                val otherUtama = schoolAccounts.count { it.isAnakAdminSekolah() && it.id != account.id }
-                if (otherUtama >= WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL) {
-                    onResult(
-                        false,
-                        if (isEn) {
-                            "Main Sub-Admin quota reached (${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL}/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL}). Unpin one first."
-                        } else {
-                            "Kuota Anak Admin Utama penuh (${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL}/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL}). Cabut salah satu terlebih dahulu."
-                        }
-                    )
-                    return@launch
-                }
-            } else if (normalizedTarget == WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN) {
+            if (normalizedTarget == WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN) {
                 val otherPin = schoolAccounts.count { it.isAnakAdminPenyematan() && it.id != account.id }
                 if (otherPin >= WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL) {
                     onResult(
@@ -8794,9 +8745,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             val totalPinNow = refreshed.count { it.isAnakAdminPenyematan() }
             val msg = when (normalizedTarget) {
                 WaliAccount.ROLE_WALI_ANAK_ADMIN -> if (isEn) {
-                    "${account.name} pinned as Main Sub-Admin ($totalUtamaNow/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL})."
+                    "${account.name} pinned as Main Sub-Admin ($totalUtamaNow active)."
                 } else {
-                    "Fitur Anak Admin Utama disematkan ke ${account.name} ($totalUtamaNow/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL})."
+                    "Fitur Anak Admin Utama disematkan ke ${account.name} ($totalUtamaNow aktif)."
                 }
                 WaliAccount.ROLE_WALI_ANAK_ADMIN_PIN -> if (isEn) {
                     "${account.name} pinned as Task Pin Sub-Admin ($totalPinNow/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})."

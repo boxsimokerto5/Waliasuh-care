@@ -1813,7 +1813,7 @@ fun KelolaAnakAdminDialog(
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = "${schoolProfile.schoolName.ifBlank { activeSchoolId }} • Utama $utamaCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} • Penyematan $pinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL}",
+                            text = "${schoolProfile.schoolName.ifBlank { activeSchoolId }} • Utama $utamaCount • Penyematan $pinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL}",
                             fontSize = 11.sp,
                             color = if (isUtamaTab) Color(0xFF4338CA) else Color(0xFF0F766E),
                             fontWeight = FontWeight.SemiBold
@@ -1828,7 +1828,7 @@ fun KelolaAnakAdminDialog(
                 }
             }
 
-            // Segmented Role Switcher: Anak Admin Utama vs Anak Admin Penyematan (Kuota Terpisah 7/7)
+            // Segmented Role Switcher: Anak Admin Utama (Tanpa Batas) vs Anak Admin Penyematan (Kuota 7)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1849,9 +1849,9 @@ fun KelolaAnakAdminDialog(
                     ) {
                         Text(
                             text = if (isEn) {
-                                "Main Sub-Admin ($utamaCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL})"
+                                "Main Sub-Admin ($utamaCount)"
                             } else {
-                                "Anak Admin Utama ($utamaCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL})"
+                                "Anak Admin Utama ($utamaCount)"
                             },
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -1902,9 +1902,9 @@ fun KelolaAnakAdminDialog(
                 Text(
                     text = if (isUtamaTab) {
                         if (isEn) {
-                            "Main Sub-Admin (Quota ${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL}): stays on normal Wali dashboard, with full permission to change shifts, pin RS/dorm tasks, set leave, and upload/download schedule CSVs."
+                            "Main Sub-Admin (Unlimited): stays on normal Wali dashboard, with full permission to change shifts, pin RS/dorm tasks, set leave, and upload/download schedule CSVs."
                         } else {
-                            "Anak Admin Utama (Kuota ${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL}): tetap login sebagai Wali Asuh biasa, dapat mengganti shift (P1–M3/LP/L), menyematkan tugas RS/Faskes, mengatur izin, serta upload & download CSV jadwal."
+                            "Anak Admin Utama (Tanpa Batas): tetap login sebagai Wali Asuh biasa, dapat mengganti shift (P1–M3/LP/L), menyematkan tugas RS/Faskes, mengatur izin, serta upload & download CSV jadwal."
                         }
                     } else {
                         if (isEn) {
@@ -1961,9 +1961,11 @@ fun KelolaAnakAdminDialog(
                         val isUtama = account.isAnakAdminSekolah()
                         val isPinAdmin = account.isAnakAdminPenyematan()
                         val isPinnedInTab = if (isUtamaTab) isUtama else isPinAdmin
-                        val tabQuotaCount = if (isUtamaTab) utamaCount else pinCount
-                        val tabQuotaMax = if (isUtamaTab) WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL else WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL
-                        val canEnable = isPinnedInTab || tabQuotaCount < tabQuotaMax
+                        val canEnable = if (isUtamaTab) {
+                            true
+                        } else {
+                            isPinnedInTab || pinCount < WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL
+                        }
                         val handleToggle: (Boolean) -> Unit = { checked ->
                             val nextRole = when {
                                 checked && isUtamaTab -> WaliAccount.ROLE_WALI_ANAK_ADMIN

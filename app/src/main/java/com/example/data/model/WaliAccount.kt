@@ -55,7 +55,7 @@ data class WaliAccount(
         const val ROLE_WALI_ANAK_ADMIN_PIN = "WALI_ANAK_ADMIN_PIN"
         const val ROLE_GURU_NGAJI = "GURU_NGAJI"
         const val ROLE_PETUGAS_KESEHATAN = "PETUGAS_KESEHATAN"
-        const val MAX_ANAK_ADMIN_PER_SCHOOL = 7
+        const val MAX_ANAK_ADMIN_PER_SCHOOL = Int.MAX_VALUE // Unlimited Main Sub-Admins
         const val MAX_ANAK_ADMIN_PIN_PER_SCHOOL = 7
     }
 }

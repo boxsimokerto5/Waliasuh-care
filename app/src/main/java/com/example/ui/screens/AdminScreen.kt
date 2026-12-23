@@ -1773,9 +1773,9 @@ fun AdminScreen(
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
                                                         text = if (isEn) {
-                                                            "Schedule Sub-Admins (Main $anakAdminCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} • Pin $anakAdminPinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})"
+                                                            "Schedule Sub-Admins (Main $anakAdminCount • Pin $anakAdminPinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})"
                                                         } else {
-                                                            "Anak Admin Jadwal (Utama $anakAdminCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} • Penyematan $anakAdminPinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})"
+                                                            "Anak Admin Jadwal (Utama $anakAdminCount • Penyematan $anakAdminPinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})"
                                                         },
                                                         fontSize = 11.5.sp,
                                                         fontWeight = FontWeight.Bold,
@@ -1783,9 +1783,9 @@ fun AdminScreen(
                                                     )
                                                     Text(
                                                         text = if (isEn) {
-                                                            "Separate quotas: up to ${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} Main (shifts & CSV) & ${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL} Task Pin (extra tasks & RS/Faskes only)."
+                                                            "Main Sub-Admin is unlimited (shifts & CSV). Task Pin Sub-Admin is max ${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL} (extra tasks & RS/Faskes only)."
                                                         } else {
-                                                            "Kuota terpisah: maks. ${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} Admin Utama (shift & CSV) & ${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL} Admin Penyematan (khusus Tugas Tambahan & Jaga RS/Faskes)."
+                                                            "Admin Utama tanpa batas (shift & CSV). Admin Penyematan maks. ${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL} (khusus Tugas Tambahan & Jaga RS/Faskes)."
                                                         },
                                                         fontSize = 10.5.sp,
                                                         color = Color(0xFF3730A3),
@@ -3648,9 +3648,9 @@ fun AdminScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = if (isEn) {
-                                                    "Sub-Admins (Main $anakAdminCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} • Pin $anakAdminPinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})"
+                                                    "Sub-Admins (Main $anakAdminCount • Pin $anakAdminPinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})"
                                                 } else {
-                                                    "Anak Admin Jadwal (Utama $anakAdminCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL} • Pin $anakAdminPinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})"
+                                                    "Anak Admin Jadwal (Utama $anakAdminCount • Pin $anakAdminPinCount/${WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL})"
                                                 },
                                                 fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -6213,9 +6213,9 @@ fun WaliAccountCardItem(
                     }
                 }
 
-                // Tombol Penyematan Fitur Anak Admin Utama & Anak Admin Penyematan (Kuota Terpisah 7/7)
+                // Tombol Penyematan Fitur Anak Admin Utama (Tanpa Batas) & Anak Admin Penyematan (Kuota Maks. 7)
                 if (!account.isSpecialPortalRole()) {
-                    val canPinMoreUtama = isAnakAdmin || anakAdminCount < WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL
+                    val canPinMoreUtama = true
                     val canPinMorePin = isAnakAdminPin || anakAdminPinCount < WaliAccount.MAX_ANAK_ADMIN_PIN_PER_SCHOOL
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
@@ -6244,10 +6244,10 @@ fun WaliAccountCardItem(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = when {
-                                    isAnakAdmin && isEn -> "Unpin Main Sub-Admin ($anakAdminCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL})"
-                                    isAnakAdmin -> "Anak Admin Utama Aktif • Cabut ($anakAdminCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL})"
-                                    isEn -> "Pin as Main Sub-Admin ($anakAdminCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL})"
-                                    else -> "Sematkan Anak Admin Utama ($anakAdminCount/${WaliAccount.MAX_ANAK_ADMIN_PER_SCHOOL})"
+                                    isAnakAdmin && isEn -> "Unpin Main Sub-Admin ($anakAdminCount)"
+                                    isAnakAdmin -> "Anak Admin Utama Aktif • Cabut ($anakAdminCount)"
+                                    isEn -> "Pin as Main Sub-Admin ($anakAdminCount)"
+                                    else -> "Sematkan Anak Admin Utama ($anakAdminCount)"
                                 },
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold
