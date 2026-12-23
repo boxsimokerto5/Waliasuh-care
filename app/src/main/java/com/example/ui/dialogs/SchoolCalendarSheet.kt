@@ -52,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -236,25 +237,40 @@ fun SchoolCalendarSheet(
                 ) {
                     // 1. Compact Header Banner + Action Pills
                     item {
-                        Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
+                        ) {
                             Image(
-                                painter = painterResource(id = R.drawable.img_admin_home_mountain_school),
+                                painter = painterResource(id = R.drawable.img_calendar_students_banner),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
+                                alignment = BiasAlignment(0f, 0.22f),
                                 modifier = Modifier
                                     .matchParentSize()
-                                    .alpha(if (isDarkSurface) 0.14f else 0.22f)
+                                    .alpha(if (isDarkSurface) 0.28f else 0.52f)
                             )
                             Box(
                                 modifier = Modifier
                                     .matchParentSize()
                                     .background(
                                         Brush.verticalGradient(
-                                            colors = listOf(
-                                                pageBg.copy(alpha = 0.24f),
-                                                pageBg.copy(alpha = 0.68f),
-                                                pageBg
-                                            )
+                                            colors = if (isDarkSurface) {
+                                                listOf(
+                                                    pageBg.copy(alpha = 0.34f),
+                                                    pageBg.copy(alpha = 0.58f),
+                                                    pageBg.copy(alpha = 0.86f),
+                                                    pageBg
+                                                )
+                                            } else {
+                                                listOf(
+                                                    pageBg.copy(alpha = 0.14f),
+                                                    pageBg.copy(alpha = 0.36f),
+                                                    pageBg.copy(alpha = 0.72f),
+                                                    pageBg
+                                                )
+                                            }
                                         )
                                     )
                             )
@@ -263,7 +279,7 @@ fun SchoolCalendarSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Top))
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 // Top Bar: Hari Ini | KALENDER SEKOLAH & JAWA | + <-
@@ -415,7 +431,7 @@ fun SchoolCalendarSheet(
                                     text = activeSchoolDisplayName.uppercase(),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
