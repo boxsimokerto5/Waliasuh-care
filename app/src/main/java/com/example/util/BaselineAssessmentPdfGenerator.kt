@@ -7,7 +7,6 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
-import android.os.Environment
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -309,7 +308,7 @@ object BaselineAssessmentPdfGenerator {
             doc.finishPage(page)
 
             val safeName = student.name.replace(Regex("[^A-Za-z0-9]+"), "_").trim('_').ifBlank { "Siswa" }
-            val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: context.filesDir
+            val dir = File(context.cacheDir, "pdfs").apply { mkdirs() }
             val outFile = File(dir, "Asesmen_Awal_${safeName}.pdf")
             FileOutputStream(outFile).use { doc.writeTo(it) }
             doc.close()
