@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +70,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -378,7 +380,30 @@ fun InfoPentingFeedSheet(
                         }
                     }
                 } else {
+                    val feedListState = rememberLazyListState()
+                    val activeVideoPostId by remember(filteredPosts) {
+                        derivedStateOf {
+                            val layoutInfo = feedListState.layoutInfo
+                            val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+                            val videoIds = filteredPosts
+                                .asSequence()
+                                .filter { it.mediaType.equals(InfoPentingHelper.MEDIA_VIDEO, ignoreCase = true) }
+                                .map { it.id }
+                                .toHashSet()
+                            layoutInfo.visibleItemsInfo
+                                .filter { item ->
+                                    val keyId = item.key as? Long
+                                    keyId != null && keyId in videoIds
+                                }
+                                .minByOrNull { item ->
+                                    kotlin.math.abs((item.offset + item.size / 2) - viewportCenter)
+                                }
+                                ?.key as? Long
+                        }
+                    }
+
                     LazyColumn(
+                        state = feedListState,
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("list_info_penting_posts"),
@@ -397,12 +422,17 @@ fun InfoPentingFeedSheet(
                             val commentsCount = remember(comments, post.id) {
                                 InfoPentingHelper.countActiveCommentsForPost(comments, post.id)
                             }
+                            val isVideoActiveInFeed =
+                                activeVideoPostId == post.id &&
+                                    fullscreenVideoPost == null &&
+                                    activeCommentsPost == null
                             InfoPentingPostCard(
                                 post = post,
                                 reactionSummary = summary,
                                 commentsCount = commentsCount,
                                 isAnakSuperAdmin = isAnakSuperAdmin,
                                 isEn = isEn,
+                                isVideoActiveInFeed = isVideoActiveInFeed,
                                 onTogglePin = { onTogglePinPost(post) },
                                 onRequestDelete = { postPendingDelete = post },
                                 onToggleReaction = { type -> onToggleReaction(post, type) },
@@ -495,6 +525,7 @@ private fun InfoPentingPostCard(
     commentsCount: Int,
     isAnakSuperAdmin: Boolean,
     isEn: Boolean,
+    isVideoActiveInFeed: Boolean = false,
     onTogglePin: () -> Unit,
     onRequestDelete: () -> Unit,
     onToggleReaction: (String) -> Unit,
@@ -734,6 +765,9 @@ private fun InfoPentingPostCard(
                         fallbackUrl = post.fallbackMediaUrl,
                         title = post.title.ifBlank { post.mediaName },
                         isEn = isEn,
+                        autoPlay = true,
+                        isActiveInFeed = isVideoActiveInFeed,
+                        loopPlayback = true,
                         onOpenFullscreen = onOpenFullscreenVideo
                     )
                 }

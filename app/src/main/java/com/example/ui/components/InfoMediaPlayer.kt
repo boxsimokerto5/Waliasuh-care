@@ -7,6 +7,9 @@ import android.os.Build
 import android.view.TextureView
 import android.widget.Toast
 import androidx.annotation.OptIn
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,6 +17,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,15 +37,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -51,6 +56,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -86,6 +92,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import coil.compose.AsyncImage
@@ -119,6 +126,19 @@ fun openInfoDocumentOrLink(context: Context, rawUrl: String, isEn: Boolean) {
     }
 }
 
+private fun computeDisplayAspectRatio(videoSize: VideoSize): Float? {
+    if (videoSize.width <= 0 || videoSize.height <= 0) return null
+    val par = if (videoSize.pixelWidthHeightRatio > 0f) videoSize.pixelWidthHeightRatio else 1f
+    val rawW = videoSize.width.toFloat() * par
+    val rawH = videoSize.height.toFloat()
+    val rot = ((videoSize.unappliedRotationDegrees % 360) + 360) % 360
+    val isRotated = rot == 90 || rot == 270
+    val displayW = if (isRotated) rawH else rawW
+    val displayH = if (isRotated) rawW else rawH
+    if (displayW <= 0f || displayH <= 0f) return null
+    return (displayW / displayH).coerceIn(0.45f, 2.4f)
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 fun InfoVideoPlayerCard(
@@ -128,13 +148,18 @@ fun InfoVideoPlayerCard(
     title: String,
     isEn: Boolean,
     onOpenFullscreen: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    autoPlay: Boolean = true,
+    isActiveInFeed: Boolean = true,
+    loopPlayback: Boolean = true
 ) {
     val isRobolectric = remember {
         Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
     }
-    var isPlaying by remember(postId, primaryUrl) { mutableStateOf(false) }
-    var isMuted by remember(postId) { mutableStateOf(false) }
+    var isPlaying by remember(postId, primaryUrl) { mutableStateOf(autoPlay && isActiveInFeed) }
+    var isMuted by remember(postId) { mutableStateOf(autoPlay) }
+    var userPausedManually by remember(postId, primaryUrl) { mutableStateOf(false) }
+    var videoAspectRatio by remember(postId, primaryUrl) { mutableFloatStateOf(16f / 9f) }
     var durationMs by remember(postId, primaryUrl) { mutableLongStateOf(0L) }
     var positionMs by remember(postId, primaryUrl) { mutableLongStateOf(0L) }
     var hasRenderedFrame by remember(postId, primaryUrl) { mutableStateOf(false) }
@@ -258,11 +283,20 @@ fun InfoVideoPlayerCard(
         return
     }
 
-    DisposableEffect(lifecycleOwner, exoPlayer) {
+    DisposableEffect(lifecycleOwner, exoPlayer, autoPlay, isActiveInFeed, userPausedManually) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                exoPlayer.pause()
-                isPlaying = false
+            when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    exoPlayer.pause()
+                    isPlaying = false
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (autoPlay && isActiveInFeed && !userPausedManually) {
+                        exoPlayer.playWhenReady = true
+                        exoPlayer.play()
+                    }
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -271,10 +305,17 @@ fun InfoVideoPlayerCard(
         }
     }
 
-    DisposableEffect(exoPlayer) {
+    DisposableEffect(exoPlayer, loopPlayback) {
+        exoPlayer.repeatMode = if (loopPlayback) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 hasRenderedFrame = true
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                computeDisplayAspectRatio(videoSize)?.let { ratio ->
+                    videoAspectRatio = ratio
+                }
             }
 
             override fun onIsPlayingChanged(playingNow: Boolean) {
@@ -285,7 +326,7 @@ fun InfoVideoPlayerCard(
                 if (playbackState == Player.STATE_READY) {
                     durationMs = exoPlayer.duration.coerceAtLeast(0L)
                     hasError = false
-                } else if (playbackState == Player.STATE_ENDED) {
+                } else if (playbackState == Player.STATE_ENDED && !loopPlayback) {
                     isPlaying = false
                     exoPlayer.seekTo(0L)
                     exoPlayer.pause()
@@ -314,9 +355,19 @@ fun InfoVideoPlayerCard(
         if (activeUrl.isNotBlank()) {
             hasError = false
             hasRenderedFrame = false
+            exoPlayer.repeatMode = if (loopPlayback) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             exoPlayer.setMediaItem(MediaItem.fromUri(activeUrl))
             exoPlayer.prepare()
-            exoPlayer.playWhenReady = false
+            exoPlayer.playWhenReady = autoPlay && isActiveInFeed && !userPausedManually
+        }
+    }
+
+    LaunchedEffect(exoPlayer, isActiveInFeed, autoPlay, userPausedManually) {
+        if (isActiveInFeed && autoPlay && !userPausedManually) {
+            exoPlayer.playWhenReady = true
+            exoPlayer.play()
+        } else if (!isActiveInFeed) {
+            exoPlayer.pause()
         }
     }
 
@@ -328,176 +379,266 @@ fun InfoVideoPlayerCard(
         while (true) {
             positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
             if (exoPlayer.duration > 0L) durationMs = exoPlayer.duration
-            delay(if (isPlaying) 300L else 900L)
+            delay(if (isPlaying) 250L else 800L)
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF0F172A))
+            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessLow))
             .testTag("info_video_player_card_$postId")
     ) {
-        AndroidView(
-            factory = { ctx ->
-                TextureView(ctx).apply {
-                    isOpaque = false
-                    exoPlayer.setVideoTextureView(this)
-                }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+        val maxVideoHeight = 520.dp
+        val minVideoHeight = 160.dp
+        val safeRatio = videoAspectRatio.coerceIn(0.45f, 2.4f)
+        val naturalHeight = maxWidth / safeRatio
+        val containerHeight = naturalHeight.coerceIn(minVideoHeight, maxVideoHeight)
+        val videoSurfaceWidth = if (naturalHeight > maxVideoHeight) maxVideoHeight * safeRatio else maxWidth
+        val videoSurfaceHeight = if (naturalHeight > maxVideoHeight) maxVideoHeight else naturalHeight
 
-        if (!hasRenderedFrame) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(containerHeight)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF0B1120)),
+            contentAlignment = Alignment.Center
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    TextureView(ctx).apply {
+                        isOpaque = false
+                        exoPlayer.setVideoTextureView(this)
+                    }
+                },
+                modifier = Modifier
+                    .width(videoSurfaceWidth)
+                    .height(videoSurfaceHeight)
+            )
+
+            if (!hasRenderedFrame) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF0F172A), Color(0xFF0F766E), Color(0xFF0284C7))
+                            )
+                        )
+                )
+            }
+
+            // Center Play / Pause Tap Area (ala TikTok: bersih saat sedang berputar)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF0F172A), Color(0xFF0F766E), Color(0xFF0284C7))
-                        )
-                    )
-            )
-        }
-
-        // Center Play / Pause Tap Button
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable {
-                    if (isPlaying) {
-                        exoPlayer.pause()
-                    } else {
-                        exoPlayer.play()
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            if (!isPlaying || !hasRenderedFrame) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.62f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .size(56.dp)
-                        .testTag("btn_video_play_pause_$postId")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        if (hasError) {
-            Surface(
-                color = Color(0xCC991B1B),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 10.dp)
-            ) {
-                Text(
-                    text = if (isEn) "Unable to stream video" else "Gagal memuat video",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-        }
-
-        // Bottom Controls Bar (Play/Pause, Seekbar, Time, Mute, Fullscreen)
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
-                    )
-                )
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-        ) {
-            val maxDur = durationMs.coerceAtLeast(1L).toFloat()
-            Slider(
-                value = positionMs.toFloat().coerceIn(0f, maxDur),
-                onValueChange = { target ->
-                    positionMs = target.toLong()
-                    exoPlayer.seekTo(target.toLong())
-                },
-                valueRange = 0f..maxDur,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color(0xFF2DD4BF),
-                    activeTrackColor = Color(0xFF2DD4BF),
-                    inactiveTrackColor = Color.White.copy(alpha = 0.32f)
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(22.dp)
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            if (isPlaying) exoPlayer.pause() else exoPlayer.play()
-                        },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Text(
-                        text = "${formatVideoDurationMs(positionMs)} / ${formatVideoDurationMs(durationMs)}",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { isMuted = !isMuted },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = if (isMuted) "Unmute" else "Mute",
-                            tint = Color.White,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
+                    .clickable {
+                        if (isPlaying) {
+                            userPausedManually = true
                             exoPlayer.pause()
-                            onOpenFullscreen()
-                        },
+                        } else {
+                            userPausedManually = false
+                            exoPlayer.playWhenReady = true
+                            exoPlayer.play()
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (!isPlaying) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.58f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
                         modifier = Modifier
-                            .size(34.dp)
-                            .testTag("btn_video_fullscreen_$postId")
+                            .size(58.dp)
+                            .testTag("btn_video_play_pause_$postId")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Fullscreen,
-                            contentDescription = "Fullscreen",
-                            tint = Color.White,
-                            modifier = Modifier.size(19.dp)
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = if (isEn) "Play" else "Putar",
+                                tint = Color.White,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Top-right quick mute/unmute pill & loop badge saat video berputar otomatis
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (loopPlayback && isPlaying) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.Black.copy(alpha = 0.52f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Repeat,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = if (isEn) "Loop" else "Ulang",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+                if (isMuted) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.Black.copy(alpha = 0.6f),
+                        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { isMuted = false }
+                            .testTag("btn_video_unmute_badge_$postId")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.VolumeOff,
+                                contentDescription = if (isEn) "Unmute video" else "Nyalakan suara",
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = if (isEn) "Tap for sound" else "Suara",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (hasError) {
+                Surface(
+                    color = Color(0xCC991B1B),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 10.dp)
+                ) {
+                    Text(
+                        text = if (isEn) "Unable to stream video" else "Gagal memuat video",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // Bottom Controls Bar (Play/Pause, Seekbar, Time, Mute, Fullscreen)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
                         )
+                    )
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                val maxDur = durationMs.coerceAtLeast(1L).toFloat()
+                Slider(
+                    value = positionMs.toFloat().coerceIn(0f, maxDur),
+                    onValueChange = { target ->
+                        positionMs = target.toLong()
+                        exoPlayer.seekTo(target.toLong())
+                    },
+                    valueRange = 0f..maxDur,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color(0xFF2DD4BF),
+                        activeTrackColor = Color(0xFF2DD4BF),
+                        inactiveTrackColor = Color.White.copy(alpha = 0.32f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(22.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (isPlaying) {
+                                    userPausedManually = true
+                                    exoPlayer.pause()
+                                } else {
+                                    userPausedManually = false
+                                    exoPlayer.playWhenReady = true
+                                    exoPlayer.play()
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = "${formatVideoDurationMs(positionMs)} / ${formatVideoDurationMs(durationMs)}",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { isMuted = !isMuted },
+                            modifier = Modifier.testTag("btn_video_mute_$postId")
+                        ) {
+                            Icon(
+                                imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = if (isMuted) "Unmute" else "Mute",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                exoPlayer.pause()
+                                onOpenFullscreen()
+                            },
+                            modifier = Modifier.testTag("btn_video_fullscreen_$postId")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Fullscreen,
+                                contentDescription = "Fullscreen",
+                                tint = Color.White,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -527,6 +668,7 @@ fun FullscreenVideoPlayerDialog(
         )
         val safeInsets = rememberEdgeToEdgeDialogSafeInsets()
         val context = LocalContext.current
+        val lifecycleOwner = LocalLifecycleOwner.current
         val isRobolectric = remember { Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }
         var activeUrl by remember(primaryUrl, fallbackUrl) {
             mutableStateOf(primaryUrl.ifBlank { fallbackUrl })
@@ -534,6 +676,7 @@ fun FullscreenVideoPlayerDialog(
         var triedFallback by remember(primaryUrl, fallbackUrl) { mutableStateOf(false) }
         var isPlaying by remember { mutableStateOf(true) }
         var isMuted by remember { mutableStateOf(false) }
+        var videoAspectRatio by remember(primaryUrl) { mutableFloatStateOf(16f / 9f) }
         var durationMs by remember { mutableLongStateOf(0L) }
         var positionMs by remember { mutableLongStateOf(0L) }
 
@@ -542,8 +685,28 @@ fun FullscreenVideoPlayerDialog(
         }
 
         if (exoPlayer != null) {
+            DisposableEffect(lifecycleOwner, exoPlayer) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                        exoPlayer.pause()
+                        isPlaying = false
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
+            }
+
             DisposableEffect(exoPlayer) {
+                exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
                 val listener = object : Player.Listener {
+                    override fun onVideoSizeChanged(videoSize: VideoSize) {
+                        computeDisplayAspectRatio(videoSize)?.let { ratio ->
+                            videoAspectRatio = ratio
+                        }
+                    }
+
                     override fun onIsPlayingChanged(playingNow: Boolean) {
                         isPlaying = playingNow
                     }
@@ -570,6 +733,7 @@ fun FullscreenVideoPlayerDialog(
 
             LaunchedEffect(exoPlayer, activeUrl) {
                 if (activeUrl.isNotBlank()) {
+                    exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
                     exoPlayer.setMediaItem(MediaItem.fromUri(activeUrl))
                     exoPlayer.prepare()
                     exoPlayer.playWhenReady = true
@@ -584,7 +748,7 @@ fun FullscreenVideoPlayerDialog(
                 while (true) {
                     positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                     if (exoPlayer.duration > 0L) durationMs = exoPlayer.duration
-                    delay(350L)
+                    delay(300L)
                 }
             }
         }
@@ -593,7 +757,11 @@ fun FullscreenVideoPlayerDialog(
             modifier = Modifier.fillMaxSize(),
             color = Color.Black
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val safeRatio = videoAspectRatio.coerceIn(0.45f, 2.4f)
+                val fitWidth = if (maxWidth / maxHeight > safeRatio) maxHeight * safeRatio else maxWidth
+                val fitHeight = if (maxWidth / maxHeight > safeRatio) maxHeight else maxWidth / safeRatio
+
                 if (exoPlayer != null) {
                     AndroidView(
                         factory = { ctx ->
@@ -602,7 +770,10 @@ fun FullscreenVideoPlayerDialog(
                                 exoPlayer.setVideoTextureView(this)
                             }
                         },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .width(fitWidth)
+                            .height(fitHeight)
                     )
                 } else {
                     Icon(
@@ -613,6 +784,38 @@ fun FullscreenVideoPlayerDialog(
                             .size(64.dp)
                             .align(Alignment.Center)
                     )
+                }
+
+                // Tap surface to pause/resume
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable {
+                            if (exoPlayer != null) {
+                                if (isPlaying) exoPlayer.pause() else exoPlayer.play()
+                            } else {
+                                isPlaying = !isPlaying
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!isPlaying) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.58f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
+                            modifier = Modifier.size(64.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = if (isEn) "Play" else "Putar",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // Top Bar

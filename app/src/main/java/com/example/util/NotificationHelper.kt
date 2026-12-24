@@ -1,6 +1,7 @@
 package com.example.util
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -8,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -22,10 +25,12 @@ object NotificationHelper {
     const val CHANNEL_ID_HEALTH_ALERT = "channel_wali_asuh_health"
     const val CHANNEL_ID_PARENT_PORTAL = "channel_parent_portal_updates"
     const val CHANNEL_ID_WALI_CARE = "channel_wali_asuh_updates"
+    const val CHANNEL_ID_INFO_PENTING = "channel_wali_info_penting_urgent"
     const val EXTRA_PARENT_TAB = "EXTRA_PARENT_TAB"
     const val EXTRA_OPEN_PARENT_NOTIFS = "EXTRA_OPEN_PARENT_NOTIFS"
     const val EXTRA_WALI_OPEN_NOTIFS = "EXTRA_WALI_OPEN_NOTIFS"
     const val EXTRA_WALI_NOTIF_CATEGORY = "EXTRA_WALI_NOTIF_CATEGORY"
+    const val EXTRA_OPEN_INFO_PENTING = "EXTRA_OPEN_INFO_PENTING"
 
     /**
      * Memastikan Notification Channel terdaftar di sistem Android (Android 8.0 Oreo ke atas).
@@ -96,6 +101,44 @@ object NotificationHelper {
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 300, 140, 300)
                 setShowBadge(true)
+            }
+            val notificationManager: NotificationManager? =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            notificationManager?.createNotificationChannel(channel)
+        }
+    }
+
+    /**
+     * Memastikan Notification Channel khusus Info-Info Penting terdaftar dengan tingkat prioritas tertinggi
+     * (IMPORTANCE_HIGH, suara & getar, tampil di layar kunci) agar selalu muncul sebagai heads-up banner di atas.
+     */
+    fun createInfoPentingNotificationChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val isEn = AppLanguageManager.getLanguage(context) == com.example.util.i18n.AppLanguage.ENGLISH
+            val name = if (isEn) "Important Info (High Priority)" else "Info-Info Penting (Prioritas Tinggi)"
+            val desc = if (isEn) {
+                "Urgent head-up alerts for new official broadcasts in Important Info."
+            } else {
+                "Peringatan melayang (heads-up) prioritas tinggi untuk pesan baru di saluran Info-Info Penting."
+            }
+            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val audioAttrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val channel = NotificationChannel(
+                CHANNEL_ID_INFO_PENTING,
+                name,
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = desc
+                enableLights(true)
+                lightColor = Color.parseColor("#0D9488")
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 350, 150, 350, 150, 350)
+                setShowBadge(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(soundUri, audioAttrs)
             }
             val notificationManager: NotificationManager? =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -544,6 +587,144 @@ object NotificationHelper {
             }
         } catch (e: Exception) {
             Log.e("NotificationHelper", "Failed to show wali portal update notification", e)
+        }
+    }
+
+    /**
+     * Menampilkan notifikasi bilah atas Android tingkat tinggi (heads-up) khusus untuk pesan baru
+     * di saluran Info-Info Penting agar tidak tertimpa notifikasi lain dan langsung membuka saluran saat diketuk.
+     */
+    fun showInfoPentingHighPriorityNotification(
+        context: Context,
+        schoolName: String,
+        items: List<WaliNotificationItem>
+    ) {
+        if (items.isEmpty()) return
+        try {
+            val isEn = AppLanguageManager.getLanguage(context) == com.example.util.i18n.AppLanguage.ENGLISH
+            createInfoPentingNotificationChannel(context)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val permission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                )
+                if (permission != PackageManager.PERMISSION_GRANTED) {
+                    Log.w("NotificationHelper", "POST_NOTIFICATIONS not granted for Info Penting")
+                    return
+                }
+            }
+
+            val ordered = items.sortedByDescending { it.timestamp }
+            val schoolBadge = if (schoolName.isNotBlank()) "[$schoolName] " else ""
+            val largeIconBitmap = try {
+                android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.logo_sr_care)
+            } catch (_: Exception) {
+                null
+            }
+            val pendingIntentFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+            if (ordered.size <= 3) {
+                ordered.forEach { item ->
+                    val notifId = 8200 + (item.key.hashCode() and 0x0FFF)
+                    val intent = Intent(context, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        putExtra(EXTRA_OPEN_INFO_PENTING, true)
+                        putExtra(EXTRA_WALI_NOTIF_CATEGORY, WaliNotifCategory.INFO_PENTING.key)
+                    }
+                    val pendingIntent = PendingIntent.getActivity(
+                        context,
+                        notifId,
+                        intent,
+                        pendingIntentFlags
+                    )
+                    val title = "$schoolBadge${if (isEn) item.titleEn else item.titleId}"
+                    val body = if (isEn) item.bodyEn else item.bodyId
+                    val hint = if (isEn) item.detailHintEn else item.detailHintId
+                    val fullText = if (hint.isNotBlank()) "$body\n$hint" else body
+
+                    val builder = NotificationCompat.Builder(context, CHANNEL_ID_INFO_PENTING)
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .apply {
+                            if (largeIconBitmap != null) setLargeIcon(largeIconBitmap)
+                        }
+                        .setColor(0xFF0D9488.toInt())
+                        .setSubText(if (isEn) "HIGH PRIORITY • IMPORTANT INFO" else "PRIORITAS TINGGI • INFO PENTING")
+                        .setContentTitle(title)
+                        .setContentText(body)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(fullText))
+                        .setPriority(NotificationCompat.PRIORITY_MAX)
+                        .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                        .setSound(soundUri)
+                        .setVibrate(longArrayOf(0, 350, 150, 350, 150, 350))
+                        .setDefaults(NotificationCompat.DEFAULT_ALL)
+                        .setOnlyAlertOnce(false)
+                        .setAutoCancel(true)
+                        .setContentIntent(pendingIntent)
+
+                    NotificationManagerCompat.from(context).notify(notifId, builder.build())
+                }
+            } else {
+                val notifId = 8199
+                val intent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(EXTRA_OPEN_INFO_PENTING, true)
+                    putExtra(EXTRA_WALI_NOTIF_CATEGORY, WaliNotifCategory.INFO_PENTING.key)
+                }
+                val pendingIntent = PendingIntent.getActivity(
+                    context,
+                    notifId,
+                    intent,
+                    pendingIntentFlags
+                )
+                val summaryTitle = if (isEn) {
+                    "$schoolBadge${ordered.size} New Important Info Posts"
+                } else {
+                    "$schoolBadge${ordered.size} Pesan Baru di Info-Info Penting"
+                }
+                val topBody = if (isEn) ordered.first().titleEn else ordered.first().titleId
+                val inboxStyle = NotificationCompat.InboxStyle()
+                    .setBigContentTitle(summaryTitle)
+                    .setSummaryText(if (isEn) "Tap to open Important Info" else "Ketuk untuk buka Info-Info Penting")
+                ordered.take(5).forEach { item ->
+                    inboxStyle.addLine("! ${if (isEn) item.titleEn else item.titleId}")
+                }
+                if (ordered.size > 5) {
+                    inboxStyle.addLine(
+                        if (isEn) "+${ordered.size - 5} more broadcasts..." else "+${ordered.size - 5} pesan lainnya..."
+                    )
+                }
+                val builder = NotificationCompat.Builder(context, CHANNEL_ID_INFO_PENTING)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .apply {
+                        if (largeIconBitmap != null) setLargeIcon(largeIconBitmap)
+                    }
+                    .setColor(0xFF0D9488.toInt())
+                    .setSubText(if (isEn) "HIGH PRIORITY • IMPORTANT INFO" else "PRIORITAS TINGGI • INFO PENTING")
+                    .setContentTitle(summaryTitle)
+                    .setContentText(topBody)
+                    .setStyle(inboxStyle)
+                    .setNumber(ordered.size)
+                    .setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setSound(soundUri)
+                    .setVibrate(longArrayOf(0, 350, 150, 350, 150, 350))
+                    .setDefaults(NotificationCompat.DEFAULT_ALL)
+                    .setOnlyAlertOnce(false)
+                    .setAutoCancel(true)
+                    .setContentIntent(pendingIntent)
+
+                NotificationManagerCompat.from(context).notify(notifId, builder.build())
+            }
+        } catch (e: Exception) {
+            Log.e("NotificationHelper", "Failed to show Info Penting high priority notification", e)
         }
     }
 

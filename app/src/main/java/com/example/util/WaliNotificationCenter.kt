@@ -339,11 +339,22 @@ object WaliNotificationCenter {
                 saveStringSet(prefs, pushedKeysKey, updatedPushed)
 
                 if (triggerSystemNotification && isSystemAlertsEnabled(context)) {
-                    NotificationHelper.showWaliPortalUpdateNotification(
-                        context = context,
-                        schoolName = snapshot.schoolShortName,
-                        items = brandNewForPush
-                    )
+                    val newInfoPenting = brandNewForPush.filter { it.category == WaliNotifCategory.INFO_PENTING }
+                    val otherNewAlerts = brandNewForPush.filter { it.category != WaliNotifCategory.INFO_PENTING }
+                    if (newInfoPenting.isNotEmpty()) {
+                        NotificationHelper.showInfoPentingHighPriorityNotification(
+                            context = context,
+                            schoolName = snapshot.schoolShortName,
+                            items = newInfoPenting
+                        )
+                    }
+                    if (otherNewAlerts.isNotEmpty()) {
+                        NotificationHelper.showWaliPortalUpdateNotification(
+                            context = context,
+                            schoolName = snapshot.schoolShortName,
+                            items = otherNewAlerts
+                        )
+                    }
                 }
             }
         }
@@ -356,6 +367,70 @@ object WaliNotificationCenter {
                 .thenBy { it.priority.rank }
                 .thenByDescending { it.timestamp }
         )
+    }
+
+    /**
+     * Evaluasi ringan khusus postingan Info-Info Penting (untuk sinkronisasi latar belakang WorkManager).
+     * Berbagi state `pushed_keys_$scope` dengan `evaluateAndNotify` agar tidak terjadi notifikasi ganda.
+     */
+    fun evaluateInfoPentingOnlyAndNotify(
+        context: Context,
+        schoolId: String,
+        schoolShortName: String,
+        username: String,
+        waliName: String,
+        infoPentingPosts: List<InfoPentingPost>,
+        lastInfoPentingReadAt: Long
+    ) {
+        if (!isSystemAlertsEnabled(context)) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val scope = scopeKey(schoolId, username, waliName)
+        val pushedKeysKey = "pushed_keys_$scope"
+        val baselineReadyKey = "push_baseline_ready_$scope"
+
+        val candidates = infoPentingPosts
+            .filter { !it.isDeleted && it.createdAt > lastInfoPentingReadAt }
+            .sortedByDescending { it.createdAt }
+            .map { post ->
+                val headline = post.title.ifBlank { post.content.take(48) }.ifBlank { "Siaran Baru" }
+                val excerpt = post.content.ifBlank { "Lampiran media / tautan resmi" }
+                WaliNotificationItem(
+                    key = "INFO:${post.id}",
+                    category = WaliNotifCategory.INFO_PENTING,
+                    priority = WaliNotifPriority.HIGH,
+                    titleId = "Info Penting [${post.category}]: $headline",
+                    titleEn = "Important Info [${post.category}]: $headline",
+                    bodyId = "${post.authorDisplayName} • $excerpt",
+                    bodyEn = "${post.authorDisplayName} • $excerpt",
+                    detailHintId = "Keterangan: Pengumuman resmi saluran pusat belum dibaca. Ketuk untuk membaca lengkap.",
+                    detailHintEn = "Info: Unread central channel broadcast. Tap to read full post.",
+                    timestamp = post.createdAt
+                )
+            }
+
+        if (candidates.isEmpty()) return
+        val pushedKeys = loadStringSet(prefs.getString(pushedKeysKey, null))
+        if (!prefs.getBoolean(baselineReadyKey, false)) {
+            val seeded = pushedKeys.toMutableSet().apply {
+                candidates.forEach { add(it.key) }
+            }
+            saveStringSet(prefs, pushedKeysKey, seeded)
+            prefs.edit().putBoolean(baselineReadyKey, true).apply()
+            return
+        }
+
+        val brandNew = candidates.filter { it.key !in pushedKeys }
+        if (brandNew.isNotEmpty()) {
+            val updatedPushed = pushedKeys.toMutableSet().apply {
+                brandNew.forEach { add(it.key) }
+            }
+            saveStringSet(prefs, pushedKeysKey, updatedPushed)
+            NotificationHelper.showInfoPentingHighPriorityNotification(
+                context = context,
+                schoolName = schoolShortName,
+                items = brandNew
+            )
+        }
     }
 
     fun buildCandidates(snapshot: WaliNotificationSnapshot): List<WaliNotificationItem> {

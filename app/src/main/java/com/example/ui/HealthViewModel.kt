@@ -1145,8 +1145,13 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     fun setWaliSystemAlertsEnabled(enabled: Boolean) {
         WaliNotificationCenter.setSystemAlertsEnabled(getApplication(), enabled)
         _waliSystemAlertsEnabled.value = enabled
-        if (enabled && _currentUserRole.value == UserRole.WALI) {
-            evaluateWaliNotifications(triggerSystemNotification = !isUnitTestEnvironment())
+        if (enabled) {
+            com.example.util.InfoPentingSyncScheduler.schedule(getApplication())
+            if (_currentUserRole.value == UserRole.WALI) {
+                evaluateWaliNotifications(triggerSystemNotification = !isUnitTestEnvironment())
+            }
+        } else {
+            com.example.util.InfoPentingSyncScheduler.cancel(getApplication())
         }
     }
 

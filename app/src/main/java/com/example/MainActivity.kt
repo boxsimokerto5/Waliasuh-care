@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
     private var deepLinkParentTabState by mutableStateOf<String?>(null)
     private var deepLinkOpenParentNotifsState by mutableStateOf(false)
     private var deepLinkOpenWaliNotifsState by mutableStateOf(false)
+    private var deepLinkOpenInfoPentingState by mutableStateOf(false)
     private var deepLinkWaliCategoryState by mutableStateOf<String?>(null)
     private var deepLinkNonceState by mutableLongStateOf(0L)
 
@@ -140,11 +141,13 @@ class MainActivity : ComponentActivity() {
         val tabKey = incomingIntent?.getStringExtra(NotificationHelper.EXTRA_PARENT_TAB)
         val openSheet = incomingIntent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_PARENT_NOTIFS, false) == true
         val openWaliNotifs = incomingIntent?.getBooleanExtra(NotificationHelper.EXTRA_WALI_OPEN_NOTIFS, false) == true
+        val openInfoPenting = incomingIntent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_INFO_PENTING, false) == true
         val waliCategory = incomingIntent?.getStringExtra(NotificationHelper.EXTRA_WALI_NOTIF_CATEGORY)
-        if (!tabKey.isNullOrBlank() || openSheet || openWaliNotifs) {
+        if (!tabKey.isNullOrBlank() || openSheet || openWaliNotifs || openInfoPenting) {
             deepLinkParentTabState = tabKey
             deepLinkOpenParentNotifsState = openSheet
             deepLinkOpenWaliNotifsState = openWaliNotifs
+            deepLinkOpenInfoPentingState = openInfoPenting
             deepLinkWaliCategoryState = waliCategory
             deepLinkNonceState = System.currentTimeMillis()
         }
@@ -165,6 +168,8 @@ class MainActivity : ComponentActivity() {
         NotificationHelper.createNotificationChannel(applicationContext)
         NotificationHelper.createParentNotificationChannel(applicationContext)
         NotificationHelper.createWaliNotificationChannel(applicationContext)
+        NotificationHelper.createInfoPentingNotificationChannel(applicationContext)
+        com.example.util.InfoPentingSyncScheduler.schedule(applicationContext)
         com.example.util.DownloadNotificationHelper.ensureChannel(applicationContext)
         window.decorView.postDelayed({
             if (!isFinishing && !isDestroyed) {
@@ -293,10 +298,12 @@ class MainActivity : ComponentActivity() {
                                         initialScreen = if (targetScreen == "TINDAKAN") WaliNavScreen.TINDAKAN else WaliNavScreen.DASHBOARD,
                                         viewModel = viewModel,
                                         deepLinkOpenNotificationsSheet = deepLinkOpenWaliNotifsState,
+                                        deepLinkOpenInfoPenting = deepLinkOpenInfoPentingState,
                                         deepLinkCategoryKey = deepLinkWaliCategoryState,
                                         deepLinkNonce = deepLinkNonceState,
                                         onConsumeDeepLink = {
                                             deepLinkOpenWaliNotifsState = false
+                                            deepLinkOpenInfoPentingState = false
                                             deepLinkWaliCategoryState = null
                                             deepLinkNonceState = 0L
                                         },
@@ -360,6 +367,7 @@ fun WaliAsuhCareApp(
     initialScreen: WaliNavScreen = WaliNavScreen.DASHBOARD,
     viewModel: HealthViewModel = viewModel(),
     deepLinkOpenNotificationsSheet: Boolean = false,
+    deepLinkOpenInfoPenting: Boolean = false,
     deepLinkCategoryKey: String? = null,
     deepLinkNonce: Long = 0L,
     onConsumeDeepLink: () -> Unit = {},
@@ -371,6 +379,7 @@ fun WaliAsuhCareApp(
         initialScreen = initialScreen,
         viewModel = viewModel,
         deepLinkOpenNotificationsSheet = deepLinkOpenNotificationsSheet,
+        deepLinkOpenInfoPenting = deepLinkOpenInfoPenting,
         deepLinkCategoryKey = deepLinkCategoryKey,
         deepLinkNonce = deepLinkNonce,
         onConsumeDeepLink = onConsumeDeepLink,
@@ -386,6 +395,7 @@ private fun WaliAsuhCareAppContent(
     initialScreen: WaliNavScreen = WaliNavScreen.DASHBOARD,
     viewModel: HealthViewModel = viewModel(),
     deepLinkOpenNotificationsSheet: Boolean = false,
+    deepLinkOpenInfoPenting: Boolean = false,
     deepLinkCategoryKey: String? = null,
     deepLinkNonce: Long = 0L,
     onConsumeDeepLink: () -> Unit = {},
@@ -399,8 +409,8 @@ private fun WaliAsuhCareAppContent(
     val context = LocalContext.current
     val s = LocalAppStrings.current
 
-    LaunchedEffect(deepLinkNonce, deepLinkOpenNotificationsSheet, deepLinkCategoryKey) {
-        if (deepLinkNonce > 0L && deepLinkOpenNotificationsSheet) {
+    LaunchedEffect(deepLinkNonce, deepLinkOpenNotificationsSheet, deepLinkOpenInfoPenting, deepLinkCategoryKey) {
+        if (deepLinkNonce > 0L && deepLinkOpenNotificationsSheet && !deepLinkOpenInfoPenting) {
             initialNotifCategoryFilter = com.example.util.WaliNotifCategory.fromKey(deepLinkCategoryKey)
             viewModel.evaluateWaliNotifications(triggerSystemNotification = false)
             showNotifModal = true
@@ -513,6 +523,17 @@ private fun WaliAsuhCareAppContent(
     val canPinMainScheduleTasks = canManageMainSchedule || isAnakAdminPenyematan
     val mainCoroutineScope = rememberCoroutineScope()
     val dashboardModalState = rememberDashboardModalState()
+    LaunchedEffect(deepLinkNonce, deepLinkOpenInfoPenting) {
+        if (deepLinkNonce > 0L && deepLinkOpenInfoPenting) {
+            currentScreen = WaliNavScreen.DASHBOARD
+            showNotifModal = false
+            dashboardModalState.activeCategoryHub = null
+            viewModel.markInfoPentingRead()
+            viewModel.syncInfoPentingChannelNow()
+            dashboardModalState.showInfoPentingSheet = true
+            onConsumeDeepLink()
+        }
+    }
     var readyMainTabunganSummaryPdf by remember { mutableStateOf<java.io.File?>(null) }
     var readyMainKonselingSummaryPdf by remember { mutableStateOf<java.io.File?>(null) }
     var isGeneratingMainKonselingPdf by remember { mutableStateOf(false) }
