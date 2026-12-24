@@ -43,6 +43,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AssignmentInd
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -219,6 +220,7 @@ private enum class ParentPortalTab(
     TABUNGAN("Tabungan", "Savings", Icons.Default.AccountBalanceWallet, "parent_tab_tabungan"),
     VISIT("Kunjungan", "Visits", Icons.Default.EventAvailable, "parent_tab_visit"),
     GALLERY("Galeri Wali", "Gallery", Icons.Default.PhotoLibrary, "parent_tab_gallery"),
+    ASESMEN_AWAL("Asesmen Awal", "Baseline Form", Icons.Default.AssignmentInd, "parent_tab_asesmen_awal"),
     HARAPAN("Harapan", "Hopes", Icons.Default.VolunteerActivism, "parent_tab_harapan"),
     MESSAGES("Pesan", "Messages", Icons.Default.ChatBubbleOutline, "parent_tab_messages")
 }
@@ -254,6 +256,7 @@ fun ParentPortalScreen(
     val tabunganRecords by viewModel.parentTabunganTransactions.collectAsStateWithLifecycle()
     val parentMessages by viewModel.parentMessages.collectAsStateWithLifecycle()
     val parentExpectations by viewModel.parentExpectations.collectAsStateWithLifecycle()
+    val studentBaselineAssessments by viewModel.studentBaselineAssessments.collectAsStateWithLifecycle()
     val waliGalleryPosts by viewModel.waliGalleryPosts.collectAsStateWithLifecycle()
     val waliGalleryLocalSaves by viewModel.waliGalleryLocalSaves.collectAsStateWithLifecycle()
     val parentGalleryAutoSaveEnabled by viewModel.parentGalleryAutoSaveEnabled.collectAsStateWithLifecycle()
@@ -414,6 +417,7 @@ fun ParentPortalScreen(
             if (activeLink?.canViewTabungan == true) add(ParentPortalTab.TABUNGAN)
             add(ParentPortalTab.VISIT)
             add(ParentPortalTab.GALLERY)
+            add(ParentPortalTab.ASESMEN_AWAL)
             add(ParentPortalTab.HARAPAN)
             add(ParentPortalTab.MESSAGES)
         }
@@ -593,6 +597,8 @@ fun ParentPortalScreen(
             viewModel.syncHinduWorshipOnlineQuietly()
         } else if (currentTab == ParentPortalTab.VISIT) {
             viewModel.syncVisitsOnlineQuietly()
+        } else if (currentTab == ParentPortalTab.ASESMEN_AWAL) {
+            viewModel.syncSharedJournalNotesOnlineQuietly()
         }
     }
 
@@ -998,6 +1004,7 @@ fun ParentPortalScreen(
                         tabunganBalance = tabunganTotals.totalBalance,
                         messages = threadMessages,
                         expectations = studentExpectations,
+                        baselineAssessment = studentBaselineAssessments[resolvedStudentId],
                         galleryPosts = parentGalleryPosts,
                         localSavesByPostId = localSavesByPostId,
                         visitSessions = visitSessions,
@@ -1421,6 +1428,17 @@ fun ParentPortalScreen(
                         student = student,
                         schoolProfile = schoolProfile,
                         onPdfReady = { readyPdfDialogData = it }
+                    )
+                    ParentPortalTab.ASESMEN_AWAL -> com.example.ui.dialogs.StudentBaselineAssessmentWizard(
+                        student = student,
+                        existingAssessment = studentBaselineAssessments[resolvedStudentId],
+                        parentDisplayName = activeLink?.parentName.orEmpty().ifBlank { "Orang Tua / Wali" },
+                        onSaveAssessment = { updated, cb ->
+                            viewModel.saveStudentBaselineAssessment(updated, cb)
+                        },
+                        onSavedFeedback = { msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
                     )
                     ParentPortalTab.HARAPAN -> ParentHarapanContent(
                         student = student,
@@ -1853,6 +1871,7 @@ private fun ParentOverviewContent(
     tabunganBalance: Long,
     messages: List<ParentMessage>,
     expectations: List<ParentExpectation>,
+    baselineAssessment: com.example.data.model.StudentBaselineAssessment? = null,
     galleryPosts: List<WaliGalleryPost> = emptyList(),
     localSavesByPostId: Map<Long, WaliGalleryLocalSave> = emptyMap(),
     visitSessions: List<VisitSession> = emptyList(),
@@ -2186,6 +2205,32 @@ private fun ParentOverviewContent(
                     badgeColor = if (unsavedGalleryCount > 0) Color(0xFFDC2626) else WaliPrimary,
                     testTag = "card_parent_summary_gallery",
                     onClick = { onOpenTab(ParentPortalTab.GALLERY) }
+                )
+            )
+            val baselineStats = com.example.data.model.StudentBaselineAssessmentHelper.computeCompletion(
+                assessment = baselineAssessment,
+                isFemale = isFemaleStudent
+            )
+            val isBaselineSubmitted = baselineAssessment?.status?.equals(
+                com.example.data.model.StudentBaselineAssessmentHelper.STATUS_SUBMITTED,
+                ignoreCase = true
+            ) == true
+            add(
+                ParentMenuTileSpec(
+                    id = "asesmen_awal",
+                    title = if (isEn) "Baseline Form" else "Asesmen Awal",
+                    imageRes = R.drawable.img_menu_konseling,
+                    accentColor = Color(0xFF0F766E),
+                    softBg = Color(0xFFF0FDFA),
+                    borderColor = Color(0xFF99F6E4),
+                    badgeText = when {
+                        isBaselineSubmitted -> if (isEn) "Sent" else "Terkirim"
+                        baselineAssessment != null -> "${baselineStats.percent}%"
+                        else -> if (isEn) "New" else "Isi"
+                    },
+                    badgeColor = if (isBaselineSubmitted) Color(0xFF059669) else Color(0xFF0F766E),
+                    testTag = "card_parent_summary_asesmen_awal",
+                    onClick = { onOpenTab(ParentPortalTab.ASESMEN_AWAL) }
                 )
             )
             add(

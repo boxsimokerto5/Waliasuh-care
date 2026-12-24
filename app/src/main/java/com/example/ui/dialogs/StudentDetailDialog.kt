@@ -204,6 +204,8 @@ fun StudentDetailDialog(
     onRemoveStudentPhoto: ((ChildStudent, (Boolean, String) -> Unit) -> Unit)? = null,
     studentHomeProfile: com.example.data.model.StudentHomeProfile? = null,
     onSaveStudentHomeProfile: ((com.example.data.model.StudentHomeProfile, (Boolean, String) -> Unit) -> Unit)? = null,
+    studentBaselineAssessment: com.example.data.model.StudentBaselineAssessment? = null,
+    onSaveStudentBaselineRisk: ((Long, String, String, (Boolean, String) -> Unit) -> Unit)? = null,
     portfolioDataProvider: ((ChildStudent) -> com.example.util.StudentPortfolioData)? = null,
     onDismiss: () -> Unit
 ) {
@@ -772,6 +774,9 @@ fun StudentDetailDialog(
                     ) {
                         when (currentTab) {
                             StudentDetailTab.BIODATA -> {
+                                // Pinned Summary (C03 Alergi, C04 Obat Rutin, D03 Kebutuhan Malam, E02 Trigger Emosi)
+                                StudentBaselinePinnedSummaryCard(assessment = studentBaselineAssessment)
+
                                 // Kartu Foto Profil Besar Siswa (antara blok kategori Biodata & Identitas Kependudukan)
                                 val hasDetailPhoto = student.photoUrl.isNotBlank() || student.photoFallbackUrl.isNotBlank()
                                 Card(
@@ -1112,6 +1117,30 @@ fun StudentDetailDialog(
                                             onSaveStudentHomeProfile(updated) { _, msg ->
                                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                             }
+                                        }
+                                    } else null
+                                )
+
+                                // Kartu 4: Instrumen Asesmen Awal Siswa (dari Portal Orang Tua)
+                                val canViewSensitiveBaseline = !isPetugasKesehatan &&
+                                    userRole != UserRole.GURU_NGAJI &&
+                                    userRole != UserRole.PARENT
+                                val canEditBaselineRisk = !isPetugasKesehatan && (
+                                    isAdminUser ||
+                                        userRole == UserRole.ADMIN ||
+                                        userRole == UserRole.SUPERADMIN ||
+                                        userRole == UserRole.WALI
+                                    )
+                                StudentBaselineProfileSection(
+                                    student = student,
+                                    schoolProfile = schoolProfile,
+                                    waliName = waliName,
+                                    assessment = studentBaselineAssessment,
+                                    canEditRisk = canEditBaselineRisk,
+                                    showSensitiveFields = canViewSensitiveBaseline,
+                                    onSaveRisk = if (onSaveStudentBaselineRisk != null) {
+                                        { level, note, cb ->
+                                            onSaveStudentBaselineRisk(student.id, level, note, cb)
                                         }
                                     } else null
                                 )

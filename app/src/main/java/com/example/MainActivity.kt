@@ -1697,6 +1697,13 @@ private fun WaliAsuhCareAppContent(
                         currentScreen = WaliNavScreen.DASHBOARD
                         dashboardModalState.showSchoolCalendarSheet = true
                     }
+                    com.example.util.WaliNotifCategory.BASELINE_ASSESSMENT -> {
+                        currentScreen = WaliNavScreen.DASHBOARD
+                        val targetStudent = students.firstOrNull { it.id == item.studentId }
+                        if (targetStudent != null) {
+                            dashboardModalState.visitStudentForDetail = targetStudent
+                        }
+                    }
                     com.example.util.WaliNotifCategory.TASK_PIN_HANDOVER -> {
                         if (item.key.startsWith("HANDOVER_DRAFT:")) {
                             currentScreen = WaliNavScreen.DASHBOARD

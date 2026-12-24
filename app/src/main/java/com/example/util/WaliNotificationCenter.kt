@@ -27,6 +27,8 @@ import com.example.data.model.ShiftHandoverReport
 import com.example.data.model.ShiftMessage
 import com.example.data.model.SholatHelper
 import com.example.data.model.SholatRecord
+import com.example.data.model.StudentBaselineAssessment
+import com.example.data.model.StudentBaselineAssessmentHelper
 import com.example.data.model.StudentReligionHelper
 import com.example.data.model.TandemWaliHelper
 import com.example.data.model.VisitConfirmation
@@ -131,6 +133,14 @@ enum class WaliNotifCategory(
         descriptionId = "Agenda sekolah, asrama, & catatan kalender hari ini hingga 7 hari ke depan.",
         descriptionEn = "School, dorm, and calendar notes from today through the next 7 days."
     ),
+    BASELINE_ASSESSMENT(
+        key = "BASELINE_ASSESSMENT",
+        defaultPriority = WaliNotifPriority.HIGH,
+        labelId = "Asesmen Awal",
+        labelEn = "Baseline Assessment",
+        descriptionId = "Formulir asesmen awal siswa sebelum masuk asrama yang diisi orang tua melalui portal.",
+        descriptionEn = "Pre-boarding baseline assessment submitted by parents through the portal."
+    ),
     TASK_PIN_HANDOVER(
         key = "TASK_PIN_HANDOVER",
         defaultPriority = WaliNotifPriority.MEDIUM,
@@ -222,6 +232,7 @@ data class WaliNotificationSnapshot(
     val sholatRecords: List<SholatRecord>,
     val pelanggaranRecords: List<PelanggaranRecord> = emptyList(),
     val schoolCalendarNotes: List<SchoolCalendarNote> = emptyList(),
+    val baselineAssessments: List<StudentBaselineAssessment> = emptyList(),
     val nowMillis: Long = System.currentTimeMillis()
 )
 
@@ -687,6 +698,54 @@ object WaliNotificationCenter {
                 )
             )
         }
+
+        // 2A2. Asesmen Awal Siswa dari Portal Orang Tua
+        snapshot.baselineAssessments
+            .filter { it.status.equals(StudentBaselineAssessmentHelper.STATUS_SUBMITTED, ignoreCase = true) }
+            .forEach { assessment ->
+                val student = snapshot.students.firstOrNull { it.id == assessment.studentId }
+                if (student != null) {
+                    val isRiskUnset = assessment.h04RiskLevel.isBlank()
+                    val isRedRisk = assessment.h04RiskLevel.equals(StudentBaselineAssessmentHelper.RISK_RED, true)
+                    val priority = if (isRiskUnset || isRedRisk) WaliNotifPriority.HIGH else WaliNotifPriority.MEDIUM
+                    val completion = StudentBaselineAssessmentHelper.computeCompletion(
+                        assessment = assessment,
+                        isFemale = StudentBaselineAssessmentHelper.isFemale(student)
+                    )
+                    val filler = assessment.filledByName.trim().ifBlank { "Orang Tua" }
+                    val riskTextId = if (isRiskUnset) {
+                        "Perlu evaluasi risiko awal (H04) Wali Asuh"
+                    } else {
+                        "Risiko H04: ${StudentBaselineAssessmentHelper.riskLabel(assessment.h04RiskLevel, false)}"
+                    }
+                    val riskTextEn = if (isRiskUnset) {
+                        "Pending caregiver risk evaluation (H04)"
+                    } else {
+                        "H04 Risk: ${StudentBaselineAssessmentHelper.riskLabel(assessment.h04RiskLevel, true)}"
+                    }
+                    val criticalFlags = buildList {
+                        if (assessment.c03Allergies.isNotBlank()) add("Alergi")
+                        if (assessment.c04RoutineMeds.isNotBlank()) add("Obat rutin")
+                        if (assessment.e02EmotionTriggerAndSoothing.isNotBlank()) add("Trigger emosi")
+                    }
+                    val flagSuffix = if (criticalFlags.isNotEmpty()) " • Catatan: ${criticalFlags.joinToString(", ")}" else ""
+                    items.add(
+                        WaliNotificationItem(
+                            key = "BASELINE:${assessment.studentId}:${assessment.updatedAt}",
+                            category = WaliNotifCategory.BASELINE_ASSESSMENT,
+                            priority = priority,
+                            titleId = "Asesmen Awal Masuk • ${student.name}",
+                            titleEn = "Baseline Assessment • ${student.name}",
+                            bodyId = "Diisi $filler (${completion.percent}% lengkap)$flagSuffix • $riskTextId",
+                            bodyEn = "Submitted by $filler (${completion.percent}% complete)$flagSuffix • $riskTextEn",
+                            detailHintId = "Ketuk untuk membuka profil siswa dan meninjau instrumen A–H serta H04.",
+                            detailHintEn = "Tap to open student profile and review sections A–H & H04.",
+                            timestamp = assessment.updatedAt,
+                            studentId = student.id
+                        )
+                    )
+                }
+            }
 
         // 2B. Penyematan Tugas Hari Ini & Draf Serah Terima Shift
         val todayMonthKey = WaliScheduleHelper.currentMonthKey(now)

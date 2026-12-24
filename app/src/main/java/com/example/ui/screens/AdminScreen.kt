@@ -4269,6 +4269,7 @@ fun AdminScreen(
     var pelanggaranPreselectedRuleCode by remember { mutableStateOf<String?>(null) }
 
     val studentHomeProfiles by viewModel.studentHomeProfiles.collectAsStateWithLifecycle()
+    val studentBaselineAssessments by viewModel.studentBaselineAssessments.collectAsStateWithLifecycle()
     selectedDetailStudent?.let { selected ->
         val student = students.firstOrNull { it.id == selected.id } ?: selected
         StudentDetailDialog(
@@ -4290,6 +4291,8 @@ fun AdminScreen(
             userRole = com.example.ui.UserRole.ADMIN,
             studentHomeProfile = studentHomeProfiles[student.id],
             onSaveStudentHomeProfile = { updated, cb -> viewModel.saveStudentHomeProfile(updated, cb) },
+            studentBaselineAssessment = studentBaselineAssessments[student.id],
+            onSaveStudentBaselineRisk = { stId, lvl, note, cb -> viewModel.saveStudentBaselineRisk(stId, lvl, note, cb) },
             portfolioDataProvider = { target -> viewModel.buildStudentPortfolioData(target) },
             onInputMengaji = { target ->
                 selectedDetailStudent = null

@@ -1048,6 +1048,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 repository.allSholatRecords.map { Unit },
                 repository.allPelanggaranRecords.map { Unit },
                 repository.allSchoolCalendarNotes.map { Unit },
+                repository.allSharedJournalNotes.map { Unit },
                 _currentUserRole.map { Unit },
                 _currentUsername.map { Unit },
                 _waliName.map { Unit },
@@ -1098,7 +1099,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             fastingSessions = fastingSessions.value,
             sholatRecords = sholatRecords.value,
             pelanggaranRecords = pelanggaranRecords.value,
-            schoolCalendarNotes = schoolCalendarNotes.value
+            schoolCalendarNotes = schoolCalendarNotes.value,
+            baselineAssessments = studentBaselineAssessments.value.values.toList()
         )
         val items = WaliNotificationCenter.evaluateAndNotify(
             context = getApplication(),
@@ -14804,6 +14806,172 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             onResult(
                 true,
                 if (isEn) "Home & contact profile saved." else "Kontak & lokasi rumah berhasil disimpan."
+            )
+        }
+    }
+
+    // =====================================================================
+    // INSTRUMEN ASESMEN AWAL SISWA (BASELINE ASSESSMENT MIRROR)
+    // =====================================================================
+
+    val studentBaselineAssessments: StateFlow<Map<Long, com.example.data.model.StudentBaselineAssessment>> = combine(
+        repository.allSharedJournalNotes,
+        _schoolProfile
+    ) { allNotes, profile ->
+        val tenant = profile.tenantCode.ifBlank { "SRT1-KDR" }
+        allNotes
+            .filter {
+                !it.isDeleted &&
+                    it.schoolId.equals(tenant, ignoreCase = true) &&
+                    it.category.equals(SharedJournalHelper.CATEGORY_STUDENT_BASELINE_MIRROR, ignoreCase = true)
+            }
+            .mapNotNull { com.example.data.model.StudentBaselineAssessmentHelper.parseFromNote(it) }
+            .sortedByDescending { it.updatedAt }
+            .associateBy { it.studentId }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    fun saveStudentBaselineAssessment(
+        assessment: com.example.data.model.StudentBaselineAssessment,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        if (assessment.studentId <= 0L) {
+            onResult(false, if (isEn) "Invalid student ID." else "ID siswa tidak valid.")
+            return
+        }
+        val role = _currentUserRole.value
+        val activeParentStudentId = activeParentAccessLink.value?.studentId ?: _currentParentStudentId.value
+        val allowed = when (role) {
+            UserRole.PARENT -> activeParentStudentId == assessment.studentId
+            UserRole.ADMIN, UserRole.SUPERADMIN -> true
+            UserRole.WALI -> {
+                val targetStudent = students.value.firstOrNull { it.id == assessment.studentId }
+                isAnakAdminSekolah.value || (targetStudent != null && canCurrentUserEditStudent(targetStudent))
+            }
+            else -> false
+        }
+        if (!allowed) {
+            onResult(
+                false,
+                if (isEn) "You do not have permission to edit this baseline assessment."
+                else "Anda tidak memiliki izin untuk mengubah asesmen awal siswa ini."
+            )
+            return
+        }
+
+        val tenant = _schoolProfile.value.tenantCode.ifBlank { assessment.schoolId.ifBlank { "SRT1-KDR" } }
+        val existing = studentBaselineAssessments.value[assessment.studentId]
+        val existingNoteId = existing?.noteId ?: assessment.noteId
+        val noteId = if (existingNoteId > 0L) existingNoteId else PocketBaseSyncManager.generateCloudSafeId()
+        val sanitized = if (role == UserRole.PARENT) {
+            com.example.data.model.StudentBaselineAssessmentHelper.preserveWaliRisk(assessment, existing)
+        } else {
+            assessment
+        }
+        val actorDisplay = if (role == UserRole.PARENT) {
+            assessment.filledByName.trim().ifBlank { "Orang Tua / Wali" }
+        } else {
+            currentActorDisplayName()
+        }
+        val actorUser = if (role == UserRole.PARENT) {
+            activeParentAccessLink.value?.username?.trim().orEmpty().ifBlank { "parent_${assessment.studentId}" }
+        } else {
+            currentActorIdentifier()
+        }
+        val finalAssessment = sanitized.copy(
+            noteId = noteId,
+            schoolId = tenant,
+            sourceRole = sanitized.sourceRole.ifBlank { if (role == UserRole.PARENT) "Orang Tua" else "Wali Asuh" },
+            filledByName = actorDisplay,
+            assessmentDate = sanitized.assessmentDate.ifBlank {
+                com.example.data.model.StudentBaselineAssessmentHelper.todayDateLabel()
+            },
+            updatedAt = System.currentTimeMillis()
+        )
+        val mirror = com.example.data.model.StudentBaselineAssessmentHelper.toMirrorNote(
+            assessment = finalAssessment,
+            authorUsername = actorUser,
+            authorName = actorDisplay
+        )
+        val isSubmit = finalAssessment.status.equals(
+            com.example.data.model.StudentBaselineAssessmentHelper.STATUS_SUBMITTED,
+            ignoreCase = true
+        )
+        viewModelScope.launch {
+            if (existingNoteId > 0L) {
+                repository.updateSharedJournalNote(mirror)
+            } else {
+                repository.insertSharedJournalNote(mirror)
+            }
+            if (!isUnitTestEnvironment()) {
+                launch(Dispatchers.IO) {
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
+                }
+            }
+            val msg = when {
+                isSubmit && isEn -> "Baseline assessment sent to caregiver."
+                isSubmit -> "Asesmen awal berhasil dikirim ke Wali Asuh."
+                isEn -> "Baseline assessment draft saved."
+                else -> "Draf asesmen awal berhasil disimpan."
+            }
+            onResult(true, msg)
+        }
+    }
+
+    fun saveStudentBaselineRisk(
+        studentId: Long,
+        riskLevel: String,
+        riskNote: String,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        val role = _currentUserRole.value
+        val allowed = role == UserRole.ADMIN || role == UserRole.SUPERADMIN || role == UserRole.WALI
+        if (!allowed) {
+            onResult(
+                false,
+                if (isEn) "Only Caregivers or Admins can set the initial risk level (H04)."
+                else "Hanya Wali Asuh atau Admin yang dapat mengisi Ringkasan Risiko Awal (H04)."
+            )
+            return
+        }
+        val targetStudent = students.value.firstOrNull { it.id == studentId }
+        val existing = studentBaselineAssessments.value[studentId]
+            ?: targetStudent?.let { com.example.data.model.StudentBaselineAssessmentHelper.prefillFromStudent(it) }
+            ?: com.example.data.model.StudentBaselineAssessment(studentId = studentId)
+        val updated = existing.copy(
+            h04RiskLevel = riskLevel.trim().uppercase(java.util.Locale.ROOT),
+            h04RiskNote = riskNote.trim(),
+            h04UpdatedBy = currentActorDisplayName(),
+            h04UpdatedAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        val tenant = _schoolProfile.value.tenantCode.ifBlank { existing.schoolId.ifBlank { "SRT1-KDR" } }
+        val existingNoteId = studentBaselineAssessments.value[studentId]?.noteId ?: 0L
+        val noteId = if (existingNoteId > 0L) existingNoteId else PocketBaseSyncManager.generateCloudSafeId()
+        val finalObj = updated.copy(noteId = noteId, schoolId = tenant)
+        val mirror = com.example.data.model.StudentBaselineAssessmentHelper.toMirrorNote(
+            assessment = finalObj,
+            authorUsername = currentActorIdentifier(),
+            authorName = finalObj.filledByName.ifBlank { currentActorDisplayName() }
+        )
+        viewModelScope.launch {
+            if (existingNoteId > 0L) {
+                repository.updateSharedJournalNote(mirror)
+            } else {
+                repository.insertSharedJournalNote(mirror)
+            }
+            if (!isUnitTestEnvironment()) {
+                launch(Dispatchers.IO) {
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
+                }
+            }
+            onResult(
+                true,
+                if (isEn) "Initial risk summary (H04) saved."
+                else "Ringkasan Risiko Awal (H04) berhasil disimpan."
             )
         }
     }
