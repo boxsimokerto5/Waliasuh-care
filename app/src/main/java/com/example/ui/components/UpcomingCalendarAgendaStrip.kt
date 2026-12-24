@@ -61,37 +61,37 @@ private fun agendaPaletteFor(category: String): AgendaAccentPalette = when (
     SchoolCalendarHelper.normalizeCategory(category)
 ) {
     SchoolCalendarHelper.CATEGORY_AGENDA_ASRAMA -> AgendaAccentPalette(
-        bgLight = Color(0xFFEEF2FF),
-        bgDark = Color(0xFF1E1B4B).copy(alpha = 0.65f),
-        borderLight = Color(0xFFC7D2FE),
-        borderDark = Color(0xFF4F46E5).copy(alpha = 0.55f),
-        accent = Color(0xFF4F46E5),
-        badgeBgLight = Color(0xFFE0E7FF),
-        badgeBgDark = Color(0xFF312E81),
-        badgeTextLight = Color(0xFF3730A3),
-        badgeTextDark = Color(0xFFC7D2FE)
+        bgLight = Color(0xFFF3E8FF),
+        bgDark = Color(0xFF3B0764).copy(alpha = 0.62f),
+        borderLight = Color(0xFFD8B4FE),
+        borderDark = Color(0xFF9333EA).copy(alpha = 0.55f),
+        accent = Color(0xFF7E22CE),
+        badgeBgLight = Color(0xFFE9D5FF),
+        badgeBgDark = Color(0xFF581C87),
+        badgeTextLight = Color(0xFF6B21A8),
+        badgeTextDark = Color(0xFFE9D5FF)
     )
     SchoolCalendarHelper.CATEGORY_CATATAN -> AgendaAccentPalette(
-        bgLight = Color(0xFFFFFBEB),
-        bgDark = Color(0xFF451A03).copy(alpha = 0.55f),
-        borderLight = Color(0xFFFDE68A),
-        borderDark = Color(0xFFD97706).copy(alpha = 0.5f),
-        accent = Color(0xFFD97706),
-        badgeBgLight = Color(0xFFFEF3C7),
-        badgeBgDark = Color(0xFF78350F),
-        badgeTextLight = Color(0xFF92400E),
-        badgeTextDark = Color(0xFFFDE68A)
+        bgLight = Color(0xFFF5F3FF),
+        bgDark = Color(0xFF2E1065).copy(alpha = 0.58f),
+        borderLight = Color(0xFFC4B5FD),
+        borderDark = Color(0xFF7C3AED).copy(alpha = 0.52f),
+        accent = Color(0xFF5B21B6),
+        badgeBgLight = Color(0xFFEDE9FE),
+        badgeBgDark = Color(0xFF4C1D95),
+        badgeTextLight = Color(0xFF4C1D95),
+        badgeTextDark = Color(0xFFDDD6FE)
     )
     else -> AgendaAccentPalette(
-        bgLight = Color(0xFFECFDF5),
-        bgDark = Color(0xFF064E3B).copy(alpha = 0.58f),
-        borderLight = Color(0xFFA7F3D0),
-        borderDark = Color(0xFF059669).copy(alpha = 0.52f),
-        accent = Color(0xFF059669),
-        badgeBgLight = Color(0xFFD1FAE5),
-        badgeBgDark = Color(0xFF065F46),
-        badgeTextLight = Color(0xFF065F46),
-        badgeTextDark = Color(0xFFA7F3D0)
+        bgLight = Color(0xFFF5F3FF),
+        bgDark = Color(0xFF2E1065).copy(alpha = 0.60f),
+        borderLight = Color(0xFFDDD6FE),
+        borderDark = Color(0xFF7C3AED).copy(alpha = 0.55f),
+        accent = Color(0xFF6D28D9),
+        badgeBgLight = Color(0xFFEDE9FE),
+        badgeBgDark = Color(0xFF4C1D95),
+        badgeTextLight = Color(0xFF5B21B6),
+        badgeTextDark = Color(0xFFDDD6FE)
     )
 }
 
@@ -131,13 +131,13 @@ fun UpcomingCalendarAgendaStrip(
                     modifier = Modifier
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(if (isDarkSurface) Color(0xFF065F46) else Color(0xFFD1FAE5)),
+                        .background(if (isDarkSurface) Color(0xFF4C1D95) else Color(0xFFEDE9FE)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.CalendarMonth,
                         contentDescription = null,
-                        tint = if (isDarkSurface) Color(0xFF6EE7B7) else Color(0xFF047857),
+                        tint = if (isDarkSurface) Color(0xFFDDD6FE) else Color(0xFF6D28D9),
                         modifier = Modifier.size(13.dp)
                     )
                 }
@@ -151,13 +151,13 @@ fun UpcomingCalendarAgendaStrip(
                 )
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = if (isDarkSurface) Color(0xFF065F46) else Color(0xFFD1FAE5)
+                    color = if (isDarkSurface) Color(0xFF4C1D95) else Color(0xFFEDE9FE)
                 ) {
                     Text(
                         text = "${notes.size}",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isDarkSurface) Color(0xFFA7F3D0) else Color(0xFF065F46),
+                        color = if (isDarkSurface) Color(0xFFEDE9FE) else Color(0xFF5B21B6),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
                     )
                 }
@@ -176,12 +176,12 @@ fun UpcomingCalendarAgendaStrip(
                     text = if (isEn) "Calendar" else "Kalender",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isDarkSurface) Color(0xFF6EE7B7) else Color(0xFF047857)
+                    color = if (isDarkSurface) Color(0xFFC4B5FD) else Color(0xFF6D28D9)
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = if (isEn) "Open School Calendar" else "Buka Kalender Sekolah",
-                    tint = if (isDarkSurface) Color(0xFF6EE7B7) else Color(0xFF047857),
+                    tint = if (isDarkSurface) Color(0xFFC4B5FD) else Color(0xFF6D28D9),
                     modifier = Modifier.size(16.dp)
                 )
             }
