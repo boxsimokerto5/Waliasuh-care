@@ -1047,6 +1047,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 repository.allFastingSessions.map { Unit },
                 repository.allSholatRecords.map { Unit },
                 repository.allPelanggaranRecords.map { Unit },
+                repository.allSchoolCalendarNotes.map { Unit },
                 _currentUserRole.map { Unit },
                 _currentUsername.map { Unit },
                 _waliName.map { Unit },
@@ -1096,7 +1097,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             seenDeletionLogIds = seenDelIds,
             fastingSessions = fastingSessions.value,
             sholatRecords = sholatRecords.value,
-            pelanggaranRecords = pelanggaranRecords.value
+            pelanggaranRecords = pelanggaranRecords.value,
+            schoolCalendarNotes = schoolCalendarNotes.value
         )
         val items = WaliNotificationCenter.evaluateAndNotify(
             context = getApplication(),

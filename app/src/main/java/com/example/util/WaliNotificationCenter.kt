@@ -20,6 +20,8 @@ import com.example.data.model.PedomanRiskCategory
 import com.example.data.model.PelanggaranHelper
 import com.example.data.model.PelanggaranRecord
 import com.example.data.model.PinnedTaskItem
+import com.example.data.model.SchoolCalendarHelper
+import com.example.data.model.SchoolCalendarNote
 import com.example.data.model.ShiftHandoverHelper
 import com.example.data.model.ShiftHandoverReport
 import com.example.data.model.ShiftMessage
@@ -121,6 +123,14 @@ enum class WaliNotifCategory(
         descriptionId = "Sesi kunjungan aktif hari ini/besok, konfirmasi hadir orang tua, & tukar sesi.",
         descriptionEn = "Today/tomorrow parent visit sessions, attendance confirmations, & swaps."
     ),
+    SCHOOL_AGENDA(
+        key = "SCHOOL_AGENDA",
+        defaultPriority = WaliNotifPriority.MEDIUM,
+        labelId = "Agenda Kalender",
+        labelEn = "Calendar Agenda",
+        descriptionId = "Agenda sekolah, asrama, & catatan kalender hari ini hingga 7 hari ke depan.",
+        descriptionEn = "School, dorm, and calendar notes from today through the next 7 days."
+    ),
     TASK_PIN_HANDOVER(
         key = "TASK_PIN_HANDOVER",
         defaultPriority = WaliNotifPriority.MEDIUM,
@@ -211,6 +221,7 @@ data class WaliNotificationSnapshot(
     val fastingSessions: List<FastingSession>,
     val sholatRecords: List<SholatRecord>,
     val pelanggaranRecords: List<PelanggaranRecord> = emptyList(),
+    val schoolCalendarNotes: List<SchoolCalendarNote> = emptyList(),
     val nowMillis: Long = System.currentTimeMillis()
 )
 
@@ -619,6 +630,64 @@ object WaliNotificationCenter {
                 )
             }
 
+        // 2A-2. Agenda Kalender Sekolah & Asrama (Hari Ini s.d. 7 Hari ke Depan)
+        SchoolCalendarHelper.upcomingAgendaNotes(
+            notes = snapshot.schoolCalendarNotes,
+            nowMillis = now,
+            daysAhead = 7
+        ).forEach { note ->
+            val daysAway = SchoolCalendarHelper.daysFromToday(note, now) ?: return@forEach
+            val bucket = when (daysAway) {
+                0 -> "TODAY"
+                1 -> "TMRW"
+                else -> "UPCOMING"
+            }
+            val priority = when (daysAway) {
+                0 -> WaliNotifPriority.HIGH
+                1 -> WaliNotifPriority.MEDIUM
+                else -> WaliNotifPriority.NORMAL
+            }
+            val catId = SchoolCalendarHelper.categoryLabel(note.category, isEn = false)
+            val catEn = SchoolCalendarHelper.categoryLabel(note.category, isEn = true)
+            val dateId = SchoolCalendarHelper.shortDateDisplay(note, isEn = false)
+            val dateEn = SchoolCalendarHelper.shortDateDisplay(note, isEn = true)
+            val titlePrefixId = when (daysAway) {
+                0 -> "Agenda Hari Ini"
+                1 -> "Besok (H-1)"
+                else -> "Agenda $daysAway hari lagi"
+            }
+            val titlePrefixEn = when (daysAway) {
+                0 -> "Agenda Today"
+                1 -> "Tomorrow (D-1)"
+                else -> "Agenda in $daysAway days"
+            }
+            val descClean = note.description.trim()
+            val bodyId = buildString {
+                append("$catId ($dateId)")
+                if (descClean.isNotBlank()) append(" • $descClean")
+            }
+            val bodyEn = buildString {
+                append("$catEn ($dateEn)")
+                if (descClean.isNotBlank()) append(" • $descClean")
+            }
+            val authorDisplay = note.authorName.trim().ifBlank { "Wali Asuh" }
+            val noteTs = SchoolCalendarHelper.resolveNoteDayStartMillis(note) ?: note.updatedAt
+            items.add(
+                WaliNotificationItem(
+                    key = "CAL_AGENDA:${note.id}:${note.dateKey}:${note.updatedAt}:$bucket",
+                    category = WaliNotifCategory.SCHOOL_AGENDA,
+                    priority = priority,
+                    titleId = "$titlePrefixId • ${note.title.trim()}",
+                    titleEn = "$titlePrefixEn • ${note.title.trim()}",
+                    bodyId = bodyId,
+                    bodyEn = bodyEn,
+                    detailHintId = "Dicatat oleh $authorDisplay. Ketuk untuk membuka Kalender Sekolah.",
+                    detailHintEn = "Added by $authorDisplay. Tap to open School Calendar.",
+                    timestamp = noteTs
+                )
+            )
+        }
+
         // 2B. Penyematan Tugas Hari Ini & Draf Serah Terima Shift
         val todayMonthKey = WaliScheduleHelper.currentMonthKey(now)
         val todayDay = WaliScheduleHelper.currentDayOfMonth(now)
@@ -960,6 +1029,7 @@ object WaliNotificationCenter {
             fastingSessions = repository.getFastingSessionsBySchoolList(cleanSchool),
             sholatRecords = repository.getSholatRecordsBySchoolList(cleanSchool),
             pelanggaranRecords = repository.getPelanggaranRecordsBySchoolList(cleanSchool),
+            schoolCalendarNotes = repository.getSchoolCalendarNotesBySchoolList(cleanSchool),
             nowMillis = nowMillis
         )
     }

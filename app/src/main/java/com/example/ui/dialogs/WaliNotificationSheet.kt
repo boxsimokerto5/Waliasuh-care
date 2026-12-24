@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AssignmentTurnedIn
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -704,6 +705,7 @@ private fun waliCategoryVisual(category: WaliNotifCategory): Pair<ImageVector, C
         WaliNotifCategory.MEDICAL_URGENT -> Icons.Default.LocalHospital to Color(0xFFDC2626)
         WaliNotifCategory.PELANGGARAN_SLA -> Icons.Default.Warning to Color(0xFFDC2626)
         WaliNotifCategory.VISIT_SCHEDULE -> Icons.Default.EventAvailable to Color(0xFF0D9488)
+        WaliNotifCategory.SCHOOL_AGENDA -> Icons.Default.CalendarMonth to Color(0xFF059669)
         WaliNotifCategory.TASK_PIN_HANDOVER -> Icons.Default.AssignmentTurnedIn to Color(0xFF2563EB)
         WaliNotifCategory.KONSELING_FOLLOWUP -> Icons.Default.Psychology to Color(0xFF7C3AED)
         WaliNotifCategory.DELETION_LOG -> Icons.Default.DeleteSweep to Color(0xFFB45309)

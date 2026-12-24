@@ -1693,6 +1693,10 @@ private fun WaliAsuhCareAppContent(
                             dashboardModalState.showJadwalKunjunganSheet = true
                         }
                     }
+                    com.example.util.WaliNotifCategory.SCHOOL_AGENDA -> {
+                        currentScreen = WaliNavScreen.DASHBOARD
+                        dashboardModalState.showSchoolCalendarSheet = true
+                    }
                     com.example.util.WaliNotifCategory.TASK_PIN_HANDOVER -> {
                         if (item.key.startsWith("HANDOVER_DRAFT:")) {
                             currentScreen = WaliNavScreen.DASHBOARD

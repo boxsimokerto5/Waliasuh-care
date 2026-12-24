@@ -104,6 +104,7 @@ import com.example.data.model.HinduWorshipRecord
 import com.example.data.model.KonselingHelper
 import com.example.data.model.MedicalRecord
 import com.example.data.model.PelanggaranHelper
+import com.example.data.model.SchoolCalendarHelper
 import com.example.data.model.ShiftMessage
 import com.example.data.model.SholatHelper
 import com.example.data.model.SholatWaktu
@@ -129,6 +130,7 @@ import com.example.ui.components.StatusBadge
 import com.example.ui.components.StudentAvatar
 import com.example.ui.components.TodayShiftMessagesStrip
 import com.example.ui.components.TourCoordinateRegistry
+import com.example.ui.components.UpcomingCalendarAgendaStrip
 import com.example.ui.components.TourTargetId
 import com.example.ui.components.buildDashboardTourSteps
 import com.example.ui.components.buildTwoRowCarouselColumns
@@ -745,6 +747,17 @@ fun DashboardScreen(
             ?: todayShiftMessages.firstOrNull { it.id == targetId }
     }
 
+    val agendaNowMillis = remember(schoolCalendarNotes, todayDateFormatted) {
+        System.currentTimeMillis()
+    }
+    val upcomingCalendarAgenda = remember(schoolCalendarNotes, agendaNowMillis) {
+        SchoolCalendarHelper.upcomingAgendaNotes(
+            notes = schoolCalendarNotes,
+            nowMillis = agendaNowMillis,
+            daysAhead = 7
+        )
+    }
+
     val todayPlans = remember(activePlans) {
         activePlans.filter { DateUtils.isToday(it.planDate) }
     }
@@ -1065,6 +1078,20 @@ fun DashboardScreen(
                             onOpenAllMessages = {
                                 TopOnAdManager.onUserActionClick(context)
                                 modalState.showShiftMessagesSheet = true
+                            }
+                        )
+                    }
+                }
+
+                // Strip Agenda Kalender Sekolah & Asrama (Hari Ini s.d. 7 Hari ke Depan)
+                if (upcomingCalendarAgenda.isNotEmpty()) {
+                    item(key = "upcoming_calendar_agenda_strip") {
+                        UpcomingCalendarAgendaStrip(
+                            notes = upcomingCalendarAgenda,
+                            nowMillis = agendaNowMillis,
+                            onOpenCalendar = {
+                                TopOnAdManager.onUserActionClick(context)
+                                modalState.showSchoolCalendarSheet = true
                             }
                         )
                     }
