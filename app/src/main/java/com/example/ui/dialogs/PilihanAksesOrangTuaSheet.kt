@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -61,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ChildStudent
 import com.example.data.model.ParentAccessLink
+import com.example.data.model.StudentBaselineAssessment
+import com.example.data.model.StudentBaselineAssessmentHelper
 import com.example.util.StudentClassifier
 import com.example.util.i18n.LocalAppStrings
 
@@ -74,6 +78,9 @@ fun PilihanAksesOrangTuaSheet(
     onOpenPilihAnakAsuh: (() -> Unit)? = null,
     onEnsureAccessLink: (ChildStudent) -> Unit,
     onUpdatePermissions: (ParentAccessLink, Boolean, Boolean, Boolean, Boolean, Boolean, Boolean, Boolean) -> Unit,
+    baselineAssessments: Map<Long, StudentBaselineAssessment> = emptyMap(),
+    onToggleBaselineAccess: ((Long, Boolean) -> Unit)? = null,
+    onBulkToggleBaselineAccess: ((List<Long>, Boolean) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val isEn = LocalAppStrings.current.isEnglish
@@ -230,6 +237,57 @@ fun PilihanAksesOrangTuaSheet(
                             color = Color(0xFF15803D),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
+                    }
+                }
+
+                if (onBulkToggleBaselineAccess != null && filteredStudents.isNotEmpty()) {
+                    val unlockedCount = filteredStudents.count { baselineAssessments[it.id]?.isUnlockedForParent == true }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFF0FDFA),
+                        border = BorderStroke(1.dp, Color(0xFF0F766E).copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LockOpen,
+                                contentDescription = null,
+                                tint = Color(0xFF0F766E),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (isEn) "Baseline: $unlockedCount/${filteredStudents.size} open"
+                                else "Asesmen Awal: $unlockedCount/${filteredStudents.size} dibuka",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF115E59),
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    onBulkToggleBaselineAccess(filteredStudents.map { it.id }, true)
+                                },
+                                label = { Text(if (isEn) "Open All" else "Buka Semua", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.testTag("btn_bulk_unlock_baseline")
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    onBulkToggleBaselineAccess(filteredStudents.map { it.id }, false)
+                                },
+                                label = { Text(if (isEn) "Lock All" else "Kunci Semua", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.testTag("btn_bulk_lock_baseline")
+                            )
+                        }
                     }
                 }
 
@@ -487,6 +545,28 @@ fun PilihanAksesOrangTuaSheet(
                                             },
                                             testTag = "chk_access_tabungan_${student.id}"
                                         )
+                                        if (onToggleBaselineAccess != null) {
+                                            val bAssessment = baselineAssessments[student.id]
+                                            val bUnlocked = bAssessment?.isUnlockedForParent == true
+                                            val bSubmitted = bAssessment?.status?.equals(
+                                                StudentBaselineAssessmentHelper.STATUS_SUBMITTED,
+                                                ignoreCase = true
+                                            ) == true
+                                            val bLabel = when {
+                                                bUnlocked -> if (isEn) "Baseline Form (Unlocked — auto-locks on submit)" else "Asesmen Awal (Dibuka • auto-kunci saat kirim)"
+                                                bSubmitted -> if (isEn) "Baseline Form (Submitted & Locked)" else "Asesmen Awal (Selesai & Terkunci)"
+                                                else -> if (isEn) "Baseline Form (Locked — check to open)" else "Asesmen Awal (Terkunci • centang untuk buka)"
+                                            }
+                                            PermissionCheckboxRow(
+                                                label = bLabel,
+                                                checked = bUnlocked,
+                                                accentColor = Color(0xFF0F766E),
+                                                onCheckedChange = { checked ->
+                                                    onToggleBaselineAccess(student.id, checked)
+                                                },
+                                                testTag = "chk_access_baseline_${student.id}"
+                                            )
+                                        }
                                     }
                                 }
                             }

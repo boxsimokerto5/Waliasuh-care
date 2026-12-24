@@ -581,6 +581,7 @@ fun ParentPortalScreen(
         viewModel.syncChristianWorshipOnlineQuietly()
         viewModel.syncHinduWorshipOnlineQuietly()
         viewModel.syncVisitsOnlineQuietly()
+        viewModel.syncSharedJournalNotesOnlineQuietly()
     }
 
     LaunchedEffect(currentTab) {
@@ -1438,6 +1439,7 @@ fun ParentPortalScreen(
                         student = student,
                         existingAssessment = studentBaselineAssessments[resolvedStudentId],
                         parentDisplayName = activeLink?.parentName.orEmpty().ifBlank { "Orang Tua / Wali" },
+                        isUnlocked = studentBaselineAssessments[resolvedStudentId]?.isUnlockedForParent == true,
                         onSaveAssessment = { updated, cb ->
                             viewModel.saveStudentBaselineAssessment(updated, cb)
                         },
@@ -2220,6 +2222,7 @@ private fun ParentOverviewContent(
                 com.example.data.model.StudentBaselineAssessmentHelper.STATUS_SUBMITTED,
                 ignoreCase = true
             ) == true
+            val isBaselineUnlocked = baselineAssessment?.isUnlockedForParent == true
             add(
                 ParentMenuTileSpec(
                     id = "asesmen_awal",
@@ -2229,11 +2232,16 @@ private fun ParentOverviewContent(
                     softBg = Color(0xFFF0FDFA),
                     borderColor = Color(0xFF99F6E4),
                     badgeText = when {
-                        isBaselineSubmitted -> if (isEn) "Sent" else "Terkirim"
-                        baselineAssessment != null -> "${baselineStats.percent}%"
-                        else -> if (isEn) "New" else "Isi"
+                        isBaselineUnlocked && baselineStats.percent > 0 -> "${baselineStats.percent}%"
+                        isBaselineUnlocked -> if (isEn) "Open" else "Dibuka"
+                        isBaselineSubmitted -> if (isEn) "Done" else "Selesai"
+                        else -> if (isEn) "Locked" else "Terkunci"
                     },
-                    badgeColor = if (isBaselineSubmitted) Color(0xFF059669) else Color(0xFF0F766E),
+                    badgeColor = when {
+                        isBaselineUnlocked -> Color(0xFF0F766E)
+                        isBaselineSubmitted -> Color(0xFF059669)
+                        else -> Color(0xFF64748B)
+                    },
                     testTag = "card_parent_summary_asesmen_awal",
                     onClick = { onOpenTab(ParentPortalTab.ASESMEN_AWAL) }
                 )

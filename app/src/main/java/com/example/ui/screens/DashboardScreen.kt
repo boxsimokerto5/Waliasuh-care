@@ -3583,6 +3583,7 @@ private fun DashboardVisitAndParentModalsHost(
             studentHomeProfile = studentHomeProfiles[detailStudent.id],
             onSaveStudentHomeProfile = { updated, cb -> viewModel.saveStudentHomeProfile(updated, cb) },
             studentBaselineAssessment = studentBaselineAssessments[detailStudent.id],
+            onToggleStudentBaselineAccess = { stId, unlocked, cb -> viewModel.setStudentBaselineAccess(stId, unlocked, cb) },
             onSaveStudentBaselineRisk = { stId, lvl, note, cb -> viewModel.saveStudentBaselineRisk(stId, lvl, note, cb) },
             portfolioDataProvider = { target -> viewModel.buildStudentPortfolioData(target) },
             onEditStudent = if (!canEditDetailStudent) null else { target ->
@@ -3809,6 +3810,17 @@ private fun DashboardVisitAndParentModalsHost(
                     canTabungan = canTabungan,
                     canSholat = canSholat
                 )
+            },
+            baselineAssessments = studentBaselineAssessments,
+            onToggleBaselineAccess = { stId, unlocked ->
+                viewModel.setStudentBaselineAccess(stId, unlocked) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onBulkToggleBaselineAccess = { ids, unlocked ->
+                viewModel.setBulkStudentBaselineAccess(ids, unlocked) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
             },
             onDismiss = { modalState.showPilihanAksesOrtuSheet = false }
         )

@@ -48,7 +48,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,12 +81,15 @@ private val GreenDone = Color(0xFF059669)
 private val PurpleLock = Color(0xFF6D28D9)
 private val PurpleSoft = Color(0xFFF5F3FF)
 
+private val LocalBaselineEditable = compositionLocalOf { true }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudentBaselineAssessmentWizard(
     student: ChildStudent?,
     existingAssessment: StudentBaselineAssessment?,
     parentDisplayName: String,
+    isUnlocked: Boolean = existingAssessment?.isUnlockedForParent == true,
     onSaveAssessment: (StudentBaselineAssessment, (Boolean, String) -> Unit) -> Unit,
     onSavedFeedback: (String) -> Unit
 ) {
@@ -130,7 +135,9 @@ fun StudentBaselineAssessmentWizard(
     }
     val isSubmitted = draft.status.equals(StudentBaselineAssessmentHelper.STATUS_SUBMITTED, true)
     val canSubmit = StudentBaselineAssessmentHelper.isConsentComplete(draft)
+    val canEdit = isUnlocked
 
+    CompositionLocalProvider(LocalBaselineEditable provides canEdit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -182,46 +189,75 @@ fun StudentBaselineAssessmentWizard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = TealSoft,
-                        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.55f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable(enabled = !isSaving) {
-                                isSaving = true
-                                val toSave = draft.copy(
-                                    status = if (isSubmitted) StudentBaselineAssessmentHelper.STATUS_SUBMITTED
-                                    else StudentBaselineAssessmentHelper.STATUS_DRAFT
-                                )
-                                onSaveAssessment(toSave) { ok, msg ->
-                                    isSaving = false
-                                    if (ok) draft = toSave
-                                    onSavedFeedback(msg)
+                    if (canEdit) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = TealSoft,
+                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(enabled = !isSaving) {
+                                    isSaving = true
+                                    val toSave = draft.copy(
+                                        status = if (isSubmitted) StudentBaselineAssessmentHelper.STATUS_SUBMITTED
+                                        else StudentBaselineAssessmentHelper.STATUS_DRAFT
+                                    )
+                                    onSaveAssessment(toSave) { ok, msg ->
+                                        isSaving = false
+                                        if (ok) draft = toSave
+                                        onSavedFeedback(msg)
+                                    }
                                 }
-                            }
-                            .testTag("baseline_save_draft_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                .testTag("baseline_save_draft_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Save,
-                                contentDescription = if (isEn) "Save Draft" else "Simpan Draf",
-                                tint = TealPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = if (isEn) "Save" else "Simpan",
-                                color = TealDark,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Save,
+                                    contentDescription = if (isEn) "Save Draft" else "Simpan Draf",
+                                    tint = TealPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (isEn) "Save" else "Simpan",
+                                    color = TealDark,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFFF1F5F9),
+                            border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = Color(0xFF475569),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = if (isEn) "Locked" else "Terkunci",
+                                    color = Color(0xFF475569),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -323,6 +359,58 @@ fun StudentBaselineAssessmentWizard(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (!canEdit) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSubmitted) Color(0xFFECFDF5) else Color(0xFFF8FAFC),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSubmitted) Color(0xFF10B981).copy(alpha = 0.45f)
+                        else Color(0xFFCBD5E1)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("banner_baseline_locked")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isSubmitted) Icons.Default.CheckCircle else Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = if (isSubmitted) GreenDone else Color(0xFF475569),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isSubmitted) {
+                                    if (isEn) "Assessment Submitted & Locked" else "Asesmen Terkirim & Terkunci Otomatis"
+                                } else {
+                                    if (isEn) "Editing Locked by Caregiver" else "Pengisian Dikunci oleh Wali Asuh"
+                                },
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSubmitted) Color(0xFF065F46) else Color(0xFF1E293B)
+                            )
+                            Text(
+                                text = if (isSubmitted) {
+                                    if (isEn) "Thank you! You can review your answers below. Contact the caregiver if revisions are needed."
+                                    else "Terima kasih! Anda tetap dapat melihat data di bawah. Hubungi Wali Asuh bila perlu revisi."
+                                } else {
+                                    if (isEn) "Please wait until the caregiver enables access in the school settings."
+                                    else "Formulir belum dibuka untuk diisi. Silakan hubungi Wali Asuh jika Anda siap mengisi."
+                                },
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 15.5.sp
+                            )
+                        }
+                    }
+                }
+            }
+
             SectionIntroBanner(
                 sectionKey = currentKey,
                 isEn = isEn
@@ -405,7 +493,7 @@ fun StudentBaselineAssessmentWizard(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                } else {
+                } else if (canEdit) {
                     Button(
                         onClick = {
                             if (!canSubmit) {
@@ -422,7 +510,9 @@ fun StudentBaselineAssessmentWizard(
                             )
                             onSaveAssessment(toSubmit) { ok, msg ->
                                 isSaving = false
-                                if (ok) draft = toSubmit
+                                if (ok) {
+                                    draft = toSubmit.copy(isUnlockedForParent = false)
+                                }
                                 onSavedFeedback(msg)
                             }
                         },
@@ -450,9 +540,38 @@ fun StudentBaselineAssessmentWizard(
                             softWrap = false
                         )
                     }
+                } else {
+                    Button(
+                        onClick = {
+                            onSavedFeedback(
+                                if (isEn) "Locked by caregiver." else "Akses pengisian sedang dikunci oleh Wali Asuh."
+                            )
+                        },
+                        enabled = false,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("baseline_submit_locked_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Lock,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isEn) "Locked" else "Terkunci",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
+    }
     }
 }
 
@@ -610,9 +729,12 @@ private fun BaselineTextInput(
     minLines: Int = 1,
     tag: String
 ) {
+    val editable = LocalBaselineEditable.current
     OutlinedTextField(
         value = value,
-        onValueChange = onValueChange,
+        onValueChange = { if (editable) onValueChange(it) },
+        enabled = editable,
+        readOnly = !editable,
         placeholder = { Text(placeholder, fontSize = 12.5.sp) },
         minLines = minLines,
         maxLines = if (minLines > 1) 4 else 2,
@@ -630,6 +752,7 @@ private fun SingleChoiceChips(
     selected: String,
     onSelect: (String) -> Unit
 ) {
+    val editable = LocalBaselineEditable.current
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -638,7 +761,8 @@ private fun SingleChoiceChips(
             val isSelected = selected.equals(option, ignoreCase = true)
             FilterChip(
                 selected = isSelected,
-                onClick = { onSelect(if (isSelected) "" else option) },
+                enabled = editable,
+                onClick = { if (editable) onSelect(if (isSelected) "" else option) },
                 label = { Text(option, fontSize = 12.sp) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = TealSoft,
@@ -657,6 +781,7 @@ private fun MultiChoiceChips(
     selected: List<String>,
     onToggle: (String) -> Unit
 ) {
+    val editable = LocalBaselineEditable.current
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -665,7 +790,8 @@ private fun MultiChoiceChips(
             val isSelected = selected.any { it.equals(option, ignoreCase = true) }
             FilterChip(
                 selected = isSelected,
-                onClick = { onToggle(option) },
+                enabled = editable,
+                onClick = { if (editable) onToggle(option) },
                 label = { Text(option, fontSize = 12.sp) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = TealSoft,
@@ -1027,19 +1153,21 @@ private fun ConsentCheckRow(
     onCheckedChange: (Boolean) -> Unit,
     tag: String
 ) {
+    val editable = LocalBaselineEditable.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(10.dp))
-            .clickable { onCheckedChange(!checked) }
+            .clickable(enabled = editable) { onCheckedChange(!checked) }
             .padding(vertical = 2.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            enabled = editable,
+            onCheckedChange = { if (editable) onCheckedChange(it) },
             colors = CheckboxDefaults.colors(checkedColor = TealPrimary)
         )
         Text(

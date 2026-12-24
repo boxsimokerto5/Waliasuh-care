@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Psychology
@@ -43,6 +44,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -191,6 +194,7 @@ fun StudentBaselineProfileSection(
     assessment: StudentBaselineAssessment?,
     canEditRisk: Boolean,
     showSensitiveFields: Boolean,
+    onToggleAccess: ((Boolean, (Boolean, String) -> Unit) -> Unit)? = null,
     onSaveRisk: ((riskLevel: String, riskNote: String, (Boolean, String) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -248,6 +252,74 @@ fun StudentBaselineProfileSection(
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            if (canEditRisk && onToggleAccess != null) {
+                val isUnlocked = assessment?.isUnlockedForParent == true
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isUnlocked) Color(0xFFECFDF5) else Color(0xFFF8FAFC),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isUnlocked) Color(0xFF10B981).copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("row_baseline_access_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isUnlocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = if (isUnlocked) Color(0xFF059669) else Color(0xFF475569),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isUnlocked) {
+                                    if (isEn) "Parent Access: Unlocked" else "Akses Isi Ortu: Dibuka"
+                                } else {
+                                    if (isEn) "Parent Access: Locked" else "Akses Isi Ortu: Dikunci"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isUnlocked) Color(0xFF065F46) else Color(0xFF334155)
+                            )
+                            Text(
+                                text = if (isUnlocked) {
+                                    if (isEn) "Auto-locks once parent submits the form."
+                                    else "Otomatis terkunci kembali setelah ortu kirim."
+                                } else {
+                                    if (isEn) "Parents cannot edit until you turn this on."
+                                    else "Ortu tidak bisa mengisi/mengubah sebelum dibuka."
+                                },
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 14.sp
+                            )
+                        }
+                        Switch(
+                            checked = isUnlocked,
+                            onCheckedChange = { checked ->
+                                onToggleAccess(checked) { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = Color(0xFF059669)
+                            ),
+                            modifier = Modifier.testTag("switch_baseline_access_unlock")
+                        )
+                    }
+                }
+            }
 
             if (assessment == null) {
                 Text(

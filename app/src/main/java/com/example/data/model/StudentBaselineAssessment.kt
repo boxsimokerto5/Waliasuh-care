@@ -109,7 +109,12 @@ data class StudentBaselineAssessment(
     val h04RiskLevel: String = "",
     val h04RiskNote: String = "",
     val h04UpdatedBy: String = "",
-    val h04UpdatedAt: Long = 0L
+    val h04UpdatedAt: Long = 0L,
+
+    // Kontrol Akses Isi Orang Tua (default Terkunci; auto-kunci saat Orang Tua kirim)
+    val isUnlockedForParent: Boolean = false,
+    val lockUpdatedBy: String = "",
+    val lockUpdatedAt: Long = 0L
 )
 
 object StudentBaselineAssessmentHelper {
@@ -385,6 +390,10 @@ object StudentBaselineAssessmentHelper {
             put("h04N", trimTo(assessment.h04RiskNote, 360))
             put("h04B", trimTo(assessment.h04UpdatedBy, 80))
             put("h04T", assessment.h04UpdatedAt)
+
+            put("ulp", assessment.isUnlockedForParent)
+            put("lub", trimTo(assessment.lockUpdatedBy, 80))
+            put("lut", assessment.lockUpdatedAt)
         }
 
         val now = maxOf(System.currentTimeMillis(), assessment.updatedAt)
@@ -502,7 +511,11 @@ object StudentBaselineAssessmentHelper {
                 h04RiskLevel = p2.optString("h04L", ""),
                 h04RiskNote = p2.optString("h04N", ""),
                 h04UpdatedBy = p2.optString("h04B", ""),
-                h04UpdatedAt = p2.optLong("h04T", 0L)
+                h04UpdatedAt = p2.optLong("h04T", 0L),
+
+                isUnlockedForParent = p2.optBoolean("ulp", false),
+                lockUpdatedBy = p2.optString("lub", ""),
+                lockUpdatedAt = p2.optLong("lut", 0L)
             )
         }.getOrNull()
     }

@@ -318,6 +318,7 @@ fun DashboardPelanggaranModalsHost(
             studentHomeProfile = studentHomeProfiles[detailStudent.id],
             onSaveStudentHomeProfile = { updated, cb -> viewModel.saveStudentHomeProfile(updated, cb) },
             studentBaselineAssessment = studentBaselineAssessments[detailStudent.id],
+            onToggleStudentBaselineAccess = { stId, unlocked, cb -> viewModel.setStudentBaselineAccess(stId, unlocked, cb) },
             onSaveStudentBaselineRisk = { stId, lvl, note, cb -> viewModel.saveStudentBaselineRisk(stId, lvl, note, cb) },
             portfolioDataProvider = { target -> viewModel.buildStudentPortfolioData(target) },
             isAnakAdminSekolah = isAnakAdminSekolah,

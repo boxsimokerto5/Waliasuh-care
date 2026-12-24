@@ -14862,12 +14862,33 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
 
         val tenant = _schoolProfile.value.tenantCode.ifBlank { assessment.schoolId.ifBlank { "SRT1-KDR" } }
         val existing = studentBaselineAssessments.value[assessment.studentId]
+        val isSubmitIncoming = assessment.status.equals(
+            com.example.data.model.StudentBaselineAssessmentHelper.STATUS_SUBMITTED,
+            ignoreCase = true
+        )
+        if (role == UserRole.PARENT && existing?.isUnlockedForParent != true) {
+            onResult(
+                false,
+                if (isEn) "Baseline assessment editing is currently locked by the caregiver."
+                else "Akses pengisian Asesmen Awal sedang dikunci oleh Wali Asuh."
+            )
+            return
+        }
         val existingNoteId = existing?.noteId ?: assessment.noteId
         val noteId = if (existingNoteId > 0L) existingNoteId else PocketBaseSyncManager.generateCloudSafeId()
         val sanitized = if (role == UserRole.PARENT) {
-            com.example.data.model.StudentBaselineAssessmentHelper.preserveWaliRisk(assessment, existing)
+            com.example.data.model.StudentBaselineAssessmentHelper.preserveWaliRisk(assessment, existing).copy(
+                // Auto-lock once parent submits; keep unlocked while still saving draft
+                isUnlockedForParent = !isSubmitIncoming,
+                lockUpdatedBy = if (isSubmitIncoming) "Sistem (Otomatis setelah kirim)" else existing?.lockUpdatedBy.orEmpty(),
+                lockUpdatedAt = if (isSubmitIncoming) System.currentTimeMillis() else (existing?.lockUpdatedAt ?: 0L)
+            )
         } else {
-            assessment
+            assessment.copy(
+                isUnlockedForParent = existing?.isUnlockedForParent ?: assessment.isUnlockedForParent,
+                lockUpdatedBy = existing?.lockUpdatedBy ?: assessment.lockUpdatedBy,
+                lockUpdatedAt = existing?.lockUpdatedAt ?: assessment.lockUpdatedAt
+            )
         }
         val actorDisplay = if (role == UserRole.PARENT) {
             assessment.filledByName.trim().ifBlank { "Orang Tua / Wali" }
@@ -14910,12 +14931,141 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             val msg = when {
-                isSubmit && isEn -> "Baseline assessment sent to caregiver."
-                isSubmit -> "Asesmen awal berhasil dikirim ke Wali Asuh."
+                isSubmit && isEn -> "Baseline assessment sent & automatically locked."
+                isSubmit -> "Asesmen awal berhasil dikirim & otomatis dikunci."
                 isEn -> "Baseline assessment draft saved."
                 else -> "Draf asesmen awal berhasil disimpan."
             }
             onResult(true, msg)
+        }
+    }
+
+    fun setStudentBaselineAccess(
+        studentId: Long,
+        unlocked: Boolean,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        val role = _currentUserRole.value
+        val allowed = role == UserRole.ADMIN || role == UserRole.SUPERADMIN || role == UserRole.WALI
+        if (!allowed || studentId <= 0L) {
+            onResult(
+                false,
+                if (isEn) "Only Caregivers or Admins can unlock/lock baseline assessment access."
+                else "Hanya Wali Asuh atau Admin yang dapat membuka/mengunci akses Asesmen Awal."
+            )
+            return
+        }
+        val targetStudent = students.value.firstOrNull { it.id == studentId }
+        val existing = studentBaselineAssessments.value[studentId]
+            ?: targetStudent?.let { com.example.data.model.StudentBaselineAssessmentHelper.prefillFromStudent(it) }
+            ?: com.example.data.model.StudentBaselineAssessment(studentId = studentId)
+        val tenant = _schoolProfile.value.tenantCode.ifBlank { existing.schoolId.ifBlank { "SRT1-KDR" } }
+        val existingNoteId = studentBaselineAssessments.value[studentId]?.noteId ?: 0L
+        val noteId = if (existingNoteId > 0L) existingNoteId else PocketBaseSyncManager.generateCloudSafeId()
+        val now = System.currentTimeMillis()
+        val updated = existing.copy(
+            noteId = noteId,
+            schoolId = tenant,
+            isUnlockedForParent = unlocked,
+            lockUpdatedBy = currentActorDisplayName(),
+            lockUpdatedAt = now,
+            updatedAt = now
+        )
+        val mirror = com.example.data.model.StudentBaselineAssessmentHelper.toMirrorNote(
+            assessment = updated,
+            authorUsername = currentActorIdentifier(),
+            authorName = updated.filledByName.ifBlank { currentActorDisplayName() }
+        )
+        viewModelScope.launch {
+            if (existingNoteId > 0L) {
+                repository.updateSharedJournalNote(mirror)
+            } else {
+                repository.insertSharedJournalNote(mirror)
+            }
+            if (!isUnitTestEnvironment()) {
+                launch(Dispatchers.IO) {
+                    PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
+                }
+            }
+            onResult(
+                true,
+                if (unlocked) {
+                    if (isEn) "Baseline assessment unlocked for parents."
+                    else "Akses pengisian Asesmen Awal dibuka untuk orang tua."
+                } else {
+                    if (isEn) "Baseline assessment locked."
+                    else "Akses pengisian Asesmen Awal dikunci."
+                }
+            )
+        }
+    }
+
+    fun setBulkStudentBaselineAccess(
+        studentIds: List<Long>,
+        unlocked: Boolean,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val context = getApplication<Application>()
+        val isEn = AppLanguageManager.getStrings(context).isEnglish
+        val role = _currentUserRole.value
+        val allowed = role == UserRole.ADMIN || role == UserRole.SUPERADMIN || role == UserRole.WALI
+        val cleanIds = studentIds.filter { it > 0L }.distinct()
+        if (!allowed || cleanIds.isEmpty()) {
+            onResult(false, if (isEn) "No valid students selected." else "Tidak ada siswa valid.")
+            return
+        }
+        val tenant = _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+        val actorName = currentActorDisplayName()
+        val actorUser = currentActorIdentifier()
+        val now = System.currentTimeMillis()
+        viewModelScope.launch {
+            val mirrorsToSync = mutableListOf<SharedJournalNote>()
+            cleanIds.forEach { stId ->
+                val targetStudent = students.value.firstOrNull { it.id == stId }
+                val existing = studentBaselineAssessments.value[stId]
+                    ?: targetStudent?.let { com.example.data.model.StudentBaselineAssessmentHelper.prefillFromStudent(it) }
+                    ?: com.example.data.model.StudentBaselineAssessment(studentId = stId)
+                val existingNoteId = studentBaselineAssessments.value[stId]?.noteId ?: 0L
+                val noteId = if (existingNoteId > 0L) existingNoteId else PocketBaseSyncManager.generateCloudSafeId()
+                val updated = existing.copy(
+                    noteId = noteId,
+                    schoolId = tenant,
+                    isUnlockedForParent = unlocked,
+                    lockUpdatedBy = actorName,
+                    lockUpdatedAt = now,
+                    updatedAt = now
+                )
+                val mirror = com.example.data.model.StudentBaselineAssessmentHelper.toMirrorNote(
+                    assessment = updated,
+                    authorUsername = actorUser,
+                    authorName = updated.filledByName.ifBlank { actorName }
+                )
+                if (existingNoteId > 0L) {
+                    repository.updateSharedJournalNote(mirror)
+                } else {
+                    repository.insertSharedJournalNote(mirror)
+                }
+                mirrorsToSync.add(mirror)
+            }
+            if (!isUnitTestEnvironment()) {
+                launch(Dispatchers.IO) {
+                    mirrorsToSync.forEach { mirror ->
+                        PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirror)
+                    }
+                }
+            }
+            onResult(
+                true,
+                if (unlocked) {
+                    if (isEn) "Unlocked for ${cleanIds.size} students."
+                    else "Asesmen Awal dibuka untuk ${cleanIds.size} siswa."
+                } else {
+                    if (isEn) "Locked for ${cleanIds.size} students."
+                    else "Asesmen Awal dikunci untuk ${cleanIds.size} siswa."
+                }
+            )
         }
     }
 

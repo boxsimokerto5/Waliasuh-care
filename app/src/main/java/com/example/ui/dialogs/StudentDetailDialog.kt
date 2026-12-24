@@ -205,6 +205,7 @@ fun StudentDetailDialog(
     studentHomeProfile: com.example.data.model.StudentHomeProfile? = null,
     onSaveStudentHomeProfile: ((com.example.data.model.StudentHomeProfile, (Boolean, String) -> Unit) -> Unit)? = null,
     studentBaselineAssessment: com.example.data.model.StudentBaselineAssessment? = null,
+    onToggleStudentBaselineAccess: ((Long, Boolean, (Boolean, String) -> Unit) -> Unit)? = null,
     onSaveStudentBaselineRisk: ((Long, String, String, (Boolean, String) -> Unit) -> Unit)? = null,
     portfolioDataProvider: ((ChildStudent) -> com.example.util.StudentPortfolioData)? = null,
     onDismiss: () -> Unit
@@ -1138,6 +1139,11 @@ fun StudentDetailDialog(
                                     assessment = studentBaselineAssessment,
                                     canEditRisk = canEditBaselineRisk,
                                     showSensitiveFields = canViewSensitiveBaseline,
+                                    onToggleAccess = if (onToggleStudentBaselineAccess != null) {
+                                        { unlocked, cb ->
+                                            onToggleStudentBaselineAccess(student.id, unlocked, cb)
+                                        }
+                                    } else null,
                                     onSaveRisk = if (onSaveStudentBaselineRisk != null) {
                                         { level, note, cb ->
                                             onSaveStudentBaselineRisk(student.id, level, note, cb)
