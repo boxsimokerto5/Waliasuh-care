@@ -136,167 +136,155 @@ fun StudentBaselineAssessmentWizard(
             .fillMaxSize()
             .testTag("parent_baseline_wizard_root")
     ) {
-        // Header Hero
+        // Compact Sticky Progress Header (saves huge vertical space for form)
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
             shadowElevation = 2.dp,
-            color = Color.Transparent
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.linearGradient(listOf(TealDark, TealPrimary, Color(0xFF0D9488))))
-                    .padding(16.dp)
+                    .padding(top = 6.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isSubmitted) Color(0xFFECFDF5) else AmberSoft
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.2f),
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.AssignmentInd,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(22.dp)
-                                    )
+                        Text(
+                            text = if (isSubmitted) {
+                                if (isEn) "Sent" else "Terkirim"
+                            } else {
+                                if (isEn) "Draft" else "Draf"
+                            },
+                            color = if (isSubmitted) GreenDone else Color(0xFF92400E),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Text(
+                        text = "${completion.percent}% • ${completion.filledCount}/${completion.totalCount} " +
+                            (if (isEn) "items" else "butir"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = TealSoft,
+                        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(enabled = !isSaving) {
+                                isSaving = true
+                                val toSave = draft.copy(
+                                    status = if (isSubmitted) StudentBaselineAssessmentHelper.STATUS_SUBMITTED
+                                    else StudentBaselineAssessmentHelper.STATUS_DRAFT
+                                )
+                                onSaveAssessment(toSave) { ok, msg ->
+                                    isSaving = false
+                                    if (ok) draft = toSave
+                                    onSavedFeedback(msg)
                                 }
                             }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = if (isEn) "Initial Baseline Assessment" else "Asesmen Awal Siswa",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
-                                )
-                                Text(
-                                    text = "${student.name} • ${
-                                        if (isSubmitted) {
-                                            if (isEn) "Sent to Caregiver" else "Terkirim ke Wali Asuh"
-                                        } else {
-                                            if (isEn) "Draft" else "Draf Belum Dikirim"
-                                        }
-                                    }",
-                                    color = Color.White.copy(alpha = 0.88f),
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.22f)
+                            .testTag("baseline_save_draft_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            Icon(
+                                imageVector = Icons.Default.Save,
+                                contentDescription = if (isEn) "Save Draft" else "Simpan Draf",
+                                tint = TealPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
                             Text(
-                                text = "${completion.percent}%",
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                text = if (isEn) "Save" else "Simpan",
+                                color = TealDark,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
-                    }
-
-                    LinearProgressIndicator(
-                        progress = { completion.percent / 100f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(999.dp)),
-                        color = Color(0xFF99F6E4),
-                        trackColor = Color.White.copy(alpha = 0.25f)
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = if (isEn) "${completion.filledCount}/${completion.totalCount} items completed"
-                            else "${completion.filledCount}/${completion.totalCount} butir terisi",
-                            color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 11.5.sp
-                        )
-                        Text(
-                            text = if (isEn) "Day-1 priority: ${completion.priorityDone}/${completion.priorityTotal}"
-                            else "Prioritas hari ke-1: ${completion.priorityDone}/${completion.priorityTotal}",
-                            color = Color(0xFFFDE68A),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.5.sp
-                        )
                     }
                 }
-            }
-        }
 
-        // Step Chips A..H
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            sections.forEachIndexed { idx, key ->
-                val isSelected = idx == stepIndex
-                val isDone = key in completion.completedSections
-                val isPriority = key in StudentBaselineAssessmentHelper.PRIORITY_SECTIONS || key == "H"
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = when {
-                        isSelected -> TealPrimary
-                        isDone -> Color(0xFFECFDF5)
-                        else -> MaterialTheme.colorScheme.surface
-                    },
-                    border = BorderStroke(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = when {
-                            isSelected -> TealDark
-                            isDone -> GreenDone.copy(alpha = 0.55f)
-                            isPriority -> AmberAccent.copy(alpha = 0.45f)
-                            else -> MaterialTheme.colorScheme.outlineVariant
-                        }
-                    ),
+                LinearProgressIndicator(
+                    progress = { completion.percent / 100f },
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { stepIndex = idx }
-                        .testTag("baseline_step_chip_$key")
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = TealPrimary,
+                    trackColor = TealSoft
+                )
+
+                // Slim Step Chips A..H
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        if (isDone && !isSelected) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = GreenDone,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        } else {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isSelected) Color.White.copy(alpha = 0.25f) else TealSoft,
-                                modifier = Modifier.size(20.dp)
+                    sections.forEachIndexed { idx, key ->
+                        val isSelected = idx == stepIndex
+                        val isDone = key in completion.completedSections
+                        val isPriority = key in StudentBaselineAssessmentHelper.PRIORITY_SECTIONS || key == "H"
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = when {
+                                isSelected -> TealPrimary
+                                isDone -> Color(0xFFECFDF5)
+                                else -> MaterialTheme.colorScheme.surface
+                            },
+                            border = BorderStroke(
+                                width = if (isSelected) 1.2.dp else 1.dp,
+                                color = when {
+                                    isSelected -> TealDark
+                                    isDone -> GreenDone.copy(alpha = 0.55f)
+                                    isPriority -> AmberAccent.copy(alpha = 0.5f)
+                                    else -> MaterialTheme.colorScheme.outlineVariant
+                                }
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { stepIndex = idx }
+                                .testTag("baseline_step_chip_$key")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                if (isDone && !isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = GreenDone,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                } else {
                                     Text(
                                         text = key,
                                         fontSize = 11.sp,
@@ -304,34 +292,36 @@ fun StudentBaselineAssessmentWizard(
                                         color = if (isSelected) Color.White else TealDark
                                     )
                                 }
+                                Text(
+                                    text = StudentBaselineAssessmentHelper.sectionShortTitle(key, isEn),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                if (isPriority && !isDone && !isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.PriorityHigh,
+                                        contentDescription = if (isEn) "Priority" else "Prioritas",
+                                        tint = AmberAccent,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
                             }
-                        }
-                        Text(
-                            text = StudentBaselineAssessmentHelper.sectionShortTitle(key, isEn),
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                        )
-                        if (isPriority && !isDone && !isSelected) {
-                            Icon(
-                                imageVector = Icons.Default.PriorityHigh,
-                                contentDescription = if (isEn) "Priority" else "Prioritas",
-                                tint = AmberAccent,
-                                modifier = Modifier.size(13.dp)
-                            )
                         }
                     }
                 }
             }
         }
 
-        // Form Body
+        // Spacious Form Body
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SectionIntroBanner(
                 sectionKey = currentKey,
@@ -349,50 +339,90 @@ fun StudentBaselineAssessmentWizard(
                 "H" -> SectionHFields(draft = draft, parentDisplayName = parentDisplayName, isEn = isEn) { draft = it }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
         }
 
-        // Bottom Action Bar
+        // Spacious 2-Button Bottom Bar (Zero truncation on all screen sizes)
         Surface(
-            tonalElevation = 3.dp,
+            tonalElevation = 2.dp,
             shadowElevation = 6.dp,
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                OutlinedButton(
+                    onClick = { if (stepIndex > 0) stepIndex-- },
+                    enabled = stepIndex > 0 && !isSaving,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("baseline_prev_button"),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = { if (stepIndex > 0) stepIndex-- },
-                        enabled = stepIndex > 0 && !isSaving,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("baseline_prev_button"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isEn) "Back" else "Kembali", fontSize = 13.sp)
-                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isEn) "Previous" else "Sebelumnya",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
 
-                    OutlinedButton(
+                if (stepIndex < sections.lastIndex) {
+                    Button(
+                        onClick = { stepIndex++ },
+                        enabled = !isSaving,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("baseline_next_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+                    ) {
+                        Text(
+                            text = if (isEn) "Next" else "Lanjut",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else {
+                    Button(
                         onClick = {
+                            if (!canSubmit) {
+                                onSavedFeedback(
+                                    if (isEn) "Please check all 3 agreements & type parent name in H03 first."
+                                    else "Mohon centang semua persetujuan & isi nama orang tua di H03 terlebih dahulu."
+                                )
+                                return@Button
+                            }
                             isSaving = true
-                            val toSave = draft.copy(
-                                status = if (isSubmitted) StudentBaselineAssessmentHelper.STATUS_SUBMITTED
-                                else StudentBaselineAssessmentHelper.STATUS_DRAFT
+                            val toSubmit = draft.copy(
+                                status = StudentBaselineAssessmentHelper.STATUS_SUBMITTED,
+                                filledByName = draft.h03ConsentSignedName.trim().ifBlank { parentDisplayName }
                             )
-                            onSaveAssessment(toSave) { ok, msg ->
+                            onSaveAssessment(toSubmit) { ok, msg ->
                                 isSaving = false
-                                if (ok) draft = toSave
+                                if (ok) draft = toSubmit
                                 onSavedFeedback(msg)
                             }
                         },
@@ -400,73 +430,25 @@ fun StudentBaselineAssessmentWizard(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
-                            .testTag("baseline_save_draft_button"),
+                            .testTag("baseline_submit_button"),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, TealPrimary)
-                    ) {
-                        Icon(Icons.Default.Save, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isEn) "Save Draft" else "Simpan Draf",
-                            color = TealPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (canSubmit) GreenDone else MaterialTheme.colorScheme.outline
                         )
-                    }
-
-                    if (stepIndex < sections.lastIndex) {
-                        Button(
-                            onClick = { stepIndex++ },
-                            enabled = !isSaving,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("baseline_next_button"),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
-                        ) {
-                            Text(if (isEn) "Next" else "Lanjut", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                if (!canSubmit) {
-                                    onSavedFeedback(
-                                        if (isEn) "Please check all 3 agreements & type parent name in H03 first."
-                                        else "Mohon centang semua persetujuan & isi nama orang tua di H03 terlebih dahulu."
-                                    )
-                                    return@Button
-                                }
-                                isSaving = true
-                                val toSubmit = draft.copy(
-                                    status = StudentBaselineAssessmentHelper.STATUS_SUBMITTED,
-                                    filledByName = draft.h03ConsentSignedName.trim().ifBlank { parentDisplayName }
-                                )
-                                onSaveAssessment(toSubmit) { ok, msg ->
-                                    isSaving = false
-                                    if (ok) draft = toSubmit
-                                    onSavedFeedback(msg)
-                                }
-                            },
-                            enabled = !isSaving,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("baseline_submit_button"),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (canSubmit) GreenDone else MaterialTheme.colorScheme.outline
-                            )
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = if (isEn) "Submit" else "Kirim",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Send,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isEn) "Submit Form" else "Kirim Asesmen",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }

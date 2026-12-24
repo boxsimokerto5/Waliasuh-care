@@ -692,14 +692,19 @@ fun ParentPortalScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val schoolLabel = schoolProfile.shortName.ifBlank { schoolProfile.schoolName }
-                        if (schoolLabel.isNotBlank()) {
+                        val subtitleText = if (currentTab == ParentPortalTab.ASESMEN_AWAL) {
+                            student?.name?.takeIf { it.isNotBlank() }
+                                ?: schoolProfile.shortName.ifBlank { schoolProfile.schoolName }
+                        } else {
+                            schoolProfile.shortName.ifBlank { schoolProfile.schoolName }
+                        }
+                        if (subtitleText.isNotBlank()) {
                             Text(
-                                text = schoolLabel,
+                                text = subtitleText,
                                 fontSize = 10.5.sp,
                                 lineHeight = 13.sp,
                                 color = Color.White.copy(alpha = 0.88f),
-                                maxLines = 2,
+                                maxLines = if (currentTab == ParentPortalTab.ASESMEN_AWAL) 1 else 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -902,7 +907,7 @@ fun ParentPortalScreen(
             )
         },
         bottomBar = {
-            if (currentTab != ParentPortalTab.MESSAGES) {
+            if (currentTab != ParentPortalTab.MESSAGES && currentTab != ParentPortalTab.ASESMEN_AWAL) {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
                     tonalElevation = 6.dp
