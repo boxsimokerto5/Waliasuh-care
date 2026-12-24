@@ -264,13 +264,104 @@ object SholatHelper {
     }
 
     fun recordsForStudent(records: List<SholatRecord>, student: ChildStudent): List<SholatRecord> {
-        return records
+        val bestBySlot = LinkedHashMap<Pair<String, SholatWaktu>, SholatRecord>()
+        records
+            .asSequence()
             .filter { matchesStudent(it, student) }
+            .forEach { rec ->
+                val slotKey = rec.dateKey.trim() to SholatWaktu.fromCode(rec.waktu)
+                val prev = bestBySlot[slotKey]
+                if (prev == null ||
+                    rec.updatedAt > prev.updatedAt ||
+                    (rec.updatedAt == prev.updatedAt && rec.createdAt > prev.createdAt) ||
+                    (rec.updatedAt == prev.updatedAt && rec.createdAt == prev.createdAt && rec.id > prev.id)
+                ) {
+                    bestBySlot[slotKey] = rec
+                }
+            }
+        return bestBySlot.values
             .sortedWith(
                 compareByDescending<SholatRecord> { it.dateKey }
                     .thenByDescending { SholatWaktu.fromCode(it.waktu).ordinal }
                     .thenByDescending { it.updatedAt }
             )
+    }
+
+    /**
+     * Memetakan dan mendeduplikasi catatan sholat hanya untuk daftar [students] yang diberikan:
+     * maksimal 1 catatan terbaru ([SholatRecord.updatedAt]) per pasangan (siswa, tanggal, waktu sholat).
+     * Mencegah hitung ganda akibat studentId berbeda antar perangkat, impor ulang CSV, atau record siswa yatim.
+     */
+    fun deduplicateForStudents(
+        students: List<ChildStudent>,
+        records: List<SholatRecord>,
+        dateKey: String? = null,
+        monthKey: String? = null
+    ): List<SholatRecord> {
+        if (students.isEmpty() || records.isEmpty()) return emptyList()
+        val cleanDate = dateKey?.trim().orEmpty()
+        val cleanMonth = monthKey?.trim().orEmpty()
+        val scoped = when {
+            cleanDate.isNotBlank() -> records.filter { it.dateKey == cleanDate }
+            cleanMonth.isNotBlank() -> records.filter { it.dateKey.startsWith(cleanMonth) }
+            else -> records
+        }
+        if (scoped.isEmpty()) return emptyList()
+
+        val studentById = HashMap<Long, ChildStudent>(students.size)
+        val studentByNik = HashMap<String, ChildStudent>(students.size)
+        val studentByNis = HashMap<String, ChildStudent>(students.size)
+        val studentByName = HashMap<String, ChildStudent>(students.size)
+
+        students.forEach { st ->
+            if (st.id > 0L) studentById[st.id] = st
+            val nik = StudentCsvParser.cleanDigitsOnly(st.nik)
+            if (nik.isNotBlank()) studentByNik.putIfAbsent(nik, st)
+            val nis = st.nis.trim().lowercase()
+            if (nis.isNotBlank()) studentByNis.putIfAbsent(nis, st)
+            val name = st.name.trim().lowercase()
+            if (name.isNotBlank()) studentByName.putIfAbsent(name, st)
+        }
+
+        fun resolveStudent(rec: SholatRecord): ChildStudent? {
+            fun sameSchool(st: ChildStudent): Boolean =
+                rec.schoolId.isBlank() || st.schoolId.isBlank() ||
+                    rec.schoolId.equals(st.schoolId, ignoreCase = true)
+
+            if (rec.studentId > 0L) {
+                studentById[rec.studentId]?.takeIf(::sameSchool)?.let { return it }
+            }
+            val recNik = StudentCsvParser.cleanDigitsOnly(rec.studentNik)
+            if (recNik.isNotBlank()) {
+                studentByNik[recNik]?.takeIf(::sameSchool)?.let { return it }
+            }
+            val recNis = rec.studentNis.trim().lowercase()
+            if (recNis.isNotBlank()) {
+                studentByNis[recNis]?.takeIf(::sameSchool)?.let { return it }
+            }
+            val recName = rec.studentName.trim().lowercase()
+            if (recName.isNotBlank()) {
+                studentByName[recName]?.takeIf(::sameSchool)?.let { return it }
+            }
+            return null
+        }
+
+        val bestByKey = LinkedHashMap<Triple<Long, String, SholatWaktu>, SholatRecord>()
+        scoped.forEach { rec ->
+            val matched = resolveStudent(rec) ?: return@forEach
+            val w = SholatWaktu.fromCode(rec.waktu)
+            val key = Triple(matched.id, rec.dateKey.trim(), w)
+            val normalized = if (rec.studentId == matched.id) rec else rec.copy(studentId = matched.id)
+            val prev = bestByKey[key]
+            if (prev == null ||
+                normalized.updatedAt > prev.updatedAt ||
+                (normalized.updatedAt == prev.updatedAt && normalized.createdAt > prev.createdAt) ||
+                (normalized.updatedAt == prev.updatedAt && normalized.createdAt == prev.createdAt && normalized.id > prev.id)
+            ) {
+                bestByKey[key] = normalized
+            }
+        }
+        return bestByKey.values.toList()
     }
 
     fun findActiveHaidOnDate(
@@ -358,49 +449,15 @@ object SholatHelper {
         records: List<SholatRecord>,
         monthKey: String? = null
     ): List<SholatStudentAnalytics> {
-        val scopedRecords = if (monthKey.isNullOrBlank()) records else records.filter { it.dateKey.startsWith(monthKey) }
-        val byId = HashMap<Long, MutableList<SholatRecord>>()
-        val byNik = HashMap<String, MutableList<SholatRecord>>()
-        val byNis = HashMap<String, MutableList<SholatRecord>>()
-        val byName = HashMap<String, MutableList<SholatRecord>>()
-
-        scopedRecords.forEach { rec ->
-            if (rec.studentId > 0L) {
-                byId.getOrPut(rec.studentId) { ArrayList() }.add(rec)
-            }
-            val nik = StudentCsvParser.cleanDigitsOnly(rec.studentNik)
-            if (nik.isNotBlank()) {
-                byNik.getOrPut(nik) { ArrayList() }.add(rec)
-            }
-            val nis = rec.studentNis.trim().lowercase()
-            if (nis.isNotBlank()) {
-                byNis.getOrPut(nis) { ArrayList() }.add(rec)
-            }
-            val name = rec.studentName.trim().lowercase()
-            if (name.isNotBlank()) {
-                byName.getOrPut(name) { ArrayList() }.add(rec)
-            }
-        }
+        val dedupedRecords = deduplicateForStudents(
+            students = students,
+            records = records,
+            monthKey = monthKey
+        )
+        val byStudentId = dedupedRecords.groupBy { it.studentId }
 
         return students.map { student ->
-            val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<SholatRecord, Boolean>())
-            val stRecords = ArrayList<SholatRecord>()
-            fun collect(candidates: List<SholatRecord>?) {
-                candidates?.forEach { rec ->
-                    val sameSchool = rec.schoolId.isBlank() || student.schoolId.isBlank() ||
-                        rec.schoolId.equals(student.schoolId, ignoreCase = true)
-                    if (sameSchool && seen.add(rec)) {
-                        stRecords.add(rec)
-                    }
-                }
-            }
-            if (student.id > 0L) collect(byId[student.id])
-            val stNik = StudentCsvParser.cleanDigitsOnly(student.nik)
-            if (stNik.isNotBlank()) collect(byNik[stNik])
-            val stNis = student.nis.trim().lowercase()
-            if (stNis.isNotBlank()) collect(byNis[stNis])
-            val stName = student.name.trim().lowercase()
-            if (stName.isNotBlank()) collect(byName[stName])
+            val stRecords = byStudentId[student.id].orEmpty()
 
             var jamaah = 0
             var munfarid = 0
@@ -457,29 +514,36 @@ object SholatHelper {
         selectedWaktu: SholatWaktu,
         students: List<ChildStudent>,
         records: List<SholatRecord>,
-        isEn: Boolean
+        isEn: Boolean,
+        scopeLabel: String? = null
     ): String {
         val schoolName = schoolProfile.schoolName.ifBlank { schoolProfile.shortName }.ifBlank { "Waliasuh Care" }
-        val dayRecords = records.filter { it.dateKey == dateKey }
-        val waktuRecords = dayRecords.filter { SholatWaktu.fromCode(it.waktu) == selectedWaktu }
+        val cleanStudents = students.distinctBy { it.id }
+        val waktuRecords = deduplicateForStudents(
+            students = cleanStudents,
+            records = records,
+            dateKey = dateKey
+        ).filter { SholatWaktu.fromCode(it.waktu) == selectedWaktu }
         val jamaah = waktuRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.JAMAAH }
         val munfarid = waktuRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.MUNFARID }
         val udzur = waktuRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.UDZUR_HAID }
         val sakit = waktuRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.SAKIT }
         val izin = waktuRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.IZIN }
         val alfa = waktuRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.ALFA }
-        val belum = (students.size - waktuRecords.size).coerceAtLeast(0)
+        val belum = (cleanStudents.size - waktuRecords.size).coerceAtLeast(0)
 
         val alfaNames = waktuRecords
             .filter { SholatStatus.fromCode(it.status) == SholatStatus.ALFA }
             .joinToString(", ") { it.studentName }
 
+        val cleanScope = scopeLabel?.trim().orEmpty()
         return if (isEn) {
             buildString {
                 appendLine("*PRAYER ATTENDANCE REPORT — ${selectedWaktu.labelEn.uppercase()}*")
                 appendLine("_${schoolName}_")
                 appendLine("Date: ${formatDateKeyDisplay(dateKey, true)}")
-                appendLine("Total Students: ${students.size}")
+                if (cleanScope.isNotBlank()) appendLine("Scope: $cleanScope")
+                appendLine("Total Students: ${cleanStudents.size}")
                 appendLine("")
                 appendLine("• Congregation (Jamaah): $jamaah")
                 appendLine("• Individual (Munfarid): $munfarid")
@@ -497,7 +561,8 @@ object SholatHelper {
                 appendLine("*LAPORAN ABSEN SHOLAT ${selectedWaktu.labelId.uppercase()}*")
                 appendLine("_${schoolName}_")
                 appendLine("Tanggal: ${formatDateKeyDisplay(dateKey, false)}")
-                appendLine("Total Siswa: ${students.size}")
+                if (cleanScope.isNotBlank()) appendLine("Cakupan: $cleanScope")
+                appendLine("Total Siswa: ${cleanStudents.size}")
                 appendLine("")
                 appendLine("• Jamaah: $jamaah")
                 appendLine("• Munfarid: $munfarid")

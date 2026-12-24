@@ -92,12 +92,12 @@ internal fun SholatMonitoringTabContent(
     isEn: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val scopedStudentIds = remember(students) { students.map { it.id }.toSet() }
-    val monthRecords = remember(records, selectedMonthKey, scopedStudentIds, students) {
-        records.filter { rec ->
-            rec.dateKey.startsWith(selectedMonthKey) &&
-                (rec.studentId in scopedStudentIds || students.any { SholatHelper.matchesStudent(rec, it) })
-        }
+    val monthRecords = remember(records, selectedMonthKey, students) {
+        SholatHelper.deduplicateForStudents(
+            students = students.distinctBy { it.id },
+            records = records,
+            monthKey = selectedMonthKey
+        )
     }
     val waktuSummaries = remember(monthRecords, students.size) {
         SholatHelper.computeWaktuSummaries(monthRecords, students.size)
@@ -409,6 +409,7 @@ internal fun SholatRecapAndReportTabContent(
     schoolProfile: SchoolProfile,
     waliName: String,
     isEn: Boolean,
+    scopeLabel: String? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -416,38 +417,20 @@ internal fun SholatRecapAndReportTabContent(
     var showStudentPickerForPdf by remember { mutableStateOf(false) }
     var lastGeneratedPdf by remember { mutableStateOf<File?>(null) }
 
-    val orderedStudents = students
-    val scopedStudentIds = remember(orderedStudents) { orderedStudents.map { it.id }.toSet() }
-    val scopedStudentNiks = remember(orderedStudents) {
-        orderedStudents.mapNotNull {
-            com.example.util.StudentCsvParser.cleanDigitsOnly(it.nik).takeIf { nik -> nik.isNotBlank() }
-        }.toSet()
-    }
-    val scopedStudentNis = remember(orderedStudents) {
-        orderedStudents.mapNotNull { it.nis.trim().lowercase().takeIf { nis -> nis.isNotBlank() } }.toSet()
-    }
-    val scopedStudentNames = remember(orderedStudents) {
-        orderedStudents.mapNotNull { it.name.trim().lowercase().takeIf { name -> name.isNotBlank() } }.toSet()
-    }
+    val orderedStudents = remember(students) { students.distinctBy { it.id } }
     val filteredRecords = remember(
         records,
+        orderedStudents,
         isMonthlyMode,
         selectedDateKey,
-        selectedMonthKey,
-        scopedStudentIds,
-        scopedStudentNiks,
-        scopedStudentNis,
-        scopedStudentNames
+        selectedMonthKey
     ) {
-        records.filter { rec ->
-            val inPeriod = if (isMonthlyMode) rec.dateKey.startsWith(selectedMonthKey) else rec.dateKey == selectedDateKey
-            if (!inPeriod) return@filter false
-            if (rec.studentId in scopedStudentIds) return@filter true
-            val recNik = com.example.util.StudentCsvParser.cleanDigitsOnly(rec.studentNik)
-            (recNik.isNotBlank() && recNik in scopedStudentNiks) ||
-                (rec.studentNis.isNotBlank() && rec.studentNis.trim().lowercase() in scopedStudentNis) ||
-                rec.studentName.trim().lowercase() in scopedStudentNames
-        }
+        SholatHelper.deduplicateForStudents(
+            students = orderedStudents,
+            records = records,
+            dateKey = if (isMonthlyMode) null else selectedDateKey,
+            monthKey = if (isMonthlyMode) selectedMonthKey else null
+        )
     }
     val dailyMatrix = remember(filteredRecords, selectedDateKey) {
         SholatHelper.buildDailyMatrix(filteredRecords, selectedDateKey)
@@ -526,11 +509,24 @@ internal fun SholatRecapAndReportTabContent(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val scopeCaption = if (!scopeLabel.isNullOrBlank()) {
+                        if (isEn) "Scope: $scopeLabel (${orderedStudents.size} students)"
+                        else "Cakupan: $scopeLabel (${orderedStudents.size} siswa)"
+                    } else {
+                        if (isEn) "All Muslim Students (${orderedStudents.size} students)"
+                        else "Semua Siswa Muslim (${orderedStudents.size} siswa)"
+                    }
                     Text(
                         text = if (isEn) "Export & Share Official Reports" else "Ekspor & Bagikan Laporan Resmi",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         color = Color(0xFF065F46)
+                    )
+                    Text(
+                        text = scopeCaption,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF047857)
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -547,7 +543,7 @@ internal fun SholatRecapAndReportTabContent(
                                     context = context,
                                     schoolProfile = schoolProfile,
                                     students = orderedStudents,
-                                    sholatRecords = records,
+                                    sholatRecords = filteredRecords,
                                     periodLabel = periodLbl,
                                     dateKeyOrMonthKey = if (isMonthlyMode) selectedMonthKey else selectedDateKey,
                                     isMonthly = isMonthlyMode,
@@ -593,8 +589,9 @@ internal fun SholatRecapAndReportTabContent(
                                     dateKey = selectedDateKey,
                                     selectedWaktu = selectedWaktu,
                                     students = orderedStudents,
-                                    records = records,
-                                    isEn = isEn
+                                    records = filteredRecords,
+                                    isEn = isEn,
+                                    scopeLabel = scopeLabel
                                 )
                                 val intent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"

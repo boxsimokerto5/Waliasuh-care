@@ -5181,16 +5181,13 @@ object PdfReportGenerator {
             paint.textAlign = Paint.Align.LEFT
             currentY += 14f
 
-            val scopedRecords = if (isMonthly) {
-                sholatRecords.filter { it.dateKey.startsWith(dateKeyOrMonthKey) }
-            } else {
-                sholatRecords.filter { it.dateKey == dateKeyOrMonthKey }
-            }
-            val orderedStudents = students.sortedBy { it.name.lowercase() }
-            val studentIds = orderedStudents.map { it.id }.toSet()
-            val relevantRecords = scopedRecords.filter {
-                it.studentId in studentIds || orderedStudents.any { st -> SholatHelper.matchesStudent(it, st) }
-            }
+            val orderedStudents = students.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+            val relevantRecords = SholatHelper.deduplicateForStudents(
+                students = orderedStudents,
+                records = sholatRecords,
+                dateKey = if (isMonthly) null else dateKeyOrMonthKey,
+                monthKey = if (isMonthly) dateKeyOrMonthKey else null
+            )
 
             val totalJamaah = relevantRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.JAMAAH }
             val totalMunfarid = relevantRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.MUNFARID }

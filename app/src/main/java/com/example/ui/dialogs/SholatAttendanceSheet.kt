@@ -172,8 +172,16 @@ fun SholatAttendanceSheet(
         }
     }
 
-    val dailyMatrix = remember(sholatRecords, selectedDateKey) {
-        SholatHelper.buildDailyMatrix(sholatRecords, selectedDateKey)
+    val dedupedDayRecords = remember(eligibleStudents, sholatRecords, selectedDateKey) {
+        SholatHelper.deduplicateForStudents(
+            students = eligibleStudents,
+            records = sholatRecords,
+            dateKey = selectedDateKey
+        )
+    }
+
+    val dailyMatrix = remember(dedupedDayRecords, selectedDateKey) {
+        SholatHelper.buildDailyMatrix(dedupedDayRecords, selectedDateKey)
     }
 
     val unmarkedInScopeCount = remember(displayedStudents, dailyMatrix, selectedWaktu) {
@@ -631,6 +639,14 @@ fun SholatAttendanceSheet(
                 }
 
                 else -> {
+                    val activeScopeLabel = when (scopeFilter) {
+                        "MINE" -> if (myStudentIds.isNotEmpty()) {
+                            if (isEn) "My Foster Kids" else "Anak Binaan Saya"
+                        } else null
+                        "PUTRA" -> if (isEn) "Boys Dormitory" else "Asrama Putra"
+                        "PUTRI" -> if (isEn) "Girls Dormitory" else "Asrama Putri"
+                        else -> null
+                    }
                     SholatRecapAndReportTabContent(
                         students = scopedStudents,
                         records = sholatRecords,
@@ -641,6 +657,7 @@ fun SholatAttendanceSheet(
                         schoolProfile = schoolProfile,
                         waliName = currentWaliName.ifBlank { "Wali Asuh" },
                         isEn = isEn,
+                        scopeLabel = activeScopeLabel,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                 }

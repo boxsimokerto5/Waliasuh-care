@@ -409,10 +409,14 @@ fun CategoryHubOverlay(
             DashboardCategoryHub.SHOLAT -> {
                 val todayKey = SholatHelper.todayDateKey()
                 val activeWaktu = SholatHelper.detectActiveWaktu()
-                val eligibleMuslimStudents = students.filter { !StudentReligionHelper.isNonMuslimWorship(it) }
-                val todayWaktuRecords = sholatRecords.filter {
-                    it.dateKey == todayKey && SholatWaktu.fromCode(it.waktu) == activeWaktu
-                }
+                val eligibleMuslimStudents = students
+                    .filter { !StudentReligionHelper.isNonMuslimWorship(it) }
+                    .distinctBy { it.id }
+                val todayWaktuRecords = SholatHelper.deduplicateForStudents(
+                    students = eligibleMuslimStudents,
+                    records = sholatRecords,
+                    dateKey = todayKey
+                ).filter { SholatWaktu.fromCode(it.waktu) == activeWaktu }
                 val jamaahCount = todayWaktuRecords.count { SholatStatus.fromCode(it.status) == SholatStatus.JAMAAH }
                 if (isEn) {
                     "${activeWaktu.labelEn} • $jamaahCount/${eligibleMuslimStudents.size} Congregation Today"

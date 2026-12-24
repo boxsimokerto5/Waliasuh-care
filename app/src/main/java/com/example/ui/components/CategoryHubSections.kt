@@ -4426,8 +4426,15 @@ internal fun LazyListScope.sholatCategoryItems(
 ) {
     val todayKey = SholatHelper.todayDateKey()
     val activeWaktu = SholatHelper.detectActiveWaktu()
-    val dailyMatrix = SholatHelper.buildDailyMatrix(sholatRecords, todayKey)
-    val muslimStudents = allStudents.filter { !StudentReligionHelper.isNonMuslimWorship(it) }
+    val muslimStudents = allStudents
+        .filter { !StudentReligionHelper.isNonMuslimWorship(it) }
+        .distinctBy { it.id }
+    val todayDeduped = SholatHelper.deduplicateForStudents(
+        students = muslimStudents,
+        records = sholatRecords,
+        dateKey = todayKey
+    )
+    val dailyMatrix = SholatHelper.buildDailyMatrix(todayDeduped, todayKey)
 
     val displayedStudents = claimedStudents
         .filter { !StudentReligionHelper.isNonMuslimWorship(it) }
