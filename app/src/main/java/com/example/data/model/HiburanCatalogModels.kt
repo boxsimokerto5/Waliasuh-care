@@ -37,15 +37,26 @@ data class GameItem(
     val sortOrder: Int,
 ) {
     companion object {
+        private fun optNonBlankString(obj: JSONObject, vararg keys: String): String {
+            for (key in keys) {
+                if (obj.isNull(key)) continue
+                val value = obj.optString(key, "").trim()
+                if (value.isNotBlank() && !value.equals("null", ignoreCase = true)) {
+                    return value
+                }
+            }
+            return ""
+        }
+
         fun fromJson(obj: JSONObject): GameItem = GameItem(
             id = obj.getString("id"),
             title = obj.getString("title"),
-            description = obj.optString("description", ""),
+            description = optNonBlankString(obj, "description"),
             url = obj.getString("url"),
-            thumbnail = obj.optString("thumbnail", ""),
-            category = obj.optString("category", "casual"),
-            orientation = obj.optString("orientation", "portrait"),
-            version = obj.optString("version", "1.0.0"),
+            thumbnail = optNonBlankString(obj, "thumbnail", "thumb", "image", "icon", "cover"),
+            category = optNonBlankString(obj, "category").ifBlank { "casual" },
+            orientation = optNonBlankString(obj, "orientation").ifBlank { "portrait" },
+            version = optNonBlankString(obj, "version").ifBlank { "1.0.0" },
             minAppVersion = obj.optInt("minAppVersion", 1),
             enabled = obj.optBoolean("enabled", true),
             featured = obj.optBoolean("featured", false),
@@ -53,6 +64,15 @@ data class GameItem(
         )
     }
 }
+
+data class ThumbnailProbeResult(
+    val url: String,
+    val httpCode: Int,
+    val contentType: String,
+    val summaryId: String,
+    val summaryEn: String,
+    val isImage: Boolean,
+)
 
 object CatalogParser {
     fun parse(rawJson: String): GameCatalog {
@@ -154,7 +174,9 @@ object HiburanCatalogRepository {
             "https://$base"
         }
         return runCatching {
-            val uriBase = if (normalizedBase.endsWith("/") || normalizedBase.substringAfter("://").contains('/').not()) {
+            val pathPart = normalizedBase.substringAfter("://").substringAfter('/', "")
+            val hasFileExt = pathPart.substringAfterLast('/').contains('.')
+            val uriBase = if (normalizedBase.endsWith("/") || pathPart.isEmpty() || !hasFileExt) {
                 java.net.URI("${normalizedBase.trimEnd('/')}/")
             } else {
                 java.net.URI(normalizedBase)
@@ -174,7 +196,7 @@ object HiburanCatalogRepository {
         rawThumbnail: String
     ): List<String> {
         val raw = rawThumbnail.trim()
-        if (raw.isBlank()) return emptyList()
+        if (raw.isBlank() || raw.equals("null", ignoreCase = true)) return emptyList()
         if (raw.startsWith("data:", ignoreCase = true)) return listOf(raw)
 
         val candidates = linkedSetOf<String>()
@@ -188,13 +210,30 @@ object HiburanCatalogRepository {
             candidates.add(clean)
         }
 
+        fun addExtensionFallbacks(primaryUrl: String) {
+            val clean = primaryUrl.trim()
+            val queryOrHashIdx = clean.indexOfFirst { it == '?' || it == '#' }
+            val pathOnly = if (queryOrHashIdx >= 0) clean.substring(0, queryOrHashIdx) else clean
+            val suffix = if (queryOrHashIdx >= 0) clean.substring(queryOrHashIdx) else ""
+            val lowerPath = pathOnly.lowercase()
+            val currentExt = listOf(".jpg", ".jpeg", ".png", ".webp", ".svg").firstOrNull { lowerPath.endsWith(it) }
+                ?: return
+            val stem = pathOnly.dropLast(currentExt.length)
+            listOf(".png", ".webp", ".jpeg", ".jpg", ".svg")
+                .filter { it != currentExt }
+                .forEach { ext -> addCandidate("$stem$ext$suffix") }
+        }
+
         if (raw.startsWith("https://", ignoreCase = true) || raw.startsWith("http://", ignoreCase = true)) {
             addCandidate(raw)
+            addExtensionFallbacks(raw)
         } else {
             val resolvedGame = resolveUrl(baseUrl, gameUrl)
             // 1. Relative to baseUrl (e.g. https://host/base/thumb.png or /thumbs/...)
             if (baseUrl.isNotBlank()) {
-                addCandidate(resolveUrl(baseUrl, raw))
+                val fromBase = resolveUrl(baseUrl, raw)
+                addCandidate(fromBase)
+                addExtensionFallbacks(fromBase)
                 val baseOrigin = extractOrigin(baseUrl)
                 if (baseOrigin.isNotBlank()) {
                     addCandidate(resolveUrl(baseOrigin, raw))
@@ -226,6 +265,118 @@ object HiburanCatalogRepository {
         }
 
         return candidates.toList()
+    }
+
+    suspend fun probeThumbnailUrl(urlString: String): ThumbnailProbeResult = withContext(Dispatchers.IO) {
+        val target = urlString.trim()
+        if (target.isBlank()) {
+            return@withContext ThumbnailProbeResult(
+                url = target,
+                httpCode = 0,
+                contentType = "",
+                summaryId = "URL thumbnail kosong di JSON katalog.",
+                summaryEn = "Thumbnail URL is empty in catalog JSON.",
+                isImage = false
+            )
+        }
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(target).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 7_000
+                readTimeout = 7_000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36")
+                setRequestProperty("Accept", "image/svg+xml,image/webp,image/avif,image/*,*/*;q=0.8")
+                setRequestProperty("Range", "bytes=0-255")
+            }
+            val code = conn.responseCode
+            val contentType = conn.contentType.orEmpty().substringBefore(';').trim().lowercase()
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val sampleBytes = ByteArray(256)
+            val bytesRead = stream?.use { it.read(sampleBytes) } ?: 0
+            val sampleText = if (bytesRead > 0) String(sampleBytes, 0, bytesRead, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\r', '\n', '\t').lowercase() else ""
+            val isHtml = contentType.contains("text/html") || sampleText.startsWith("<!doctype") || sampleText.startsWith("<html")
+            val isJson = contentType.contains("application/json") || sampleText.startsWith("{")
+            val isImageMagic = bytesRead >= 3 && (
+                (sampleBytes[0] == 0xFF.toByte() && sampleBytes[1] == 0xD8.toByte()) || // JPEG
+                (sampleBytes[0] == 0x89.toByte() && sampleBytes[1] == 0x50.toByte()) || // PNG
+                (sampleText.startsWith("gif8")) ||
+                (sampleText.startsWith("riff")) || // WebP
+                (sampleText.startsWith("<svg") || sampleText.contains("<svg"))
+            )
+            val looksLikeImage = code in 200..299 && (contentType.startsWith("image/") || isImageMagic)
+
+            when {
+                looksLikeImage -> ThumbnailProbeResult(
+                    url = target,
+                    httpCode = code,
+                    contentType = contentType.ifBlank { "image" },
+                    summaryId = "File gambar valid terdeteksi (HTTP $code, ${contentType.ifBlank { "image" }}).",
+                    summaryEn = "Valid image detected (HTTP $code, ${contentType.ifBlank { "image" }}).",
+                    isImage = true
+                )
+                code == 404 -> ThumbnailProbeResult(
+                    url = target,
+                    httpCode = code,
+                    contentType = contentType,
+                    summaryId = "File thumbnail tidak ditemukan di server (HTTP 404).",
+                    summaryEn = "Thumbnail file not found on server (HTTP 404).",
+                    isImage = false
+                )
+                code == 403 -> ThumbnailProbeResult(
+                    url = target,
+                    httpCode = code,
+                    contentType = contentType,
+                    summaryId = "Akses thumbnail ditolak oleh server (HTTP 403).",
+                    summaryEn = "Thumbnail access forbidden by server (HTTP 403).",
+                    isImage = false
+                )
+                code in 200..299 && isHtml -> ThumbnailProbeResult(
+                    url = target,
+                    httpCode = code,
+                    contentType = contentType.ifBlank { "text/html" },
+                    summaryId = "Server mengembalikan halaman web (HTML), bukan file gambar.",
+                    summaryEn = "Server returned an HTML page instead of an image file.",
+                    isImage = false
+                )
+                code in 200..299 && isJson -> ThumbnailProbeResult(
+                    url = target,
+                    httpCode = code,
+                    contentType = contentType.ifBlank { "application/json" },
+                    summaryId = "Server mengembalikan data JSON, bukan file gambar.",
+                    summaryEn = "Server returned JSON data instead of an image file.",
+                    isImage = false
+                )
+                code in 200..299 && bytesRead <= 0 -> ThumbnailProbeResult(
+                    url = target,
+                    httpCode = code,
+                    contentType = contentType,
+                    summaryId = "Server merespons HTTP $code tetapi isi file kosong.",
+                    summaryEn = "Server responded HTTP $code with an empty body.",
+                    isImage = false
+                )
+                else -> ThumbnailProbeResult(
+                    url = target,
+                    httpCode = code,
+                    contentType = contentType,
+                    summaryId = "Gagal memuat gambar (HTTP $code${if (contentType.isNotBlank()) ", $contentType" else ""}).",
+                    summaryEn = "Failed to load image (HTTP $code${if (contentType.isNotBlank()) ", $contentType" else ""}).",
+                    isImage = false
+                )
+            }
+        } catch (e: Exception) {
+            ThumbnailProbeResult(
+                url = target,
+                httpCode = 0,
+                contentType = "",
+                summaryId = "Gagal terhubung ke URL gambar: ${e.javaClass.simpleName} ${e.message.orEmpty().take(80)}".trim(),
+                summaryEn = "Could not reach image URL: ${e.javaClass.simpleName} ${e.message.orEmpty().take(80)}".trim(),
+                isImage = false
+            )
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     private fun extractOrigin(urlString: String): String {

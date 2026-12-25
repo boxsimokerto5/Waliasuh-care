@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayArrow
@@ -83,10 +84,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.data.model.GameCatalog
 import com.example.data.model.GameItem
 import com.example.data.model.HiburanCatalogRepository
+import com.example.data.model.ThumbnailProbeResult
 import com.example.ui.screens.GamePlayerActivity
 import com.example.util.AppImageLoader
 import com.example.util.i18n.AppLanguage
@@ -112,6 +115,19 @@ fun HiburanCatalogSheet(
     var selectedCategory by remember { mutableStateOf("all") }
     var configuredUrl by remember { mutableStateOf(HiburanCatalogRepository.getConfiguredUrl(context)) }
     var showUrlDialog by remember { mutableStateOf(false) }
+    var refreshNonce by remember { mutableIntStateOf(0) }
+    var failedThumbUrl by remember { mutableStateOf<String?>(null) }
+    var failedThumbProbe by remember { mutableStateOf<ThumbnailProbeResult?>(null) }
+    var showThumbDiagDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(failedThumbUrl, refreshNonce) {
+        val urlToProbe = failedThumbUrl
+        if (urlToProbe.isNullOrBlank()) {
+            failedThumbProbe = null
+            return@LaunchedEffect
+        }
+        failedThumbProbe = HiburanCatalogRepository.probeThumbnailUrl(urlToProbe)
+    }
 
     fun openCatalogWebFallback() {
         val target = HiburanCatalogRepository.normalizeCatalogUrl(configuredUrl)
@@ -133,10 +149,15 @@ fun HiburanCatalogSheet(
         )
     }
 
-    fun refreshCatalog(showInlineSpinner: Boolean = true) {
+    fun refreshCatalog(showInlineSpinner: Boolean = true, bumpThumbnailRetry: Boolean = false) {
         scope.launch {
             if (showInlineSpinner && catalog == null) isLoading = true else isRefreshing = true
             errorMessage = null
+            if (bumpThumbnailRetry) {
+                failedThumbUrl = null
+                failedThumbProbe = null
+                refreshNonce++
+            }
             HiburanCatalogRepository.fetchCatalog(context)
                 .onSuccess { fetched ->
                     catalog = fetched
@@ -304,7 +325,7 @@ fun HiburanCatalogSheet(
                         )
                     }
                     IconButton(
-                        onClick = { refreshCatalog(showInlineSpinner = false) },
+                        onClick = { refreshCatalog(showInlineSpinner = false, bumpThumbnailRetry = true) },
                         enabled = !isRefreshing,
                         modifier = Modifier.testTag("btn_refresh_hiburan")
                     ) {
@@ -632,7 +653,19 @@ fun HiburanCatalogSheet(
                                             game = game,
                                             baseUrl = baseUrl,
                                             resolvedCatalogUrl = resolvedCatalogUrl,
+                                            refreshNonce = refreshNonce,
                                             isEn = isEn,
+                                            onThumbnailFailed = { url ->
+                                                if (failedThumbUrl == null) failedThumbUrl = url
+                                            },
+                                            onThumbnailLoaded = {
+                                                // If at least one thumbnail loads, clear global error hint if matching
+                                                val primary = HiburanCatalogRepository.buildThumbnailCandidates(baseUrl, resolvedCatalogUrl, game.url, game.thumbnail).firstOrNull()
+                                                if (primary != null && primary == failedThumbUrl) {
+                                                    failedThumbUrl = null
+                                                    failedThumbProbe = null
+                                                }
+                                            },
                                             onPlay = { openGame(game) }
                                         )
                                     }
@@ -641,23 +674,72 @@ fun HiburanCatalogSheet(
                         }
 
                         item(key = "all_games_header") {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = if (selectedCategory == "all") {
-                                        if (isEn) "All Games (${filteredGames.size})" else "Semua Game (${filteredGames.size})"
-                                    } else {
-                                        "${HiburanCatalogRepository.categoryLabel(selectedCategory, isEn)} (${filteredGames.size})"
-                                    },
-                                    fontSize = 14.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (selectedCategory == "all") {
+                                            if (isEn) "All Games (${filteredGames.size})" else "Semua Game (${filteredGames.size})"
+                                        } else {
+                                            "${HiburanCatalogRepository.categoryLabel(selectedCategory, isEn)} (${filteredGames.size})"
+                                        },
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                if (failedThumbUrl != null) {
+                                    val probe = failedThumbProbe
+                                    val statusText = when {
+                                        probe == null -> if (isEn) "Checking thumbnail status..." else "Memeriksa penyebab thumbnail..."
+                                        isEn -> probe.summaryEn
+                                        else -> probe.summaryId
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFFFFFBEB),
+                                        border = BorderStroke(1.dp, Color(0xFFFCD34D)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { showThumbDiagDialog = true }
+                                            .testTag("banner_hiburan_thumb_diag")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Info,
+                                                contentDescription = null,
+                                                tint = Color(0xFFB45309),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = statusText,
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF92400E),
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = if (isEn) "Detail" else "Detail",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFB45309)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -673,7 +755,18 @@ fun HiburanCatalogSheet(
                                         game = game,
                                         baseUrl = baseUrl,
                                         resolvedCatalogUrl = resolvedCatalogUrl,
+                                        refreshNonce = refreshNonce,
                                         isEn = isEn,
+                                        onThumbnailFailed = { url ->
+                                            if (failedThumbUrl == null) failedThumbUrl = url
+                                        },
+                                        onThumbnailLoaded = {
+                                            val primary = HiburanCatalogRepository.buildThumbnailCandidates(baseUrl, resolvedCatalogUrl, game.url, game.thumbnail).firstOrNull()
+                                            if (primary != null && primary == failedThumbUrl) {
+                                                failedThumbUrl = null
+                                                failedThumbProbe = null
+                                            }
+                                        },
                                         onPlay = { openGame(game) },
                                         modifier = Modifier.weight(1f)
                                     )
@@ -744,6 +837,69 @@ fun HiburanCatalogSheet(
             }
         )
     }
+
+    if (showThumbDiagDialog && failedThumbUrl != null) {
+        val probe = failedThumbProbe
+        AlertDialog(
+            onDismissRequest = { showThumbDiagDialog = false },
+            title = {
+                Text(
+                    text = if (isEn) "Thumbnail Status" else "Info Thumbnail Gagal",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = when {
+                            probe == null -> if (isEn) "Checking server response..." else "Sedang mengecek respons server..."
+                            isEn -> probe.summaryEn
+                            else -> probe.summaryId
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = failedThumbUrl.orEmpty(),
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (probe != null && (probe.httpCode > 0 || probe.contentType.isNotBlank())) {
+                        Text(
+                            text = "HTTP: ${probe.httpCode}  •  Type: ${probe.contentType.ifBlank { "-" }}",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = if (isEn) "Make sure the image file actually exists at that path on your server and returns an image Content-Type (JPG/PNG/WebP/SVG)."
+                        else "Pastikan file gambar benar-benar tersedia di alamat tersebut pada server/Worker Anda dan mengirim file gambar (JPG/PNG/WebP/SVG), bukan halaman HTML/404.",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showThumbDiagDialog = false
+                        failedThumbUrl = null
+                        failedThumbProbe = null
+                        refreshNonce++
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6D28D9))
+                ) {
+                    Text(if (isEn) "Retry" else "Coba Lagi")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showThumbDiagDialog = false }) {
+                    Text(if (isEn) "Close" else "Tutup")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -751,7 +907,10 @@ private fun GameThumbnailImage(
     game: GameItem,
     baseUrl: String,
     resolvedCatalogUrl: String,
+    refreshNonce: Int,
     fallbackIconSize: Dp,
+    onThumbnailFailed: (String) -> Unit = {},
+    onThumbnailLoaded: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -764,8 +923,14 @@ private fun GameThumbnailImage(
             rawThumbnail = game.thumbnail
         )
     }
-    var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
+    var candidateIndex by remember(candidates, refreshNonce) { mutableIntStateOf(0) }
     val activeSource = candidates.getOrNull(candidateIndex)
+
+    LaunchedEffect(candidates, refreshNonce) {
+        if (candidates.isEmpty() && game.thumbnail.isBlank()) {
+            onThumbnailFailed("")
+        }
+    }
 
     val modelData: Any? = remember(activeSource) {
         when {
@@ -776,20 +941,33 @@ private fun GameThumbnailImage(
     }
 
     if (modelData != null) {
-        AsyncImage(
-            model = ImageRequest.Builder(context)
+        val request = remember(context, modelData, refreshNonce) {
+            ImageRequest.Builder(context)
                 .data(modelData)
+                .apply {
+                    if (refreshNonce > 0) {
+                        memoryCachePolicy(CachePolicy.WRITE_ONLY)
+                        diskCachePolicy(CachePolicy.WRITE_ONLY)
+                    }
+                }
                 .crossfade(true)
-                .build(),
+                .build()
+        }
+        AsyncImage(
+            model = request,
             imageLoader = imageLoader,
             contentDescription = game.title,
             contentScale = ContentScale.Crop,
+            onSuccess = {
+                onThumbnailLoaded()
+            },
             onError = { err ->
                 Log.w("HiburanThumb", "Failed [${game.id}] #$candidateIndex ($activeSource): ${err.result.throwable.message}")
                 if (candidateIndex + 1 < candidates.size) {
                     candidateIndex++
                 } else {
                     candidateIndex = candidates.size
+                    onThumbnailFailed(candidates.firstOrNull().orEmpty())
                 }
             },
             modifier = modifier
@@ -825,7 +1003,10 @@ private fun FeaturedGameCard(
     game: GameItem,
     baseUrl: String,
     resolvedCatalogUrl: String,
+    refreshNonce: Int,
     isEn: Boolean,
+    onThumbnailFailed: (String) -> Unit,
+    onThumbnailLoaded: () -> Unit,
     onPlay: () -> Unit
 ) {
     ElevatedCard(
@@ -851,7 +1032,10 @@ private fun FeaturedGameCard(
                 game = game,
                 baseUrl = baseUrl,
                 resolvedCatalogUrl = resolvedCatalogUrl,
+                refreshNonce = refreshNonce,
                 fallbackIconSize = 44.dp,
+                onThumbnailFailed = onThumbnailFailed,
+                onThumbnailLoaded = onThumbnailLoaded,
                 modifier = Modifier.fillMaxSize()
             )
             Box(
@@ -940,7 +1124,10 @@ private fun GameCatalogGridCard(
     game: GameItem,
     baseUrl: String,
     resolvedCatalogUrl: String,
+    refreshNonce: Int,
     isEn: Boolean,
+    onThumbnailFailed: (String) -> Unit,
+    onThumbnailLoaded: () -> Unit,
     onPlay: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -970,7 +1157,10 @@ private fun GameCatalogGridCard(
                     game = game,
                     baseUrl = baseUrl,
                     resolvedCatalogUrl = resolvedCatalogUrl,
+                    refreshNonce = refreshNonce,
                     fallbackIconSize = 36.dp,
+                    onThumbnailFailed = onThumbnailFailed,
+                    onThumbnailLoaded = onThumbnailLoaded,
                     modifier = Modifier.fillMaxSize()
                 )
                 if (game.featured) {
