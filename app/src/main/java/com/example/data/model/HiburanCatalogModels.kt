@@ -133,20 +133,108 @@ object HiburanCatalogRepository {
         }.getOrDefault("")
     }
 
+    fun getResolvedCatalogUrl(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_RESOLVED_URL, null)?.takeIf { it.isNotBlank() }
+            ?: getConfiguredUrl(context)
+    }
+
     fun resolveUrl(baseUrl: String, pathOrUrl: String): String {
         val raw = pathOrUrl.trim()
         if (raw.isBlank()) return ""
+        if (raw.startsWith("data:", ignoreCase = true)) return raw
         if (raw.startsWith("https://", ignoreCase = true) || raw.startsWith("http://", ignoreCase = true)) {
             return raw
         }
-        val base = baseUrl.trim().trimEnd('/')
+        val base = baseUrl.trim()
         if (base.isBlank()) return raw
         val normalizedBase = if (base.startsWith("http://", true) || base.startsWith("https://", true)) {
             base
         } else {
             "https://$base"
         }
-        return if (raw.startsWith("/")) "$normalizedBase$raw" else "$normalizedBase/$raw"
+        return runCatching {
+            val uriBase = if (normalizedBase.endsWith("/") || normalizedBase.substringAfter("://").contains('/').not()) {
+                java.net.URI("${normalizedBase.trimEnd('/')}/")
+            } else {
+                java.net.URI(normalizedBase)
+            }
+            uriBase.resolve(raw).toString()
+        }.getOrElse {
+            val cleanBase = normalizedBase.trimEnd('/')
+            val cleanRaw = raw.removePrefix("./")
+            if (cleanRaw.startsWith("/")) "$cleanBase$cleanRaw" else "$cleanBase/$cleanRaw"
+        }
+    }
+
+    fun buildThumbnailCandidates(
+        baseUrl: String,
+        resolvedCatalogUrl: String,
+        gameUrl: String,
+        rawThumbnail: String
+    ): List<String> {
+        val raw = rawThumbnail.trim()
+        if (raw.isBlank()) return emptyList()
+        if (raw.startsWith("data:", ignoreCase = true)) return listOf(raw)
+
+        val candidates = linkedSetOf<String>()
+
+        fun addCandidate(url: String) {
+            val clean = url.trim()
+            if (clean.isBlank()) return
+            if (clean.startsWith("http://", ignoreCase = true)) {
+                candidates.add("https://" + clean.substringAfter("://"))
+            }
+            candidates.add(clean)
+        }
+
+        if (raw.startsWith("https://", ignoreCase = true) || raw.startsWith("http://", ignoreCase = true)) {
+            addCandidate(raw)
+        } else {
+            val resolvedGame = resolveUrl(baseUrl, gameUrl)
+            // 1. Relative to baseUrl (e.g. https://host/base/thumb.png or /thumbs/...)
+            if (baseUrl.isNotBlank()) {
+                addCandidate(resolveUrl(baseUrl, raw))
+                val baseOrigin = extractOrigin(baseUrl)
+                if (baseOrigin.isNotBlank()) {
+                    addCandidate(resolveUrl(baseOrigin, raw))
+                }
+            }
+            // 2. Relative to the game's own directory (common for HTML5 catalogs)
+            if (resolvedGame.isNotBlank()) {
+                val gameDir = if (resolvedGame.endsWith("/")) {
+                    resolvedGame
+                } else {
+                    val lastSlash = resolvedGame.lastIndexOf('/')
+                    val protoEnd = resolvedGame.indexOf("://") + 2
+                    if (lastSlash > protoEnd) resolvedGame.substring(0, lastSlash + 1) else "$resolvedGame/"
+                }
+                addCandidate(resolveUrl(gameDir, raw))
+                val gameOrigin = extractOrigin(resolvedGame)
+                if (gameOrigin.isNotBlank()) {
+                    addCandidate(resolveUrl(gameOrigin, raw))
+                }
+            }
+            // 3. Relative to the resolved catalog JSON URL / origin
+            if (resolvedCatalogUrl.isNotBlank()) {
+                addCandidate(resolveUrl(resolvedCatalogUrl, raw))
+                val catOrigin = extractOrigin(resolvedCatalogUrl)
+                if (catOrigin.isNotBlank()) {
+                    addCandidate(resolveUrl(catOrigin, raw))
+                }
+            }
+        }
+
+        return candidates.toList()
+    }
+
+    private fun extractOrigin(urlString: String): String {
+        return runCatching {
+            val normalized = normalizeCatalogUrl(urlString)
+            val uri = Uri.parse(normalized)
+            val host = uri.host.orEmpty()
+            if (host.isBlank()) "" else "https://$host"
+        }.getOrDefault("")
     }
 
     fun isUrlAllowed(urlString: String, allowedDomains: List<String>, fallbackBaseUrl: String = ""): Boolean {

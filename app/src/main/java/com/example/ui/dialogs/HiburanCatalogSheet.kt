@@ -60,7 +60,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import android.util.Base64
+import android.util.Log
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,6 +79,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -84,6 +88,7 @@ import com.example.data.model.GameCatalog
 import com.example.data.model.GameItem
 import com.example.data.model.HiburanCatalogRepository
 import com.example.ui.screens.GamePlayerActivity
+import com.example.util.AppImageLoader
 import com.example.util.i18n.AppLanguage
 import com.example.util.i18n.AppLanguageManager
 import kotlinx.coroutines.launch
@@ -583,6 +588,9 @@ fun HiburanCatalogSheet(
 
                 else -> {
                     val baseUrl = catalog?.baseUrl.orEmpty()
+                    val resolvedCatalogUrl = remember(catalog) {
+                        HiburanCatalogRepository.getResolvedCatalogUrl(context)
+                    }
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
@@ -623,6 +631,7 @@ fun HiburanCatalogSheet(
                                         FeaturedGameCard(
                                             game = game,
                                             baseUrl = baseUrl,
+                                            resolvedCatalogUrl = resolvedCatalogUrl,
                                             isEn = isEn,
                                             onPlay = { openGame(game) }
                                         )
@@ -663,6 +672,7 @@ fun HiburanCatalogSheet(
                                     GameCatalogGridCard(
                                         game = game,
                                         baseUrl = baseUrl,
+                                        resolvedCatalogUrl = resolvedCatalogUrl,
                                         isEn = isEn,
                                         onPlay = { openGame(game) },
                                         modifier = Modifier.weight(1f)
@@ -737,18 +747,87 @@ fun HiburanCatalogSheet(
 }
 
 @Composable
+private fun GameThumbnailImage(
+    game: GameItem,
+    baseUrl: String,
+    resolvedCatalogUrl: String,
+    fallbackIconSize: Dp,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val imageLoader = remember(context) { AppImageLoader.get(context) }
+    val candidates = remember(baseUrl, resolvedCatalogUrl, game.url, game.thumbnail) {
+        HiburanCatalogRepository.buildThumbnailCandidates(
+            baseUrl = baseUrl,
+            resolvedCatalogUrl = resolvedCatalogUrl,
+            gameUrl = game.url,
+            rawThumbnail = game.thumbnail
+        )
+    }
+    var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
+    val activeSource = candidates.getOrNull(candidateIndex)
+
+    val modelData: Any? = remember(activeSource) {
+        when {
+            activeSource.isNullOrBlank() -> null
+            activeSource.startsWith("data:", ignoreCase = true) -> decodeDataUriToBytes(activeSource)
+            else -> activeSource
+        }
+    }
+
+    if (modelData != null) {
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(modelData)
+                .crossfade(true)
+                .build(),
+            imageLoader = imageLoader,
+            contentDescription = game.title,
+            contentScale = ContentScale.Crop,
+            onError = { err ->
+                Log.w("HiburanThumb", "Failed [${game.id}] #$candidateIndex ($activeSource): ${err.result.throwable.message}")
+                if (candidateIndex + 1 < candidates.size) {
+                    candidateIndex++
+                } else {
+                    candidateIndex = candidates.size
+                }
+            },
+            modifier = modifier
+        )
+    } else {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Default.SportsEsports,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.size(fallbackIconSize)
+            )
+        }
+    }
+}
+
+private fun decodeDataUriToBytes(dataUri: String): ByteArray? {
+    return runCatching {
+        val commaIndex = dataUri.indexOf(',')
+        if (commaIndex <= 0) return null
+        val header = dataUri.substring(0, commaIndex)
+        val payload = dataUri.substring(commaIndex + 1)
+        if (header.contains(";base64", ignoreCase = true)) {
+            Base64.decode(payload, Base64.DEFAULT)
+        } else {
+            java.net.URLDecoder.decode(payload, "UTF-8").toByteArray(Charsets.UTF_8)
+        }
+    }.getOrNull()
+}
+
+@Composable
 private fun FeaturedGameCard(
     game: GameItem,
     baseUrl: String,
+    resolvedCatalogUrl: String,
     isEn: Boolean,
     onPlay: () -> Unit
 ) {
-    val context = LocalContext.current
-    val thumbUrl = remember(baseUrl, game.thumbnail) {
-        HiburanCatalogRepository.resolveUrl(baseUrl, game.thumbnail)
-    }
-    var thumbFailed by remember(thumbUrl) { mutableStateOf(thumbUrl.isBlank()) }
-
     ElevatedCard(
         modifier = Modifier
             .width(248.dp)
@@ -768,33 +847,21 @@ private fun FeaturedGameCard(
                     )
                 )
         ) {
-            if (!thumbFailed && thumbUrl.isNotBlank()) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(thumbUrl)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = game.title,
-                    contentScale = ContentScale.Crop,
-                    onError = { thumbFailed = true },
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.SportsEsports,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.75f),
-                    modifier = Modifier
-                        .size(44.dp)
-                        .align(Alignment.Center)
-                )
-            }
+            GameThumbnailImage(
+                game = game,
+                baseUrl = baseUrl,
+                resolvedCatalogUrl = resolvedCatalogUrl,
+                fallbackIconSize = 44.dp,
+                modifier = Modifier.fillMaxSize()
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                            0.0f to Color.Transparent,
+                            0.55f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = 0.72f)
                         )
                     )
             )
@@ -872,15 +939,11 @@ private fun FeaturedGameCard(
 private fun GameCatalogGridCard(
     game: GameItem,
     baseUrl: String,
+    resolvedCatalogUrl: String,
     isEn: Boolean,
     onPlay: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val thumbUrl = remember(baseUrl, game.thumbnail) {
-        HiburanCatalogRepository.resolveUrl(baseUrl, game.thumbnail)
-    }
-    var thumbFailed by remember(thumbUrl) { mutableStateOf(thumbUrl.isBlank()) }
     val isLandscape = game.orientation.equals("landscape", ignoreCase = true)
 
     ElevatedCard(
@@ -903,27 +966,13 @@ private fun GameCatalogGridCard(
                         )
                     )
             ) {
-                if (!thumbFailed && thumbUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(thumbUrl)
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = game.title,
-                        contentScale = ContentScale.Crop,
-                        onError = { thumbFailed = true },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.SportsEsports,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.8f),
-                        modifier = Modifier
-                            .size(36.dp)
-                            .align(Alignment.Center)
-                    )
-                }
+                GameThumbnailImage(
+                    game = game,
+                    baseUrl = baseUrl,
+                    resolvedCatalogUrl = resolvedCatalogUrl,
+                    fallbackIconSize = 36.dp,
+                    modifier = Modifier.fillMaxSize()
+                )
                 if (game.featured) {
                     Surface(
                         shape = CircleShape,
@@ -969,10 +1018,11 @@ private fun GameCatalogGridCard(
             ) {
                 Text(
                     text = game.title,
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (game.description.isNotBlank()) {

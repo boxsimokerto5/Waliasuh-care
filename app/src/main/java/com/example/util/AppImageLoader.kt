@@ -10,6 +10,7 @@ import android.util.Log
 import coil.ImageLoader
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
+import coil.decode.SvgDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.example.data.model.DashboardBannerItem
@@ -133,6 +134,7 @@ object AppImageLoader {
                     .build()
             }
             .components {
+                add(SvgDecoder.Factory())
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     add(ImageDecoderDecoder.Factory())
                 } else {
@@ -150,7 +152,7 @@ object AppImageLoader {
             val updated = if (req.header("User-Agent").isNullOrBlank()) {
                 req.newBuilder()
                     .header("User-Agent", DEFAULT_ANDROID_UA)
-                    .header("Accept", "image/webp,image/avif,image/apng,image/*,*/*;q=0.8")
+                    .header("Accept", "image/svg+xml,image/webp,image/avif,image/apng,image/*,*/*;q=0.8")
                     .build()
             } else {
                 req
