@@ -108,6 +108,7 @@ enum class TourTargetId {
     ICON_KRISTEN,
     ICON_HINDU,
     ICON_ALAT,
+    ICON_HIBURAN,
     TOUR_REPLAY_BUTTON
 }
 
@@ -133,6 +134,7 @@ fun DashboardIconKey.toTourTargetId(): TourTargetId = when (this) {
     DashboardIconKey.JURNAL_ATURAN -> TourTargetId.ICON_JURNAL_ATURAN
     DashboardIconKey.KESEPAKATAN_BERSAMA -> TourTargetId.ICON_KESEPAKATAN_BERSAMA
     DashboardIconKey.ALAT -> TourTargetId.ICON_ALAT
+    DashboardIconKey.HIBURAN -> TourTargetId.ICON_HIBURAN
     DashboardIconKey.BIBLE -> TourTargetId.ICON_BIBLE
     DashboardIconKey.KRISTEN -> TourTargetId.ICON_KRISTEN
     DashboardIconKey.HINDU -> TourTargetId.ICON_HINDU

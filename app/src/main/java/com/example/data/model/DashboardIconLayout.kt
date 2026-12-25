@@ -26,6 +26,7 @@ enum class DashboardIconKey(val key: String) {
     JURNAL_ATURAN("JURNAL_ATURAN"),
     KESEPAKATAN_BERSAMA("KESEPAKATAN_BERSAMA"),
     ALAT("ALAT"),
+    HIBURAN("HIBURAN"),
     BIBLE("BIBLE");
 
     companion object {

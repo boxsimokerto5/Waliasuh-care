@@ -148,6 +148,9 @@ class DashboardModalState {
     // Modul Kesepakatan Bersama (Kategori & Pasal dengan Riwayat Perubahan Permanen)
     var showKesepakatanBersamaSheet by mutableStateOf(false)
 
+    // Modul Hiburan (Katalog Game HTML5)
+    var showHiburanSheet by mutableStateOf(false)
+
     // Modul Al-Qur'an Digital Berbingkai Kaligrafi (di Hub Mengaji)
     var showQuranSheet by mutableStateOf(false)
 

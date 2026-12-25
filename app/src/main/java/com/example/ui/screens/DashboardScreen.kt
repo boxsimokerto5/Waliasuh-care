@@ -1706,6 +1706,10 @@ private fun DashboardQuickMenuTilesHost(
             TopOnAdManager.onUserActionClick(context)
             modalState.showKesepakatanBersamaSheet = true
         },
+        onOpenHiburan = {
+            TopOnAdManager.onUserActionClick(context)
+            modalState.showHiburanSheet = true
+        },
         todayPlansCount = totalToday,
         inpatientCount = inpatientCount,
         studentsCount = students.size,
@@ -3254,6 +3258,14 @@ private fun DashboardJournalAndCalendarModalsHost(
             },
             schoolProfile = schoolProfile,
             signerName = waliName
+        )
+    }
+
+    if (modalState.showHiburanSheet) {
+        com.example.ui.dialogs.HiburanCatalogSheet(
+            onDismiss = {
+                modalState.showHiburanSheet = false
+            }
         )
     }
 

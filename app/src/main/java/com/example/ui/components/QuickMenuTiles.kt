@@ -229,6 +229,13 @@ fun dashboardIconUiMeta(key: DashboardIconKey, isEn: Boolean): DashboardIconUiMe
             tileBg = Color(0xFFF0FDFA),
             tileBorder = Color(0xFF99F6E4)
         )
+        DashboardIconKey.HIBURAN -> DashboardIconUiMeta(
+            key = key,
+            title = if (isEn) "Games" else "Hiburan",
+            imageRes = R.drawable.img_menu_hiburan_1798183523551,
+            tileBg = Color(0xFFF5F3FF),
+            tileBorder = Color(0xFFDDD6FE)
+        )
     }
 }
 
@@ -294,6 +301,7 @@ fun QuickMenuTiles(
     onOpenBible: () -> Unit = {},
     onOpenSharedJournal: () -> Unit = {},
     onOpenKesepakatanBersama: () -> Unit = {},
+    onOpenHiburan: () -> Unit = {},
     todayPlansCount: Int = 0,
     inpatientCount: Int = 0,
     studentsCount: Int = 0,
@@ -681,6 +689,15 @@ fun QuickMenuTiles(
                     badgeBg = Color(0xFF0F766E),
                     testTag = "category_alat",
                     onClick = { onOpenCategoryHub(DashboardCategoryHub.ALAT) }
+                )
+            }
+            DashboardIconKey.HIBURAN -> {
+                GridTileSpec(
+                    meta = meta,
+                    badgeText = if (isEn) "Games" else "Game",
+                    badgeBg = Color(0xFF6D28D9),
+                    testTag = "tile_hiburan",
+                    onClick = onOpenHiburan
                 )
             }
         }

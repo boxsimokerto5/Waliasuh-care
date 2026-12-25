@@ -1,0 +1,77 @@
+package com.gabut.launcher.catalog
+
+import org.json.JSONObject
+
+data class GameCatalog(
+    val schemaVersion: Int,
+    val updatedAt: String,
+    val name: String,
+    val baseUrl: String,
+    val sdkUrl: String,
+    val minAppVersion: Int,
+    val allowedDomains: List<String>,
+    val games: List<GameItem>,
+)
+
+data class GameItem(
+    val id: String,
+    val title: String,
+    val description: String,
+    val url: String,
+    val thumbnail: String,
+    val category: String,
+    val orientation: String,
+    val version: String,
+    val minAppVersion: Int,
+    val enabled: Boolean,
+    val featured: Boolean,
+    val sortOrder: Int,
+) {
+    companion object {
+        fun fromJson(obj: JSONObject): GameItem = GameItem(
+            id = obj.getString("id"),
+            title = obj.getString("title"),
+            description = obj.optString("description", ""),
+            url = obj.getString("url"),
+            thumbnail = obj.optString("thumbnail", ""),
+            category = obj.optString("category", "casual"),
+            orientation = obj.optString("orientation", "portrait"),
+            version = obj.optString("version", "1.0.0"),
+            minAppVersion = obj.optInt("minAppVersion", 1),
+            enabled = obj.optBoolean("enabled", true),
+            featured = obj.optBoolean("featured", false),
+            sortOrder = obj.optInt("sortOrder", 0),
+        )
+    }
+}
+
+object CatalogParser {
+    fun parse(rawJson: String): GameCatalog {
+        val root = JSONObject(rawJson)
+        val domainsArr = root.optJSONArray("allowedDomains")
+        val domains = buildList {
+            if (domainsArr != null) {
+                for (i in 0 until domainsArr.length()) {
+                    add(domainsArr.getString(i))
+                }
+            }
+        }
+        val gamesArr = root.getJSONArray("games")
+        val games = buildList {
+            for (i in 0 until gamesArr.length()) {
+                add(GameItem.fromJson(gamesArr.getJSONObject(i)))
+            }
+        }.sortedBy { it.sortOrder }
+
+        return GameCatalog(
+            schemaVersion = root.optInt("schemaVersion", 1),
+            updatedAt = root.optString("updatedAt", ""),
+            name = root.optString("name", "Gabut Catalog"),
+            baseUrl = root.optString("baseUrl", ""),
+            sdkUrl = root.optString("sdkUrl", ""),
+            minAppVersion = root.optInt("minAppVersion", 1),
+            allowedDomains = domains,
+            games = games,
+        )
+    }
+}
