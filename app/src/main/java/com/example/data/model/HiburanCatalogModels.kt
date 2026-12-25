@@ -94,6 +94,44 @@ object HiburanCatalogRepository {
     private const val PREFS_NAME = "hiburan_catalog_prefs"
     private const val KEY_RAW_JSON = "cached_catalog_json"
     private const val KEY_FETCHED_AT = "cached_catalog_fetched_at"
+    private const val KEY_CUSTOM_URL = "custom_catalog_url"
+    private const val KEY_RESOLVED_URL = "resolved_catalog_url"
+
+    fun getConfiguredUrl(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_CUSTOM_URL, null)?.trim().orEmpty()
+        return if (raw.isNotBlank()) normalizeCatalogUrl(raw) else CATALOG_URL
+    }
+
+    fun setConfiguredUrl(context: Context, rawUrl: String) {
+        val clean = rawUrl.trim()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (clean.isBlank()) {
+            prefs.edit().remove(KEY_CUSTOM_URL).remove(KEY_RESOLVED_URL).apply()
+        } else {
+            prefs.edit()
+                .putString(KEY_CUSTOM_URL, normalizeCatalogUrl(clean))
+                .remove(KEY_RESOLVED_URL)
+                .apply()
+        }
+    }
+
+    fun normalizeCatalogUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return CATALOG_URL
+        return when {
+            trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+            trimmed.startsWith("http://", ignoreCase = true) -> "https://" + trimmed.removePrefix("http://").removePrefix("HTTP://")
+            else -> "https://$trimmed"
+        }
+    }
+
+    fun extractHost(urlString: String): String {
+        return runCatching {
+            val normalized = normalizeCatalogUrl(urlString)
+            Uri.parse(normalized).host?.lowercase()?.trim().orEmpty()
+        }.getOrDefault("")
+    }
 
     fun resolveUrl(baseUrl: String, pathOrUrl: String): String {
         val raw = pathOrUrl.trim()
@@ -128,10 +166,7 @@ object HiburanCatalogRepository {
                 if (clean.isNotBlank()) add(clean)
             }
             if (isEmpty() && fallbackBaseUrl.isNotBlank()) {
-                val baseHost = runCatching {
-                    val normalized = if (fallbackBaseUrl.startsWith("http", true)) fallbackBaseUrl else "https://$fallbackBaseUrl"
-                    Uri.parse(normalized).host?.lowercase()?.trim().orEmpty()
-                }.getOrDefault("")
+                val baseHost = extractHost(fallbackBaseUrl)
                 if (baseHost.isNotBlank()) add(baseHost)
             }
         }
@@ -156,7 +191,7 @@ object HiburanCatalogRepository {
     fun loadCachedCatalog(context: Context): GameCatalog? {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_RAW_JSON, null)?.takeIf { it.isNotBlank() } ?: return null
-        return runCatching { CatalogParser.parse(raw) }.getOrNull()
+        return runCatching { CatalogParser.parse(stripBom(raw)) }.getOrNull()
     }
 
     fun getLastFetchedAt(context: Context): Long {
@@ -164,47 +199,153 @@ object HiburanCatalogRepository {
         return prefs.getLong(KEY_FETCHED_AT, 0L)
     }
 
-    suspend fun fetchCatalog(context: Context): Result<GameCatalog> = withContext(Dispatchers.IO) {
-        runCatching {
-            var currentUrl = CATALOG_URL
-            var redirects = 0
-            var rawJson = ""
-            while (redirects < 4) {
-                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 10_000
-                    readTimeout = 12_000
-                    instanceFollowRedirects = true
-                    setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "WaliAsuhCare/Android")
-                }
-                try {
-                    val code = conn.responseCode
-                    if (code in 300..399) {
-                        val loc = conn.getHeaderField("Location").orEmpty()
-                        if (loc.isBlank()) error("Redirect tanpa tujuan (HTTP $code)")
-                        currentUrl = if (loc.startsWith("http", true)) loc else resolveUrl(currentUrl, loc)
-                        redirects++
-                        continue
-                    }
-                    if (code !in 200..299) {
-                        error("Gagal memuat katalog (HTTP $code)")
-                    }
-                    rawJson = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-                    break
-                } finally {
-                    conn.disconnect()
-                }
+    private fun stripBom(input: String): String {
+        return input.trimStart('\uFEFF', ' ', '\t', '\r', '\n').trimEnd()
+    }
+
+    private fun looksLikeHtml(body: String): Boolean {
+        val head = body.take(120).lowercase()
+        return head.startsWith("<!doctype") || head.startsWith("<html") || head.contains("<head") || head.contains("<body")
+    }
+
+    private fun fetchRawBody(urlString: String): Pair<Int, String> {
+        var currentUrl = urlString
+        var redirects = 0
+        while (redirects < 4) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 9_000
+                readTimeout = 10_000
+                instanceFollowRedirects = true
+                setRequestProperty("Accept", "application/json, text/plain, */*")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) WaliAsuhCare/1.4")
+                setRequestProperty("Cache-Control", "no-cache")
             }
-            if (rawJson.isBlank()) error("Respons katalog kosong")
-            val parsed = CatalogParser.parse(rawJson)
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_RAW_JSON, rawJson)
-                .putLong(KEY_FETCHED_AT, System.currentTimeMillis())
-                .apply()
-            parsed
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location").orEmpty()
+                    if (loc.isBlank()) return code to ""
+                    currentUrl = if (loc.startsWith("http", true)) loc else resolveUrl(currentUrl, loc)
+                    redirects++
+                    continue
+                }
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
+                return code to text
+            } finally {
+                conn.disconnect()
+            }
         }
+        return 0 to ""
+    }
+
+    private fun extractJsonUrlsFromHtml(baseUrl: String, html: String): List<String> {
+        val regex = Regex("""["'`]((?:https?://[^"'`\s]+|/[^"'`\s]+|[A-Za-z0-9._/-]+)\.json(?:\?[^"'`\s]*)?)["'`]""", RegexOption.IGNORE_CASE)
+        return regex.findAll(html)
+            .map { it.groupValues[1].trim() }
+            .filter { it.isNotBlank() && !it.endsWith("manifest.json", ignoreCase = true) }
+            .map { candidate -> resolveUrl(baseUrl, candidate) }
+            .distinct()
+            .take(5)
+            .toList()
+    }
+
+    private fun tryParseCatalog(raw: String): GameCatalog? {
+        val cleaned = stripBom(raw)
+        if (!cleaned.startsWith("{")) return null
+        return runCatching { CatalogParser.parse(cleaned) }.getOrNull()
+    }
+
+    private fun buildCandidateUrls(configuredUrl: String, cachedResolvedUrl: String?): List<String> {
+        val normalized = normalizeCatalogUrl(configuredUrl).trimEnd('/')
+        val uri = runCatching { Uri.parse(normalized) }.getOrNull()
+        val hasPath = !uri?.path.isNullOrBlank() && uri?.path != "/"
+        val origin = if (uri != null && !uri.host.isNullOrBlank()) {
+            "${uri.scheme ?: "https"}://${uri.host}"
+        } else {
+            normalized
+        }
+
+        return buildList {
+            if (!cachedResolvedUrl.isNullOrBlank()) add(cachedResolvedUrl)
+            add(normalized)
+            if (!hasPath) {
+                add("$origin/catalog.json")
+                add("$origin/games.json")
+                add("$origin/index.json")
+                add("$origin/api/catalog")
+                add("$origin/api/games")
+            } else if (!normalized.endsWith(".json", ignoreCase = true)) {
+                add("$normalized/catalog.json")
+                add("$normalized.json")
+            }
+        }.distinct()
+    }
+
+    suspend fun fetchCatalog(context: Context): Result<GameCatalog> = withContext(Dispatchers.IO) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val configuredUrl = getConfiguredUrl(context)
+        val lastResolved = prefs.getString(KEY_RESOLVED_URL, null)
+        val candidates = buildCandidateUrls(configuredUrl, lastResolved)
+
+        var sawHtml = false
+        var lastHttpCode = 0
+        var lastError: String? = null
+        val discoveredFromHtml = mutableListOf<String>()
+
+        for (candidate in candidates) {
+            try {
+                val (code, body) = fetchRawBody(candidate)
+                lastHttpCode = code
+                if (code !in 200..299 || body.isBlank()) continue
+                val parsed = tryParseCatalog(body)
+                if (parsed != null) {
+                    val cleaned = stripBom(body)
+                    prefs.edit()
+                        .putString(KEY_RAW_JSON, cleaned)
+                        .putString(KEY_RESOLVED_URL, candidate)
+                        .putLong(KEY_FETCHED_AT, System.currentTimeMillis())
+                        .apply()
+                    return@withContext Result.success(parsed)
+                }
+                if (looksLikeHtml(body)) {
+                    sawHtml = true
+                    discoveredFromHtml.addAll(extractJsonUrlsFromHtml(candidate, body))
+                }
+            } catch (e: Exception) {
+                lastError = e.message
+            }
+        }
+
+        // Try any .json URL referenced inside the HTML page
+        for (discovered in discoveredFromHtml.distinct()) {
+            if (discovered in candidates) continue
+            try {
+                val (code, body) = fetchRawBody(discovered)
+                if (code !in 200..299 || body.isBlank()) continue
+                val parsed = tryParseCatalog(body)
+                if (parsed != null) {
+                    val cleaned = stripBom(body)
+                    prefs.edit()
+                        .putString(KEY_RAW_JSON, cleaned)
+                        .putString(KEY_RESOLVED_URL, discovered)
+                        .putLong(KEY_FETCHED_AT, System.currentTimeMillis())
+                        .apply()
+                    return@withContext Result.success(parsed)
+                }
+            } catch (e: Exception) {
+                lastError = e.message
+            }
+        }
+
+        val friendlyMessage = when {
+            sawHtml -> "Tautan yang dikirim membuka halaman web (HTML), bukan file data JSON katalog game. Anda bisa langsung membukanya lewat tombol \"Buka Halaman Web\" di bawah atau mengatur path file JSON-nya."
+            lastHttpCode in 400..599 -> "Server katalog belum merespons data (HTTP $lastHttpCode). Coba lagi beberapa saat atau periksa URL JSON."
+            !lastError.isNullOrBlank() -> "Koneksi ke server katalog gagal: $lastError"
+            else -> "Data katalog JSON tidak ditemukan pada tautan tersebut."
+        }
+        Result.failure(IllegalStateException(friendlyMessage))
     }
 
     fun categoryLabel(raw: String, isEn: Boolean): String {

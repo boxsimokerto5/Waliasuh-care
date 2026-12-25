@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StayCurrentLandscape
 import androidx.compose.material.icons.filled.StayCurrentPortrait
 import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -48,10 +51,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -100,6 +105,28 @@ fun HiburanCatalogSheet(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("all") }
+    var configuredUrl by remember { mutableStateOf(HiburanCatalogRepository.getConfiguredUrl(context)) }
+    var showUrlDialog by remember { mutableStateOf(false) }
+
+    fun openCatalogWebFallback() {
+        val target = HiburanCatalogRepository.normalizeCatalogUrl(configuredUrl)
+        val host = HiburanCatalogRepository.extractHost(target)
+        val domains = buildList {
+            if (host.isNotBlank()) add(host)
+            val rootParts = host.split('.')
+            if (rootParts.size >= 3) {
+                add(rootParts.takeLast(3).joinToString("."))
+            }
+        }
+        GamePlayerActivity.launch(
+            context = context,
+            title = if (isEn) "Game Catalog" else "Katalog Game",
+            url = target,
+            baseUrl = target,
+            orientation = "auto",
+            allowedDomains = domains
+        )
+    }
 
     fun refreshCatalog(showInlineSpinner: Boolean = true) {
         scope.launch {
@@ -259,6 +286,16 @@ fun HiburanCatalogSheet(
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = { showUrlDialog = true },
+                        modifier = Modifier.testTag("btn_hiburan_url_settings")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Link,
+                            contentDescription = if (isEn) "Catalog URL" else "Atur URL katalog",
+                            tint = Color.White
                         )
                     }
                     IconButton(
@@ -457,16 +494,54 @@ fun HiburanCatalogSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
-                            Button(
-                                onClick = { refreshCatalog(showInlineSpinner = true) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C3AED)),
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = { refreshCatalog(showInlineSpinner = true) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C3AED)),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("btn_retry_hiburan_catalog")
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (isEn) "Try Again" else "Coba Lagi")
+                                }
+                                OutlinedButton(
+                                    onClick = { openCatalogWebFallback() },
+                                    border = BorderStroke(1.dp, Color(0xFF7C3AED)),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("btn_open_hiburan_web")
+                                ) {
+                                    Icon(
+                                        Icons.Default.OpenInBrowser,
+                                        contentDescription = null,
+                                        tint = Color(0xFF6D28D9),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isEn) "Open Web" else "Buka Web",
+                                        color = Color(0xFF6D28D9)
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = { showUrlDialog = true },
                                 modifier = Modifier
                                     .height(48.dp)
-                                    .testTag("btn_retry_hiburan_catalog")
+                                    .testTag("btn_edit_hiburan_url")
                             ) {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isEn) "Try Again" else "Coba Lagi")
+                                Icon(Icons.Default.Link, contentDescription = null, tint = Color(0xFF6D28D9), modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (isEn) "Set JSON Catalog URL" else "Atur URL JSON Katalog",
+                                    color = Color(0xFF6D28D9),
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                     }
@@ -602,6 +677,62 @@ fun HiburanCatalogSheet(
                 }
             }
         }
+    }
+
+    if (showUrlDialog) {
+        var draftUrl by remember(configuredUrl) { mutableStateOf(configuredUrl) }
+        AlertDialog(
+            onDismissRequest = { showUrlDialog = false },
+            title = {
+                Text(
+                    text = if (isEn) "Catalog JSON URL" else "URL JSON Katalog Game",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (isEn) "Enter the direct HTTPS link to the game catalog JSON file (for example .../catalog.json)."
+                        else "Masukkan tautan HTTPS langsung menuju file JSON katalog game (contoh: .../catalog.json).",
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = draftUrl,
+                        onValueChange = { draftUrl = it },
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                "https://catalogjson.eccko-w9.workers.dev/catalog.json",
+                                fontSize = 11.5.sp
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_hiburan_url")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        HiburanCatalogRepository.setConfiguredUrl(context, draftUrl)
+                        configuredUrl = HiburanCatalogRepository.getConfiguredUrl(context)
+                        catalog = null
+                        showUrlDialog = false
+                        refreshCatalog(showInlineSpinner = true)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6D28D9))
+                ) {
+                    Text(if (isEn) "Save & Load" else "Simpan & Muat")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUrlDialog = false }) {
+                    Text(if (isEn) "Cancel" else "Batal")
+                }
+            }
+        )
     }
 }
 
