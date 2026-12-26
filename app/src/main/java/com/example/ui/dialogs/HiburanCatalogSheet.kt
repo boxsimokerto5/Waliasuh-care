@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -113,8 +112,7 @@ fun HiburanCatalogSheet(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("all") }
-    var configuredUrl by remember { mutableStateOf(HiburanCatalogRepository.getConfiguredUrl(context)) }
-    var showUrlDialog by remember { mutableStateOf(false) }
+    val configuredUrl = remember { HiburanCatalogRepository.getConfiguredUrl(context) }
     var refreshNonce by remember { mutableIntStateOf(0) }
     var failedThumbUrl by remember { mutableStateOf<String?>(null) }
     var failedThumbProbe by remember { mutableStateOf<ThumbnailProbeResult?>(null) }
@@ -312,16 +310,6 @@ fun HiburanCatalogSheet(
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = { showUrlDialog = true },
-                        modifier = Modifier.testTag("btn_hiburan_url_settings")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Link,
-                            contentDescription = if (isEn) "Catalog URL" else "Atur URL katalog",
-                            tint = Color.White
                         )
                     }
                     IconButton(
@@ -555,20 +543,6 @@ fun HiburanCatalogSheet(
                                     )
                                 }
                             }
-                            TextButton(
-                                onClick = { showUrlDialog = true },
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("btn_edit_hiburan_url")
-                            ) {
-                                Icon(Icons.Default.Link, contentDescription = null, tint = Color(0xFF6D28D9), modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = if (isEn) "Set JSON Catalog URL" else "Atur URL JSON Katalog",
-                                    color = Color(0xFF6D28D9),
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
                         }
                     }
                 }
@@ -782,62 +756,6 @@ fun HiburanCatalogSheet(
         }
     }
 
-    if (showUrlDialog) {
-        var draftUrl by remember(configuredUrl) { mutableStateOf(configuredUrl) }
-        AlertDialog(
-            onDismissRequest = { showUrlDialog = false },
-            title = {
-                Text(
-                    text = if (isEn) "Catalog JSON URL" else "URL JSON Katalog Game",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (isEn) "Enter the direct HTTPS link to the game catalog JSON file (for example .../catalog.json)."
-                        else "Masukkan tautan HTTPS langsung menuju file JSON katalog game (contoh: .../catalog.json).",
-                        fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = draftUrl,
-                        onValueChange = { draftUrl = it },
-                        singleLine = true,
-                        placeholder = {
-                            Text(
-                                "https://catalogjson.eccko-w9.workers.dev/catalog.json",
-                                fontSize = 11.5.sp
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_hiburan_url")
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        HiburanCatalogRepository.setConfiguredUrl(context, draftUrl)
-                        configuredUrl = HiburanCatalogRepository.getConfiguredUrl(context)
-                        catalog = null
-                        showUrlDialog = false
-                        refreshCatalog(showInlineSpinner = true)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6D28D9))
-                ) {
-                    Text(if (isEn) "Save & Load" else "Simpan & Muat")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showUrlDialog = false }) {
-                    Text(if (isEn) "Cancel" else "Batal")
-                }
-            }
-        )
-    }
-
     if (showThumbDiagDialog && failedThumbUrl != null) {
         val probe = failedThumbProbe
         AlertDialog(
@@ -860,11 +778,6 @@ fun HiburanCatalogSheet(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        text = failedThumbUrl.orEmpty(),
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     if (probe != null && (probe.httpCode > 0 || probe.contentType.isNotBlank())) {
                         Text(
                             text = "HTTP: ${probe.httpCode}  •  Type: ${probe.contentType.ifBlank { "-" }}",
@@ -873,8 +786,8 @@ fun HiburanCatalogSheet(
                         )
                     }
                     Text(
-                        text = if (isEn) "Make sure the image file actually exists at that path on your server and returns an image Content-Type (JPG/PNG/WebP/SVG)."
-                        else "Pastikan file gambar benar-benar tersedia di alamat tersebut pada server/Worker Anda dan mengirim file gambar (JPG/PNG/WebP/SVG), bukan halaman HTML/404.",
+                        text = if (isEn) "Please try refreshing the catalog when your internet connection is stable."
+                        else "Silakan coba muat ulang katalog saat koneksi internet stabil.",
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
