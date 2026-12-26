@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
@@ -116,6 +115,7 @@ fun DashboardTopHeroPager(
     onOpenInpatientPicker: (String, List<MedicalRecord>) -> Unit,
     onOpenAbsenSholat: () -> Unit,
     onOpenCalendar: () -> Unit = {},
+    onOpenHiburan: () -> Unit = {},
     modifier: Modifier = Modifier,
     weatherFetcher: (suspend (IndonesiaCitySpec) -> String?)? = null
 ) {
@@ -226,7 +226,8 @@ fun DashboardTopHeroPager(
                     onAddPlan = onAddPlan,
                     onSelectInpatientRecord = onSelectInpatientRecord,
                     onOpenInpatientPicker = onOpenInpatientPicker,
-                    onOpenCalendar = onOpenCalendar
+                    onOpenCalendar = onOpenCalendar,
+                    onOpenHiburan = onOpenHiburan
                 )
 
                 1 -> TodayPrayerTimesHeroCard(
@@ -390,7 +391,8 @@ private fun TodayCareHeroCard(
     onAddPlan: () -> Unit,
     onSelectInpatientRecord: (MedicalRecord) -> Unit,
     onOpenInpatientPicker: (String, List<MedicalRecord>) -> Unit,
-    onOpenCalendar: () -> Unit = {}
+    onOpenCalendar: () -> Unit = {},
+    onOpenHiburan: () -> Unit = {}
 ) {
     val heroGradient = if (isDarkSurface) {
         listOf(Color(0xFF23183A), Color(0xFF2D1E4D), Color(0xFF392561))
@@ -493,23 +495,24 @@ private fun TodayCareHeroCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Row(
                         modifier = Modifier
+                            .defaultMinSize(minHeight = 40.dp)
                             .clip(RoundedCornerShape(13.dp))
                             .background(Brush.horizontalGradient(listOf(heroAccentViolet, heroAccentEnd)))
-                            .clickable(onClick = onAddPlan)
+                            .clickable(onClick = onOpenCalendar)
                             .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .testTag("fab_dashboard_add"),
+                            .testTag("btn_dashboard_care_calendar"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         val ctaTextColor = if (isDarkSurface) Color(0xFF1F1238) else Color.White
                         Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = if (isEn) "Add Sick Student / Treatment Plan" else "Tambah Anak Sakit / Rencana",
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = if (isEn) "Open School Calendar" else "Buka Kalender Sekolah",
                             tint = ctaTextColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (isEn) "Plan" else "Rencana",
+                            text = if (isEn) "Calendar" else "Kalender",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = ctaTextColor,
@@ -702,12 +705,12 @@ private fun TodayCareHeroCard(
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     LinearProgressIndicator(
                         progress = { progressRatio },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp)
+                            .height(3.dp)
                             .clip(CircleShape),
                         color = heroAccentViolet,
                         trackColor = if (isDarkSurface) Color(0xFF1A112C).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.92f)
@@ -717,65 +720,44 @@ private fun TodayCareHeroCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(1.dp)
-                        ) {
-                            Text(
-                                text = if (isEn) {
-                                    "$totalToday/$totalSchoolStudents Students Scheduled"
-                                } else {
-                                    "$totalToday/$totalSchoolStudents Siswa Dijadwalkan"
-                                },
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = heroSubtitleColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (upcomingCount > 0) {
+                        Text(
+                            text = if (isEn) {
+                                "$totalToday/$totalSchoolStudents Students Scheduled"
+                            } else {
+                                "$totalToday/$totalSchoolStudents Siswa Dijadwalkan"
+                            },
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = heroSubtitleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (upcomingCount > 0) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isDarkSurface) Color(0xFF3B2466) else Color.White.copy(alpha = 0.9f),
+                                border = BorderStroke(0.8.dp, heroBorderColor)
+                            ) {
                                 Text(
                                     text = if (isEn) "+$upcomingCount upcoming" else "+$upcomingCount mendatang",
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = heroDateText,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            onClick = onOpenCalendar,
-                            shape = RoundedCornerShape(11.dp),
-                            color = if (isDarkSurface) Color(0xFF1A112C).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.96f),
-                            border = BorderStroke(1.dp, heroBorderColor),
-                            shadowElevation = 1.dp,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 34.dp)
-                                .testTag("btn_dashboard_care_calendar")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CalendarMonth,
-                                    contentDescription = if (isEn) "Open School Calendar" else "Buka Kalender Sekolah",
-                                    tint = heroDateText,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = if (isEn) "Calendar" else "Kalender",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = heroTitleColor,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
                                 )
                             }
                         }
                     }
                 }
+
+                DashboardHeroGameStrip(
+                    isEn = isEn,
+                    isDarkSurface = isDarkSurface,
+                    onOpenAllGames = onOpenHiburan
+                )
             }
         }
     }

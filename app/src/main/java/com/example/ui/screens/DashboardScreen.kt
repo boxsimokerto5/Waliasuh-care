@@ -890,6 +890,10 @@ fun DashboardScreen(
                         onOpenCalendar = {
                             TopOnAdManager.onUserActionClick(context)
                             modalState.showSchoolCalendarSheet = true
+                        },
+                        onOpenHiburan = {
+                            TopOnAdManager.onUserActionClick(context)
+                            modalState.showHiburanSheet = true
                         }
                     )
                 }
