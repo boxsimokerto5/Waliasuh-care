@@ -667,10 +667,13 @@ fun InputHaidDialog(
 
     // Barcode Scanner Bottom Sheet
     if (showScannerDialog) {
+        val femaleStudentIndex = remember(femaleStudents) {
+            StudentClassifier.buildIndex(femaleStudents)
+        }
         BarcodeScannerDialog(
             femaleStudents = femaleStudents,
             onScanned = { code ->
-                val matched = StudentClassifier.findMatchingFemaleStudent(femaleStudents, code)
+                val matched = femaleStudentIndex.find(code)
                 showScannerDialog = false
                 if (matched != null) {
                     handleStudentChosen(matched)

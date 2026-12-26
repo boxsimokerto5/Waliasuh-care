@@ -52,6 +52,7 @@ data class KesepakatanCategory(
     val description: String = "",
     val sortOrder: Int = 0,
     val clauses: List<KesepakatanClause> = emptyList(),
+    val deletedClauseIds: List<String> = emptyList(),
     val createdAt: Long = System.currentTimeMillis(),
     val createdByName: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
@@ -158,8 +159,13 @@ object KesepakatanBersamaHelper {
             )
         }
 
+        val deletedArr = JSONArray()
+        category.deletedClauseIds.map { it.trim() }.filter { it.isNotBlank() }.distinct().forEach {
+            deletedArr.put(it)
+        }
+
         return JSONObject()
-            .put("schemaVersion", 1)
+            .put("schemaVersion", 2)
             .put("schoolId", category.schoolId)
             .put("name", category.name)
             .put("description", category.description)
@@ -169,6 +175,7 @@ object KesepakatanBersamaHelper {
             .put("updatedAt", category.updatedAt)
             .put("updatedByName", category.updatedByName)
             .put("clauses", clausesArr)
+            .put("deletedClauseIds", deletedArr)
             .toString()
     }
 
@@ -240,19 +247,116 @@ object KesepakatanBersamaHelper {
                     )
                 }
             }
+            val deletedArr = obj.optJSONArray("deletedClauseIds") ?: JSONArray()
+            val deletedClauseIds = buildList {
+                for (d in 0 until deletedArr.length()) {
+                    val did = deletedArr.optString(d, "").trim()
+                    if (did.isNotBlank()) add(did)
+                }
+            }.distinct()
+            val deletedSet = deletedClauseIds.toSet()
             KesepakatanCategory(
                 id = note.id,
                 schoolId = obj.optString("schoolId", note.schoolId).ifBlank { note.schoolId },
                 name = obj.optString("name", note.title).ifBlank { note.title },
                 description = obj.optString("description", ""),
                 sortOrder = obj.optInt("sortOrder", 0),
-                clauses = clauses,
+                clauses = clauses.filterNot { it.id in deletedSet },
+                deletedClauseIds = deletedClauseIds,
                 createdAt = obj.optLong("createdAt", note.createdAt),
                 createdByName = obj.optString("createdByName", note.authorName),
                 updatedAt = maxOf(obj.optLong("updatedAt", note.updatedAt), note.updatedAt),
                 updatedByName = obj.optString("updatedByName", note.authorName)
             )
         }.getOrNull()
+    }
+
+    /**
+     * Menggabungkan dua versi kategori Kesepakatan Bersama pada level PASAL & RIWAYAT REVISI.
+     * Menjamin penambahan pasal berbeda di dua perangkat tidak saling menimpa,
+     * sambil tetap menghormati pasal yang memang sengaja dihapus (tombstone `deletedClauseIds`).
+     */
+    fun mergeCategories(
+        local: KesepakatanCategory,
+        remote: KesepakatanCategory
+    ): KesepakatanCategory {
+        val mergedDeletedIds = (local.deletedClauseIds + remote.deletedClauseIds)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val deletedSet = mergedDeletedIds.toSet()
+
+        val localById = local.clauses.associateBy { it.id }
+        val remoteById = remote.clauses.associateBy { it.id }
+        val allIds = (local.clauses.map { it.id } + remote.clauses.map { it.id }).distinct()
+
+        val mergedClauses = buildList {
+            for (cid in allIds) {
+                if (cid in deletedSet) continue
+                val loc = localById[cid]
+                val rem = remoteById[cid]
+                when {
+                    loc != null && rem == null -> add(loc)
+                    rem != null && loc == null -> add(rem)
+                    loc != null && rem != null -> {
+                        val winner = if (rem.updatedAt > loc.updatedAt) rem else loc
+                        val mergedRevisions = (loc.revisions + rem.revisions)
+                            .distinctBy { "${it.changedAt}|${it.previousNumberLabel.trim()}|${it.previousTitle.trim()}|${it.previousContent.trim()}" }
+                            .sortedBy { it.changedAt }
+                            .mapIndexed { idx, rev -> rev.copy(revisionNumber = idx + 1) }
+                        add(
+                            winner.copy(
+                                createdAt = minOf(loc.createdAt, rem.createdAt),
+                                createdByName = loc.createdByName.ifBlank { rem.createdByName },
+                                revisions = mergedRevisions
+                            )
+                        )
+                    }
+                }
+            }
+        }.sortedBy { it.createdAt }
+
+        val metaWinner = if (remote.updatedAt > local.updatedAt) remote else local
+        return metaWinner.copy(
+            id = if (local.id > 0L) local.id else remote.id,
+            schoolId = metaWinner.schoolId.ifBlank { local.schoolId.ifBlank { remote.schoolId } },
+            clauses = mergedClauses,
+            deletedClauseIds = mergedDeletedIds,
+            createdAt = minOf(local.createdAt, remote.createdAt),
+            createdByName = local.createdByName.ifBlank { remote.createdByName },
+            updatedAt = maxOf(local.updatedAt, remote.updatedAt)
+        )
+    }
+
+    /**
+     * Menggabungkan dua mirror SharedJournalNote untuk KESEPAKATAN_BERSAMA_MIRROR.
+     * Mengembalikan null jika bukan mirror kesepakatan atau salah satu payload gagal dibaca.
+     */
+    fun mergeMirrorNotes(
+        local: SharedJournalNote,
+        remote: SharedJournalNote
+    ): SharedJournalNote? {
+        val cat = SharedJournalHelper.CATEGORY_KESEPAKATAN_MIRROR
+        if (!local.category.trim().equals(cat, ignoreCase = true) ||
+            !remote.category.trim().equals(cat, ignoreCase = true)
+        ) {
+            return null
+        }
+        // Hormati penghapusan kategori jika timestamp hapus lebih baru
+        if (local.isDeleted && local.updatedAt >= remote.updatedAt) return local
+        if (remote.isDeleted && remote.updatedAt >= local.updatedAt) return remote
+        if (local.isDeleted && !remote.isDeleted) return remote
+        if (remote.isDeleted && !local.isDeleted) return local
+
+        val locCat = fromMirrorNote(local) ?: return null
+        val remCat = fromMirrorNote(remote) ?: return null
+        val merged = mergeCategories(locCat, remCat)
+        val authorWinner = if (remote.updatedAt > local.updatedAt) remote.authorUsername else local.authorUsername
+        return toMirrorNote(
+            category = merged,
+            authorUsername = authorWinner.ifBlank { local.authorUsername.ifBlank { remote.authorUsername } },
+            isDeleted = false
+        )
     }
 
     fun formatShortDate(timestamp: Long, isEn: Boolean): String {

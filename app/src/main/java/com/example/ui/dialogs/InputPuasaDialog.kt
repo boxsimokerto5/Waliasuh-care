@@ -86,6 +86,7 @@ fun InputPuasaDialog(
     fastingRecords: List<FastingRecord>,
     onRegisterStudent: (FastingSession, ChildStudent, (Boolean, String) -> Unit) -> Unit,
     onCreateSession: ((title: String, dateMillis: Long, description: String, onCreated: (FastingSession?) -> Unit) -> Unit)? = null,
+    onScannerClosed: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -111,6 +112,9 @@ fun InputPuasaDialog(
     var showCreateSessionDialog by remember { mutableStateOf(false) }
     var lastFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var scannerFloatingFeedback by remember { mutableStateOf<ScannerFloatingFeedback?>(null) }
+    var frozenFastingRecords by remember { mutableStateOf(fastingRecords) }
+    var sessionAddedCount by remember { mutableStateOf(0) }
+    val studentIndex = remember(students) { StudentClassifier.buildIndex(students) }
 
     LaunchedEffect(availableSessions) {
         if ((selectedSessionId == null || availableSessions.none { it.id == selectedSessionId }) && availableSessions.isNotEmpty()) {
@@ -118,9 +122,11 @@ fun InputPuasaDialog(
         }
     }
 
-    val sessionRecords = remember(fastingRecords, selectedSession) {
+    val activeFastingRecordsForUi = if (showBarcodeScanner) frozenFastingRecords else fastingRecords
+
+    val sessionRecords = remember(activeFastingRecordsForUi, selectedSession) {
         if (selectedSession == null) emptyList()
-        else fastingRecords.filter { it.sessionId == selectedSession.id }
+        else activeFastingRecordsForUi.filter { it.sessionId == selectedSession.id }
     }
 
     val registeredStudentIds = remember(sessionRecords) {
@@ -298,7 +304,11 @@ fun InputPuasaDialog(
 
                     // Tombol Scan Barcode Kartu Siswa -> Langsung terinput!
                     Button(
-                        onClick = { showBarcodeScanner = true },
+                        onClick = {
+                            frozenFastingRecords = fastingRecords
+                            sessionAddedCount = 0
+                            showBarcodeScanner = true
+                        },
                         enabled = selectedSession != null,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = tealPrimary),
@@ -369,7 +379,11 @@ fun InputPuasaDialog(
                                             )
                                         }
                                         OutlinedButton(
-                                            onClick = { showBarcodeScanner = true },
+                                            onClick = {
+                                                frozenFastingRecords = fastingRecords
+                                                sessionAddedCount = 0
+                                                showBarcodeScanner = true
+                                            },
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                             modifier = Modifier.height(28.dp)
@@ -596,7 +610,7 @@ fun InputPuasaDialog(
         BarcodeScannerDialog(
             femaleStudents = students,
             onScanned = { scannedCode ->
-                val matched = StudentClassifier.findMatchingStudent(students, scannedCode)
+                val matched = studentIndex.find(scannedCode)
                 if (matched == null) {
                     val err = if (isEn) {
                         "Student card with code \"$scannedCode\" not found in school data."
@@ -612,6 +626,9 @@ fun InputPuasaDialog(
                     )
                 } else {
                     onRegisterStudent(selectedSession, matched) { added, message ->
+                        if (added) {
+                            sessionAddedCount += 1
+                        }
                         lastFeedback = added to message
                         val jenjang = FastingJenjangHelper.resolveJenjang(matched)
                         val infoLine = listOf(jenjang, matched.classGrade.trim(), matched.dormitory.trim())
@@ -638,6 +655,8 @@ fun InputPuasaDialog(
             onDismiss = {
                 showBarcodeScanner = false
                 scannerFloatingFeedback = null
+                sessionAddedCount = 0
+                onScannerClosed()
             },
             dialogTitle = if (isEn) "Scan Student Puasa Barcode" else "Scan Barcode Puasa Siswa",
             dialogSubtitle = if (isEn) {
@@ -667,7 +686,7 @@ fun InputPuasaDialog(
             avatarTextColor = Color(0xFF0F766E),
             titleTextColor = Color(0xFF134E4A),
             continuousScan = true,
-            sessionParticipantCount = sessionRecords.size,
+            sessionParticipantCount = sessionRecords.size + sessionAddedCount,
             floatingFeedback = scannerFloatingFeedback
         )
     }

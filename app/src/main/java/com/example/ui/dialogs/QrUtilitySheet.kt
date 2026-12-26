@@ -279,6 +279,10 @@ fun QrUtilitySheet(
                         }
 
                         if (isLiveCameraOpen) {
+                            val qrFeedbackPlayer = remember(context) { ScannerFeedbackPlayer(context) }
+                            androidx.compose.runtime.DisposableEffect(qrFeedbackPlayer) {
+                                onDispose { qrFeedbackPlayer.release() }
+                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -289,6 +293,7 @@ fun QrUtilitySheet(
                                 CameraBarcodePreview(
                                     isFlashOn = isFlashOn,
                                     onBarcodeDetected = { raw ->
+                                        qrFeedbackPlayer.playDetectedTick()
                                         scannedValue = raw
                                         isLiveCameraOpen = false
                                     },

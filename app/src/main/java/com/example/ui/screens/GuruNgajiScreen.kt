@@ -1071,10 +1071,13 @@ fun GuruNgajiScreen(
     }
 
     if (showBarcodeScanner) {
+        val eligibleStudentIndex = remember(eligibleStudents) {
+            StudentClassifier.buildIndex(eligibleStudents)
+        }
         BarcodeScannerDialog(
             femaleStudents = eligibleStudents,
             onScanned = { scannedCode ->
-                val matched = StudentClassifier.findMatchingStudent(eligibleStudents, scannedCode)
+                val matched = eligibleStudentIndex.find(scannedCode)
                 if (matched == null) {
                     scannerFeedback = ScannerFloatingFeedback(
                         id = System.nanoTime(),

@@ -650,6 +650,12 @@ fun ActivityAttendanceInputSheet(
     }
 
     if (showScanner && selectedCategory != null) {
+        val scopedStudentIndex = remember(scopedStudents) {
+            StudentClassifier.buildIndex(scopedStudents)
+        }
+        val allStudentIndex = remember(students) {
+            StudentClassifier.buildIndex(students)
+        }
         BarcodeScannerDialog(
             femaleStudents = scopedStudents,
             dialogTitle = if (isEn) "Scan Activity Attendance" else "Scan Presensi ${selectedCategory.name}",
@@ -667,7 +673,7 @@ fun ActivityAttendanceInputSheet(
             sessionParticipantCount = statusMap.count { it.value == ActivityAttendanceStatus.HADIR },
             floatingFeedback = scannerFeedback,
             onScanned = { rawCode ->
-                val matched = StudentClassifier.findMatchingStudent(scopedStudents, rawCode)
+                val matched = scopedStudentIndex.find(rawCode)
                 if (matched != null) {
                     val key = ActivityAttendanceHelper.studentMatchKey(matched)
                     statusMap[key] = ActivityAttendanceStatus.HADIR
@@ -679,7 +685,7 @@ fun ActivityAttendanceInputSheet(
                         subtitle = "${selectedCategory.name} • HADIR (${matched.classGrade.ifBlank { "-" }})"
                     )
                 } else {
-                    val outside = StudentClassifier.findMatchingStudent(students, rawCode)
+                    val outside = allStudentIndex.find(rawCode)
                     scannerFeedback = if (outside != null) {
                         val scopeLbl = ActivityTargetScope.fromCode(selectedCategory.targetScope).label(isEn)
                         ScannerFloatingFeedback(

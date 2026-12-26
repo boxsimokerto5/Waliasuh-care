@@ -1227,15 +1227,16 @@ fun DaftarHadirKunjunganSheet(
     }
 
     if (showBarcodeScanner && selectedSession != null) {
+        val studentIndex = remember(students) {
+            StudentClassifier.buildIndex(students)
+        }
         BarcodeScannerDialog(
             femaleStudents = students,
             onScanned = { scannedCode ->
                 val visitQr = VisitHelper.parseVisitBarcodePayload(scannedCode)
                 if (visitQr != null) {
-                    val matchedStudent = students.firstOrNull { st ->
-                        (visitQr.studentId > 0L && st.id == visitQr.studentId) ||
-                            (visitQr.studentNik.isNotBlank() && com.example.util.StudentCsvParser.cleanDigitsOnly(st.nik) == visitQr.studentNik)
-                    }
+                    val matchedStudent = (visitQr.studentId.takeIf { it > 0L }?.let { studentIndex.findExact(it.toString()) })
+                        ?: visitQr.studentNik.takeIf { it.isNotBlank() }?.let { studentIndex.findExact(it) }
                     if (matchedStudent == null) {
                         scannerFeedback = ScannerFloatingFeedback(
                             id = System.nanoTime(),
@@ -1281,7 +1282,7 @@ fun DaftarHadirKunjunganSheet(
                         }
                     }
                 } else {
-                    val matched = StudentClassifier.findMatchingStudent(students, scannedCode)
+                    val matched = studentIndex.find(scannedCode)
                     if (matched == null) {
                         scannerFeedback = ScannerFloatingFeedback(
                             id = System.nanoTime(),

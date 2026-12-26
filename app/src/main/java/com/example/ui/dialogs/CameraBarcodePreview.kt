@@ -1,13 +1,20 @@
 package com.example.ui.dialogs
 
+import android.os.SystemClock
+import android.util.Size
+import android.view.MotionEvent
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
@@ -30,6 +37,7 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal fun extractBarcodePayload(rawValue: String): String {
@@ -51,6 +59,18 @@ internal fun extractBarcodePayload(rawValue: String): String {
     return trimmed
 }
 
+internal fun buildFastStudentCardScannerOptions(): BarcodeScannerOptions =
+    BarcodeScannerOptions.Builder()
+        .setBarcodeFormats(
+            Barcode.FORMAT_QR_CODE,
+            Barcode.FORMAT_CODE_128,
+            Barcode.FORMAT_CODE_39,
+            Barcode.FORMAT_EAN_13,
+            Barcode.FORMAT_EAN_8,
+            Barcode.FORMAT_UPC_A
+        )
+        .build()
+
 @Composable
 fun CameraBarcodePreview(
     isFlashOn: Boolean,
@@ -58,6 +78,7 @@ fun CameraBarcodePreview(
     onFlashAvailabilityChanged: (Boolean) -> Unit,
     onCameraError: (String) -> Unit,
     continuousScan: Boolean = false,
+    usePerformancePreview: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -68,10 +89,15 @@ fun CameraBarcodePreview(
     val currentOnFlashAvailabilityChanged by rememberUpdatedState(onFlashAvailabilityChanged)
     val currentOnCameraError by rememberUpdatedState(onCameraError)
 
-    val previewView = remember(context) {
+    val previewView = remember(context, usePerformancePreview) {
         PreviewView(context).apply {
-            // COMPATIBLE (TextureView) clips cleanly inside rounded corners & ModalBottomSheet
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            // PERFORMANCE (SurfaceView) gives lower latency on full-screen scanners;
+            // COMPATIBLE (TextureView) clips cleanly inside rounded corners & ModalBottomSheet.
+            implementationMode = if (usePerformancePreview) {
+                PreviewView.ImplementationMode.PERFORMANCE
+            } else {
+                PreviewView.ImplementationMode.COMPATIBLE
+            }
             scaleType = PreviewView.ScaleType.FILL_CENTER
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -94,16 +120,46 @@ fun CameraBarcodePreview(
         }
     }
 
+    DisposableEffect(previewView, boundCamera) {
+        val camera = boundCamera
+        if (camera != null) {
+            // Trigger initial center focus for dimly-lit rooms / mosques
+            runCatching {
+                val centerPoint = previewView.meteringPointFactory.createPoint(0.5f, 0.5f)
+                val initialAction = FocusMeteringAction.Builder(centerPoint, FocusMeteringAction.FLAG_AF)
+                    .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                    .build()
+                camera.cameraControl.startFocusAndMetering(initialAction)
+            }
+            previewView.setOnTouchListener { v, event ->
+                if (event.action == MotionEvent.ACTION_UP) {
+                    runCatching {
+                        val point = previewView.meteringPointFactory.createPoint(event.x, event.y)
+                        val action = FocusMeteringAction.Builder(
+                            point,
+                            FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+                        )
+                            .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                            .build()
+                        camera.cameraControl.startFocusAndMetering(action)
+                    }
+                    v.performClick()
+                }
+                true
+            }
+        }
+        onDispose {
+            previewView.setOnTouchListener(null)
+        }
+    }
+
     DisposableEffect(lifecycleOwner, previewView) {
         var isDisposed = false
         var cameraProvider: ProcessCameraProvider? = null
         var imageAnalysis: ImageAnalysis? = null
 
         val analysisExecutor = Executors.newSingleThreadExecutor()
-        val scannerOptions = BarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
-            .build()
-        val barcodeScanner = BarcodeScanning.getClient(scannerOptions)
+        val barcodeScanner = BarcodeScanning.getClient(buildFastStudentCardScannerOptions())
         val mainExecutor = ContextCompat.getMainExecutor(context)
 
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
@@ -130,7 +186,18 @@ fun CameraBarcodePreview(
                         .build()
                         .also { it.surfaceProvider = previewView.surfaceProvider }
 
+                    val analysisResolution = ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                Size(960, 720),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                            )
+                        )
+                        .build()
+
                     val analysis = ImageAnalysis.Builder()
+                        .setResolutionSelector(analysisResolution)
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
                         .also { useCase ->
@@ -213,12 +280,12 @@ private class ContinuousScanGuard {
     private var lastCodeAtMs: Long = 0L
     private var lastAnyAtMs: Long = 0L
 
-    fun shouldAccept(code: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+    fun shouldAccept(code: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean {
         synchronized(lock) {
-            if (nowMs - lastAnyAtMs < 450L) {
+            if (lastAnyAtMs > 0L && (nowMs - lastAnyAtMs) < 280L) {
                 return false
             }
-            if (code == lastCode && (nowMs - lastCodeAtMs) < 2200L) {
+            if (code == lastCode && lastCodeAtMs > 0L && (nowMs - lastCodeAtMs) < 2000L) {
                 return false
             }
             lastCode = code

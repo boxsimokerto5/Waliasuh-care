@@ -2094,52 +2094,68 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private val fastingRegisterMutex = kotlinx.coroutines.sync.Mutex()
+    private val sholatSaveMutex = kotlinx.coroutines.sync.Mutex()
+
     fun registerStudentForFasting(
         session: FastingSession,
         student: ChildStudent,
         onResult: (added: Boolean, message: String) -> Unit
     ) {
         viewModelScope.launch {
-            val existingInSession = repository.getFastingRecordsBySessionList(session.id)
-            val studentCleanNik = com.example.util.StudentCsvParser.cleanDigitsOnly(student.nik)
-            val alreadyRegistered = existingInSession.any { rec ->
-                val recCleanNik = com.example.util.StudentCsvParser.cleanDigitsOnly(rec.studentNik)
-                (student.id > 0L && rec.studentId == student.id) ||
-                    (studentCleanNik.isNotBlank() && recCleanNik == studentCleanNik) ||
-                    (student.nis.isNotBlank() && rec.studentNis.equals(student.nis, ignoreCase = true))
+            var createdRecord: FastingRecord? = null
+            var resultMessage = ""
+            fastingRegisterMutex.lock()
+            try {
+                val existingInSession = repository.getFastingRecordsBySessionList(session.id)
+                val studentCleanNik = com.example.util.StudentCsvParser.cleanDigitsOnly(student.nik)
+                val alreadyRegistered = existingInSession.any { rec ->
+                    val recCleanNik = com.example.util.StudentCsvParser.cleanDigitsOnly(rec.studentNik)
+                    (student.id > 0L && rec.studentId == student.id) ||
+                        (studentCleanNik.isNotBlank() && recCleanNik == studentCleanNik) ||
+                        (student.nis.isNotBlank() && rec.studentNis.equals(student.nis, ignoreCase = true))
+                }
+                val s = AppLanguageManager.getStrings(getApplication()).nav
+                if (alreadyRegistered) {
+                    resultMessage = s.vmFastingAlreadyRegistered(student.name, session.title)
+                } else {
+                    val activeSchool = session.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
+                    val now = System.currentTimeMillis()
+                    val resolvedJenjang = FastingJenjangHelper.resolveJenjang(student)
+                    val record = FastingRecord(
+                        id = PocketBaseSyncManager.generateCloudSafeId(),
+                        sessionId = session.id,
+                        sessionTitle = session.title,
+                        sessionDate = session.sessionDate,
+                        studentId = student.id,
+                        studentName = student.name,
+                        studentNik = studentCleanNik,
+                        studentNis = student.nis,
+                        studentClass = student.classGrade,
+                        studentDorm = student.dormitory,
+                        studentJenjang = resolvedJenjang,
+                        isSahurChecked = false,
+                        isBukaChecked = false,
+                        waliName = _waliName.value.ifBlank { "Wali Asuh" },
+                        schoolId = activeSchool,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                    repository.insertFastingRecord(record)
+                    createdRecord = record
+                    resultMessage = s.vmFastingRegisteredSuccess(student.name, resolvedJenjang)
+                }
+            } finally {
+                fastingRegisterMutex.unlock()
             }
-            val s = AppLanguageManager.getStrings(getApplication()).nav
-            if (alreadyRegistered) {
-                onResult(false, s.vmFastingAlreadyRegistered(student.name, session.title))
+            val recToUpload = createdRecord
+            if (recToUpload == null) {
+                onResult(false, resultMessage)
                 return@launch
             }
-
-            val activeSchool = session.schoolId.ifBlank { _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" } }
-            val now = System.currentTimeMillis()
-            val resolvedJenjang = FastingJenjangHelper.resolveJenjang(student)
-            val record = FastingRecord(
-                id = PocketBaseSyncManager.generateCloudSafeId(),
-                sessionId = session.id,
-                sessionTitle = session.title,
-                sessionDate = session.sessionDate,
-                studentId = student.id,
-                studentName = student.name,
-                studentNik = studentCleanNik,
-                studentNis = student.nis,
-                studentClass = student.classGrade,
-                studentDorm = student.dormitory,
-                studentJenjang = resolvedJenjang,
-                isSahurChecked = false,
-                isBukaChecked = false,
-                waliName = _waliName.value.ifBlank { "Wali Asuh" },
-                schoolId = activeSchool,
-                createdAt = now,
-                updatedAt = now
-            )
-            repository.insertFastingRecord(record)
-            onResult(true, s.vmFastingRegisteredSuccess(student.name, resolvedJenjang))
+            onResult(true, resultMessage)
             if (!isUnitTestEnvironment()) {
-                PocketBaseSyncManager.uploadSingleFastingRecord(getApplication(), record)
+                PocketBaseSyncManager.uploadSingleFastingRecord(getApplication(), recToUpload)
             }
         }
     }
@@ -2365,45 +2381,52 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val activeSchool = student.schoolId.ifBlank {
-                _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
-            }
-            val cleanDateKey = dateKey.trim().ifBlank { SholatHelper.todayDateKey(now) }
-            val existing = repository.getSholatRecordByStudentDateWaktu(student.id, cleanDateKey, waktu.code)
-            val recordId = SholatHelper.deterministicId(activeSchool, student.id, cleanDateKey, waktu)
-            val cleanNik = com.example.util.StudentCsvParser.cleanDigitsOnly(student.nik)
-            val resolvedJenjang = FastingJenjangHelper.resolveJenjang(student)
-            val signerName = _waliName.value.trim().ifBlank { "Wali Asuh" }
-            val signerUser = _currentUsername.value.orEmpty().trim()
-            val safeDiscipline = if (status == SholatStatus.JAMAAH) disciplineTag.code else ""
+            val savedRecord: SholatRecord
+            sholatSaveMutex.lock()
+            try {
+                val now = System.currentTimeMillis()
+                val activeSchool = student.schoolId.ifBlank {
+                    _schoolProfile.value.tenantCode.ifBlank { "SRT1-KDR" }
+                }
+                val cleanDateKey = dateKey.trim().ifBlank { SholatHelper.todayDateKey(now) }
+                val existing = repository.getSholatRecordByStudentDateWaktu(student.id, cleanDateKey, waktu.code)
+                val recordId = SholatHelper.deterministicId(activeSchool, student.id, cleanDateKey, waktu)
+                val cleanNik = com.example.util.StudentCsvParser.cleanDigitsOnly(student.nik)
+                val resolvedJenjang = FastingJenjangHelper.resolveJenjang(student)
+                val signerName = _waliName.value.trim().ifBlank { "Wali Asuh" }
+                val signerUser = _currentUsername.value.orEmpty().trim()
+                val safeDiscipline = if (status == SholatStatus.JAMAAH) disciplineTag.code else ""
 
-            val record = SholatRecord(
-                id = recordId,
-                dateKey = cleanDateKey,
-                dateMillis = SholatHelper.startOfDayMillis(cleanDateKey),
-                waktu = waktu.code,
-                status = status.code,
-                disciplineTag = safeDiscipline,
-                studentId = student.id,
-                studentName = student.name,
-                studentNik = cleanNik,
-                studentNis = student.nis,
-                studentClass = student.classGrade,
-                studentDorm = student.dormitory,
-                studentJenjang = resolvedJenjang,
-                notes = notes.trim(),
-                inputMethod = inputMethod.ifBlank { SholatHelper.METHOD_MANUAL },
-                recordedBy = signerName,
-                recordedByUsername = signerUser,
-                schoolId = activeSchool,
-                createdAt = existing?.createdAt ?: now,
-                updatedAt = now
-            )
-            repository.insertSholatRecord(record)
-            onComplete(true, record)
+                val record = SholatRecord(
+                    id = recordId,
+                    dateKey = cleanDateKey,
+                    dateMillis = SholatHelper.startOfDayMillis(cleanDateKey),
+                    waktu = waktu.code,
+                    status = status.code,
+                    disciplineTag = safeDiscipline,
+                    studentId = student.id,
+                    studentName = student.name,
+                    studentNik = cleanNik,
+                    studentNis = student.nis,
+                    studentClass = student.classGrade,
+                    studentDorm = student.dormitory,
+                    studentJenjang = resolvedJenjang,
+                    notes = notes.trim(),
+                    inputMethod = inputMethod.ifBlank { SholatHelper.METHOD_MANUAL },
+                    recordedBy = signerName,
+                    recordedByUsername = signerUser,
+                    schoolId = activeSchool,
+                    createdAt = existing?.createdAt ?: now,
+                    updatedAt = now
+                )
+                repository.insertSholatRecord(record)
+                savedRecord = record
+            } finally {
+                sholatSaveMutex.unlock()
+            }
+            onComplete(true, savedRecord)
             if (!isUnitTestEnvironment()) {
-                PocketBaseSyncManager.uploadSingleSholatRecord(getApplication(), record)
+                PocketBaseSyncManager.uploadSingleSholatRecord(getApplication(), savedRecord)
             }
         }
     }
@@ -11694,6 +11717,30 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         syncSharedJournalNotesOnlineQuietly()
     }
 
+    private fun formatKesepakatanSyncWarning(errDetail: String, isEn: Boolean): String {
+        val lower = errDetail.lowercase()
+        return when {
+            lower.contains("validation_max_text_constraint") || lower.contains("too long") || lower.contains("cannot exceed") || lower.contains("must be at most") -> {
+                if (isEn) "Saved locally, but category exceeded server text limit (5,000 chars). Split into a new category or update PocketBase schema."
+                else "Tersimpan di perangkat, tetapi isi kategori melebihi batas teks server (5.000 karakter). Pisahkan ke kategori baru atau perbarui skema PocketBase."
+            }
+            lower.contains("http 403") || lower.contains("http 401") -> {
+                if (isEn) "Saved locally, but server denied access. Check PocketBase API rules."
+                else "Tersimpan di perangkat, tetapi akses ke server ditolak. Periksa izin API PocketBase."
+            }
+            else -> {
+                if (isEn) "Saved locally, failed to sync to server. Will auto-retry on next sync."
+                else "Tersimpan di perangkat, tetapi gagal sinkron ke server. Akan otomatis dikirim ulang saat sinkronisasi."
+            }
+        }
+    }
+
+    private suspend fun loadLatestKesepakatanCategoryFromDb(fallback: KesepakatanCategory): KesepakatanCategory {
+        val fromDb = repository.getSharedJournalNoteById(fallback.id)
+            ?.let { KesepakatanBersamaHelper.fromMirrorNote(it) }
+        return fromDb ?: kesepakatanCategories.value.firstOrNull { it.id == fallback.id } ?: fallback
+    }
+
     fun saveKesepakatanCategory(
         existingCategory: KesepakatanCategory? = null,
         name: String,
@@ -11729,10 +11776,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val updatedCategory = if (existingCategory != null) {
-                existingCategory.copy(
+                val latest = loadLatestKesepakatanCategoryFromDb(existingCategory)
+                latest.copy(
                     name = cleanName,
                     description = cleanDesc,
-                    updatedAt = maxOf(now, existingCategory.updatedAt + 1L),
+                    updatedAt = maxOf(now, latest.updatedAt + 1L),
                     updatedByName = editorName
                 )
             } else {
@@ -11746,6 +11794,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     description = cleanDesc,
                     sortOrder = nextOrder,
                     clauses = emptyList(),
+                    deletedClauseIds = emptyList(),
                     createdAt = now,
                     createdByName = editorName,
                     updatedAt = now,
@@ -11757,17 +11806,21 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 authorUsername = authorUser,
                 isDeleted = false
             )
-            if (existingCategory != null) {
-                repository.updateSharedJournalNote(mirrorNote)
-            } else {
-                repository.insertSharedJournalNote(mirrorNote)
-            }
+            repository.insertSharedJournalNote(mirrorNote)
+
+            var syncWarning: String? = null
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
-                PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirrorNote)
+                val (uploaded, errDetail) = PocketBaseSyncManager.uploadSingleSharedJournalNoteWithDetail(
+                    getApplication(),
+                    mirrorNote
+                )
+                if (!uploaded) {
+                    syncWarning = formatKesepakatanSyncWarning(errDetail, isEn)
+                }
             }
             onResult(
                 true,
-                if (existingCategory != null) {
+                syncWarning ?: if (existingCategory != null) {
                     if (isEn) "Agreement category updated!" else "Kategori kesepakatan berhasil diperbarui!"
                 } else {
                     if (isEn) "Agreement category created!" else "Kategori kesepakatan berhasil ditambahkan!"
@@ -11794,8 +11847,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         val editorName = currentKesepakatanEditorDisplayName()
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val deletedCategory = category.copy(
-                updatedAt = maxOf(now, category.updatedAt + 1L),
+            val latest = loadLatestKesepakatanCategoryFromDb(category)
+            val deletedCategory = latest.copy(
+                updatedAt = maxOf(now, latest.updatedAt + 1L),
                 updatedByName = editorName
             )
             val mirrorNote = KesepakatanBersamaHelper.toMirrorNote(
@@ -11803,13 +11857,21 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 authorUsername = authorUser,
                 isDeleted = true
             )
-            repository.updateSharedJournalNote(mirrorNote)
+            repository.insertSharedJournalNote(mirrorNote)
+
+            var syncWarning: String? = null
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
-                PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirrorNote)
+                val (uploaded, errDetail) = PocketBaseSyncManager.uploadSingleSharedJournalNoteWithDetail(
+                    getApplication(),
+                    mirrorNote
+                )
+                if (!uploaded) {
+                    syncWarning = formatKesepakatanSyncWarning(errDetail, isEn)
+                }
             }
             onResult(
                 true,
-                if (isEn) "Category deleted." else "Kategori kesepakatan dihapus."
+                syncWarning ?: if (isEn) "Category deleted." else "Kategori kesepakatan dihapus."
             )
         }
     }
@@ -11840,18 +11902,21 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val cleanTitle = title.trim()
-        val cleanNumber = numberLabel.trim().ifBlank {
-            existingClause?.numberLabel ?: KesepakatanBersamaHelper.nextSuggestedClauseLabel(category.clauses, isEn)
-        }
         val authorUser = _currentUsername.value?.trim().orEmpty()
         val editorName = currentKesepakatanEditorDisplayName()
 
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val latestCategory = kesepakatanCategories.value.firstOrNull { it.id == category.id } ?: category
+            val latestCategory = loadLatestKesepakatanCategoryFromDb(category)
+            val cleanNumber = numberLabel.trim().ifBlank {
+                existingClause?.numberLabel
+                    ?: KesepakatanBersamaHelper.nextSuggestedClauseLabel(latestCategory.clauses, isEn)
+            }
             val updatedClauses = if (existingClause != null) {
-                latestCategory.clauses.map { item ->
+                var matched = false
+                val mapped = latestCategory.clauses.map { item ->
                     if (item.id == existingClause.id) {
+                        matched = true
                         KesepakatanBersamaHelper.applyClauseEdit(
                             existing = item,
                             newNumberLabel = cleanNumber,
@@ -11864,6 +11929,14 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                         item
                     }
                 }
+                if (matched) mapped else mapped + KesepakatanBersamaHelper.applyClauseEdit(
+                    existing = existingClause,
+                    newNumberLabel = cleanNumber,
+                    newTitle = cleanTitle,
+                    newContent = cleanContent,
+                    editorName = editorName,
+                    now = now
+                )
             } else {
                 val newClause = KesepakatanClause(
                     id = "cls_${now}_${java.util.UUID.randomUUID().toString().take(6)}",
@@ -11889,13 +11962,21 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 authorUsername = authorUser,
                 isDeleted = false
             )
-            repository.updateSharedJournalNote(mirrorNote)
+            repository.insertSharedJournalNote(mirrorNote)
+
+            var syncWarning: String? = null
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
-                PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirrorNote)
+                val (uploaded, errDetail) = PocketBaseSyncManager.uploadSingleSharedJournalNoteWithDetail(
+                    getApplication(),
+                    mirrorNote
+                )
+                if (!uploaded) {
+                    syncWarning = formatKesepakatanSyncWarning(errDetail, isEn)
+                }
             }
             onResult(
                 true,
-                if (existingClause != null) {
+                syncWarning ?: if (existingClause != null) {
                     if (isEn) "Article updated & previous version saved to history!"
                     else "Pasal diperbarui & versi sebelumnya tersimpan di riwayat!"
                 } else {
@@ -11924,9 +12005,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val latestCategory = kesepakatanCategories.value.firstOrNull { it.id == category.id } ?: category
+            val latestCategory = loadLatestKesepakatanCategoryFromDb(category)
+            val updatedDeletedIds = (latestCategory.deletedClauseIds + clauseId).distinct()
             val updatedCategory = latestCategory.copy(
                 clauses = latestCategory.clauses.filterNot { it.id == clauseId },
+                deletedClauseIds = updatedDeletedIds,
                 updatedAt = maxOf(now, latestCategory.updatedAt + 1L),
                 updatedByName = editorName
             )
@@ -11935,13 +12018,21 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 authorUsername = authorUser,
                 isDeleted = false
             )
-            repository.updateSharedJournalNote(mirrorNote)
+            repository.insertSharedJournalNote(mirrorNote)
+
+            var syncWarning: String? = null
             if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
-                PocketBaseSyncManager.uploadSingleSharedJournalNote(getApplication(), mirrorNote)
+                val (uploaded, errDetail) = PocketBaseSyncManager.uploadSingleSharedJournalNoteWithDetail(
+                    getApplication(),
+                    mirrorNote
+                )
+                if (!uploaded) {
+                    syncWarning = formatKesepakatanSyncWarning(errDetail, isEn)
+                }
             }
             onResult(
                 true,
-                if (isEn) "Article deleted." else "Pasal dihapus."
+                syncWarning ?: if (isEn) "Article deleted." else "Pasal dihapus."
             )
         }
     }

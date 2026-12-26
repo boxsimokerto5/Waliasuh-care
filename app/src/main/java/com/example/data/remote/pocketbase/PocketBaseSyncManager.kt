@@ -177,6 +177,17 @@ object PocketBaseSyncManager {
         }
     }
 
+    private suspend fun <T : Any> upsertSingleDtoWithRetry(
+        service: PocketBaseService,
+        collection: String,
+        recordId: String,
+        dto: T
+    ): Boolean {
+        if (upsertSingleDto(service, collection, recordId, dto)) return true
+        kotlinx.coroutines.delay(650L)
+        return upsertSingleDto(service, collection, recordId, dto)
+    }
+
     /**
      * Mencoba /api/batch (jika diaktifkan di PocketBase Settings -> Application).
      * Bila Batch API belum diaktifkan (403/400/404/405), otomatis beralih ke PATCH/POST paralel per 10 record.
@@ -558,7 +569,7 @@ object PocketBaseSyncManager {
             try {
                 val service = PocketBaseClient.getService(context) ?: return@withContext
                 val dto = PbHaidRecordDto.fromDomain(record)
-                upsertSingleDto(service, "haid_records", dto.id!!, dto)
+                upsertSingleDtoWithRetry(service, "haid_records", dto.id!!, dto)
             } catch (e: Exception) {
                 Log.e(TAG, "Silent error uploadSingleHaidRecord ke PocketBase", e)
             }
@@ -606,7 +617,7 @@ object PocketBaseSyncManager {
             try {
                 val service = PocketBaseClient.getService(context) ?: return@withContext
                 val dto = PbFastingRecordDto.fromDomain(record)
-                upsertSingleDto(service, "fasting_records", dto.id!!, dto)
+                upsertSingleDtoWithRetry(service, "fasting_records", dto.id!!, dto)
             } catch (e: Exception) {
                 Log.e(TAG, "Silent error uploadSingleFastingRecord ke PocketBase", e)
             }
@@ -654,7 +665,7 @@ object PocketBaseSyncManager {
             try {
                 val service = PocketBaseClient.getService(context) ?: return@withContext
                 val dto = PbSholatRecordDto.fromDomain(record)
-                upsertSingleDto(service, "sholat_records", dto.id!!, dto)
+                upsertSingleDtoWithRetry(service, "sholat_records", dto.id!!, dto)
             } catch (e: Exception) {
                 Log.e(TAG, "Silent error uploadSingleSholatRecord ke PocketBase", e)
             }
@@ -6675,17 +6686,49 @@ object PocketBaseSyncManager {
     }
 
     suspend fun uploadSingleSharedJournalNote(context: Context, note: SharedJournalNote): Boolean =
-        withContext(Dispatchers.IO) {
-            if (!PocketBaseConfig.isConfigured(context)) return@withContext false
-            try {
-                val service = PocketBaseClient.getService(context) ?: return@withContext false
-                val dto = PbSharedJournalNoteDto.fromDomain(note)
-                upsertSingleDto(service, "shared_journal_notes", dto.id!!, dto)
-            } catch (e: Exception) {
-                Log.e(TAG, "Silent error uploadSingleSharedJournalNote ke PocketBase", e)
-                false
+        uploadSingleSharedJournalNoteWithDetail(context, note).first
+
+    suspend fun uploadSingleSharedJournalNoteWithDetail(
+        context: Context,
+        note: SharedJournalNote
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        if (!PocketBaseConfig.isConfigured(context)) return@withContext false to "UNCONFIGURED"
+        try {
+            val service = PocketBaseClient.getService(context)
+                ?: return@withContext false to "NO_SERVICE"
+            val dto = PbSharedJournalNoteDto.fromDomain(note)
+            val recordId = dto.id!!
+            val collection = "shared_journal_notes"
+
+            val patchResp = service.updateRecord(collection, recordId, PocketBaseClient.toJsonRequestBody(dto))
+            if (patchResp.isSuccessful) return@withContext true to ""
+
+            if (patchResp.code() == 404) {
+                val createResp = service.createRecord(collection, PocketBaseClient.toJsonRequestBody(dto))
+                if (createResp.isSuccessful) return@withContext true to ""
+                if (createResp.code() == 400) {
+                    val retryBody = createResp.errorBody()?.string().orEmpty()
+                    val retryPatch = service.updateRecord(collection, recordId, PocketBaseClient.toJsonRequestBody(dto))
+                    if (retryPatch.isSuccessful) return@withContext true to ""
+                    val errText = retryPatch.errorBody()?.string().orEmpty().ifBlank { retryBody }
+                    Log.w(TAG, "Gagal upsert $collection/$recordId: ${retryPatch.code()} $errText")
+                    return@withContext false to "HTTP ${retryPatch.code()}: $errText"
+                }
+                val errText = createResp.errorBody()?.string().orEmpty()
+                Log.w(TAG, "Gagal create $collection/$recordId: ${createResp.code()} $errText")
+                return@withContext false to "HTTP ${createResp.code()}: $errText"
             }
+
+            val errText = patchResp.errorBody()?.string().orEmpty()
+            Log.w(TAG, "Gagal patch $collection/$recordId: ${patchResp.code()} $errText")
+            false to "HTTP ${patchResp.code()}: $errText"
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.e(TAG, "Silent error uploadSingleSharedJournalNote ke PocketBase", e)
+            false to (e.message ?: e.javaClass.simpleName)
         }
+    }
 
     suspend fun uploadPendingSharedJournalImages(
         context: Context,
@@ -6841,9 +6884,24 @@ object PocketBaseSyncManager {
         val localById = freshLocalAll.associateBy { it.id }
         val remoteById = remoteList.associateBy { it.id }
 
+        val mergedKesepakatanById = mutableMapOf<Long, SharedJournalNote>()
+        for (rem in remoteList) {
+            val loc = localById[rem.id] ?: continue
+            val merged = com.example.data.model.KesepakatanBersamaHelper.mergeMirrorNotes(loc, rem)
+            if (merged != null) {
+                mergedKesepakatanById[rem.id] = merged
+            }
+        }
+
         val toInsertLocal = remoteList.mapNotNull { rem ->
             val loc = localById[rem.id]
+            val merged = mergedKesepakatanById[rem.id]
             when {
+                merged != null -> {
+                    if (loc == null || merged.content != loc.content || merged.title != loc.title || merged.isDeleted != loc.isDeleted || merged.updatedAt > loc.updatedAt) {
+                        merged
+                    } else null
+                }
                 loc == null -> rem
                 rem.updatedAt > loc.updatedAt -> rem
                 rem.updatedAt == loc.updatedAt -> {
@@ -6861,18 +6919,24 @@ object PocketBaseSyncManager {
             repository.insertAllSharedJournalNotes(toInsertLocal)
         }
 
-        val toPushRemote = freshLocalAll.filter { loc ->
+        val toPushRemote = freshLocalAll.mapNotNull { loc ->
             val rem = remoteById[loc.id]
-            if (rem == null || loc.updatedAt > rem.updatedAt) {
-                true
-            } else if (loc.updatedAt == rem.updatedAt) {
-                val locHasHttp = SharedJournalHelper.parseImages(loc.imageUrlsJson)
-                    .any { it.url.startsWith("http") || it.fallbackUrl.startsWith("http") }
-                val remHasHttp = SharedJournalHelper.parseImages(rem.imageUrlsJson)
-                    .any { it.url.startsWith("http") || it.fallbackUrl.startsWith("http") }
-                locHasHttp && !remHasHttp
-            } else {
-                false
+            val merged = mergedKesepakatanById[loc.id]
+            when {
+                merged != null -> {
+                    if (rem == null || merged.content != rem.content || merged.title != rem.title || merged.isDeleted != rem.isDeleted || merged.updatedAt > rem.updatedAt) {
+                        merged
+                    } else null
+                }
+                rem == null || loc.updatedAt > rem.updatedAt -> loc
+                loc.updatedAt == rem.updatedAt -> {
+                    val locHasHttp = SharedJournalHelper.parseImages(loc.imageUrlsJson)
+                        .any { it.url.startsWith("http") || it.fallbackUrl.startsWith("http") }
+                    val remHasHttp = SharedJournalHelper.parseImages(rem.imageUrlsJson)
+                        .any { it.url.startsWith("http") || it.fallbackUrl.startsWith("http") }
+                    if (locHasHttp && !remHasHttp) loc else null
+                }
+                else -> null
             }
         }
         if (toPushRemote.isNotEmpty()) {

@@ -117,6 +117,7 @@ fun SholatAttendanceSheet(
         onResult: (jamaahCount: Int, autoHaidCount: Int) -> Unit
     ) -> Unit,
     onDeleteRecord: (SholatRecord) -> Unit,
+    onScannerClosed: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -137,12 +138,25 @@ fun SholatAttendanceSheet(
     }
     var showBarcodeScanner by remember(autoOpenScanner) { mutableStateOf(autoOpenScanner) }
     var scannerFeedback by remember { mutableStateOf<ScannerFloatingFeedback?>(null) }
+    var frozenSholatRecords by remember { mutableStateOf(sholatRecords) }
+    var sessionScannedStudentIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var editingNoteTarget by remember { mutableStateOf<Pair<ChildStudent, SholatRecord?>?>(null) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val eligibleStudents = remember(students) {
         students.filter { !com.example.data.model.StudentReligionHelper.isNonMuslimWorship(it) }
+    }
+    val eligibleStudentIndex = remember(eligibleStudents) {
+        StudentClassifier.buildIndex(eligibleStudents)
+    }
+    val activeHaidStudentIds = remember(eligibleStudents, haidRecords, selectedDateKey) {
+        if (haidRecords.isEmpty()) emptySet()
+        else eligibleStudents.asSequence()
+            .filter { StudentClassifier.isFemaleStudent(it) }
+            .filter { SholatHelper.findActiveHaidOnDate(it, haidRecords, selectedDateKey) != null }
+            .map { it.id }
+            .toSet()
     }
 
     val myStudentIds = remember(eligibleStudents, currentWaliUsername, currentWaliName) {
@@ -172,16 +186,30 @@ fun SholatAttendanceSheet(
         }
     }
 
-    val dedupedDayRecords = remember(eligibleStudents, sholatRecords, selectedDateKey) {
+    // Freeze heavy matrix recomputation while continuous camera scanner is open so scan feedback never lags
+    val activeRecordsForUi = if (showBarcodeScanner) frozenSholatRecords else sholatRecords
+
+    val dedupedDayRecords = remember(eligibleStudents, activeRecordsForUi, selectedDateKey) {
         SholatHelper.deduplicateForStudents(
             students = eligibleStudents,
-            records = sholatRecords,
+            records = activeRecordsForUi,
             dateKey = selectedDateKey
         )
     }
 
     val dailyMatrix = remember(dedupedDayRecords, selectedDateKey) {
         SholatHelper.buildDailyMatrix(dedupedDayRecords, selectedDateKey)
+    }
+
+    val baseDoneStudentIds = remember(scopedStudents, dailyMatrix, selectedWaktu) {
+        scopedStudents.asSequence()
+            .filter { dailyMatrix[it.id]?.get(selectedWaktu) != null }
+            .map { it.id }
+            .toSet()
+    }
+    val liveSessionParticipantCount = remember(showBarcodeScanner, baseDoneStudentIds, sessionScannedStudentIds) {
+        if (showBarcodeScanner) (baseDoneStudentIds + sessionScannedStudentIds).size
+        else baseDoneStudentIds.size
     }
 
     val unmarkedInScopeCount = remember(displayedStudents, dailyMatrix, selectedWaktu) {
@@ -539,7 +567,11 @@ fun SholatAttendanceSheet(
                                 }
 
                                 OutlinedButton(
-                                    onClick = { showBarcodeScanner = true },
+                                    onClick = {
+                                        frozenSholatRecords = sholatRecords
+                                        sessionScannedStudentIds = emptySet()
+                                        showBarcodeScanner = true
+                                    },
                                     border = BorderStroke(1.dp, emeraldPrimary),
                                     shape = RoundedCornerShape(12.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -669,7 +701,7 @@ fun SholatAttendanceSheet(
         BarcodeScannerDialog(
             femaleStudents = eligibleStudents,
             onScanned = { scannedCode ->
-                val matched = StudentClassifier.findMatchingStudent(eligibleStudents, scannedCode)
+                val matched = eligibleStudentIndex.find(scannedCode)
                 if (matched == null) {
                     scannerFeedback = ScannerFloatingFeedback(
                         id = System.nanoTime(),
@@ -678,9 +710,9 @@ fun SholatAttendanceSheet(
                         subtitle = if (isEn) "Code \"$scannedCode\" is not registered" else "Kode \"$scannedCode\" tidak terdaftar di sekolah ini"
                     )
                 } else {
-                    val activeHaid = SholatHelper.findActiveHaidOnDate(matched, haidRecords, selectedDateKey)
-                    val targetStatus = if (activeHaid != null) SholatStatus.UDZUR_HAID else SholatStatus.JAMAAH
-                    val method = if (activeHaid != null) SholatHelper.METHOD_AUTO_HAID else SholatHelper.METHOD_BARCODE
+                    val isActiveHaid = matched.id in activeHaidStudentIds
+                    val targetStatus = if (isActiveHaid) SholatStatus.UDZUR_HAID else SholatStatus.JAMAAH
+                    val method = if (isActiveHaid) SholatHelper.METHOD_AUTO_HAID else SholatHelper.METHOD_BARCODE
                     onSaveRecord(
                         matched,
                         selectedDateKey,
@@ -690,9 +722,12 @@ fun SholatAttendanceSheet(
                         "",
                         method
                     )
+                    if (matched.id !in sessionScannedStudentIds) {
+                        sessionScannedStudentIds = sessionScannedStudentIds + matched.id
+                    }
                     scannerFeedback = ScannerFloatingFeedback(
                         id = System.nanoTime(),
-                        status = if (activeHaid != null) ScannerFeedbackStatus.WARNING else ScannerFeedbackStatus.SUCCESS,
+                        status = if (isActiveHaid) ScannerFeedbackStatus.WARNING else ScannerFeedbackStatus.SUCCESS,
                         title = matched.name,
                         subtitle = "${selectedWaktu.label(isEn)} • ${targetStatus.label(isEn)}"
                     )
@@ -701,6 +736,8 @@ fun SholatAttendanceSheet(
             onDismiss = {
                 showBarcodeScanner = false
                 scannerFeedback = null
+                sessionScannedStudentIds = emptySet()
+                onScannerClosed()
             },
             dialogTitle = if (isEn) "Scan Student Card — ${selectedWaktu.labelEn}" else "Scan Kartu Sholat ${selectedWaktu.labelId}",
             dialogSubtitle = if (isEn) {
@@ -718,7 +755,7 @@ fun SholatAttendanceSheet(
             avatarTextColor = emeraldDark,
             titleTextColor = emeraldDark,
             continuousScan = true,
-            sessionParticipantCount = scopedStudents.count { dailyMatrix[it.id]?.get(selectedWaktu) != null },
+            sessionParticipantCount = liveSessionParticipantCount,
             floatingFeedback = scannerFeedback
         )
     }

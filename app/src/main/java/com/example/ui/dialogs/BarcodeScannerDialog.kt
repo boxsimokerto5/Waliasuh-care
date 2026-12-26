@@ -75,6 +75,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -177,6 +178,10 @@ fun BarcodeScannerDialog(
     }
 
     val hapticFeedback = LocalHapticFeedback.current
+    val feedbackPlayer = remember(context) { ScannerFeedbackPlayer(context) }
+    DisposableEffect(feedbackPlayer) {
+        onDispose { feedbackPlayer.release() }
+    }
     var manualNikInput by remember { mutableStateOf("") }
     var quickSearchQuery by remember { mutableStateOf("") }
     var isFlashOn by remember { mutableStateOf(false) }
@@ -188,7 +193,8 @@ fun BarcodeScannerDialog(
     LaunchedEffect(floatingFeedback?.id) {
         if (floatingFeedback != null) {
             visibleFeedback = floatingFeedback
-            delay(2500L)
+            feedbackPlayer.playBeep(floatingFeedback.status)
+            delay(1800L)
             if (visibleFeedback?.id == floatingFeedback.id) {
                 visibleFeedback = null
             }
@@ -271,8 +277,12 @@ fun BarcodeScannerDialog(
                 CameraBarcodePreview(
                     isFlashOn = isFlashOn,
                     continuousScan = continuousScan,
+                    usePerformancePreview = true,
                     onBarcodeDetected = { detectedCode ->
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (!continuousScan) {
+                            feedbackPlayer.playDetectedTick()
+                        }
                         onScanned(detectedCode)
                         if (!continuousScan) {
                             onDismiss()
@@ -575,13 +585,13 @@ fun BarcodeScannerDialog(
             // 4. FLOATING CONTINUOUS SCAN FEEDBACK POPUP (Muncul otomatis di atas bingkai)
             AnimatedVisibility(
                 visible = visibleFeedback != null,
-                enter = fadeIn(animationSpec = tween(220)) + slideInVertically(
-                    initialOffsetY = { -it / 2 },
-                    animationSpec = tween(250)
+                enter = fadeIn(animationSpec = tween(110)) + slideInVertically(
+                    initialOffsetY = { -it / 3 },
+                    animationSpec = tween(130)
                 ),
-                exit = fadeOut(animationSpec = tween(260)) + slideOutVertically(
-                    targetOffsetY = { -it / 2 },
-                    animationSpec = tween(260)
+                exit = fadeOut(animationSpec = tween(160)) + slideOutVertically(
+                    targetOffsetY = { -it / 3 },
+                    animationSpec = tween(160)
                 ),
                 modifier = Modifier
                     .align(Alignment.TopCenter)

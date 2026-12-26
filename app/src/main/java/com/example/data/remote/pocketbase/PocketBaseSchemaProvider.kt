@@ -21,7 +21,8 @@ data class PbFieldDef(
     val type: String, // "text", "number", "bool", "file"
     val fileMaxSize: Long = 10_485_760L,
     val fileMimeTypes: List<String> = listOf("image/jpeg", "image/png", "image/webp"),
-    val fileMaxSelect: Int = 1
+    val fileMaxSelect: Int = 1,
+    val textMax: Int? = null
 )
 
 data class PocketBaseCollectionMeta(
@@ -1065,8 +1066,8 @@ object PocketBaseSchemaProvider {
                 PbFieldDef("school_id", "text"),
                 PbFieldDef("category", "text"),
                 PbFieldDef("title", "text"),
-                PbFieldDef("content", "text"),
-                PbFieldDef("checklist_json", "text"),
+                PbFieldDef("content", "text", textMax = 0),
+                PbFieldDef("checklist_json", "text", textMax = 0),
                 PbFieldDef("image_urls_json", "text"),
                 PbFieldDef(
                     name = "image_files",
@@ -1310,6 +1311,9 @@ object PocketBaseSchemaProvider {
                     val obj = JSONObject()
                         .put("name", field.name)
                         .put("type", field.type)
+                    if (field.type == "text" && field.textMax != null) {
+                        obj.put("max", field.textMax)
+                    }
                     if (field.type == "file") {
                         obj.put("maxSelect", field.fileMaxSelect.coerceAtLeast(1))
                         obj.put("maxSize", field.fileMaxSize)

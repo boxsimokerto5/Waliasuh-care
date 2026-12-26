@@ -2994,6 +2994,7 @@ private fun DashboardHaidPuasaMengajiModalsHost(
                     onComplete = onCreated
                 )
             },
+            onScannerClosed = { viewModel.syncFastingOnlineQuietly() },
             onDismiss = { modalState.showInputPuasaDialog = false }
         )
     }
@@ -5196,6 +5197,7 @@ private fun DashboardKonselingAndSholatModalsHost(
                 )
             },
             onDeleteRecord = { rec -> viewModel.deleteSholatRecord(rec) },
+            onScannerClosed = { viewModel.syncSholatOnlineQuietly() },
             onDismiss = {
                 modalState.showAbsenSholatSheet = false
                 modalState.absenSholatInitialStudent = null

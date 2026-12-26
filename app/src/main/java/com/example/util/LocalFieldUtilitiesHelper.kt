@@ -458,7 +458,14 @@ object LocalFieldUtilitiesHelper {
             val bmp = decodeUriBitmap(context, uri, maxSidePx = 1800)
                 ?: error(if (isEn) "Unable to read selected image." else "Gagal membaca gambar yang dipilih.")
             val options = BarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
+                .setBarcodeFormats(
+                    Barcode.FORMAT_QR_CODE,
+                    Barcode.FORMAT_CODE_128,
+                    Barcode.FORMAT_CODE_39,
+                    Barcode.FORMAT_EAN_13,
+                    Barcode.FORMAT_EAN_8,
+                    Barcode.FORMAT_UPC_A
+                )
                 .build()
             val scanner = BarcodeScanning.getClient(options)
             try {

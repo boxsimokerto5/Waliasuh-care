@@ -99,6 +99,70 @@ object StudentClassifier {
 
     fun isMaleStudent(student: ChildStudent): Boolean = !isFemaleStudent(student)
 
+    /**
+     * Pre-built O(1) lookup index for fast barcode/QR card scanning across hundreds of students.
+     */
+    class StudentLookupIndex internal constructor(
+        private val students: List<ChildStudent>,
+        private val byCleanNik: Map<String, ChildStudent>,
+        private val byNisLower: Map<String, ChildStudent>,
+        private val byId: Map<String, ChildStudent>
+    ) {
+        fun findExact(rawCode: String): ChildStudent? {
+            val q = rawCode.trim()
+            if (q.isEmpty()) return null
+
+            byId[q]?.let { return it }
+
+            val qDigits = StudentCsvParser.cleanDigitsOnly(q)
+            if (qDigits.length >= 6) {
+                byCleanNik[qDigits]?.let { return it }
+            }
+            if (qDigits.isNotEmpty() && qDigits == q) {
+                byCleanNik[qDigits]?.let { return it }
+            }
+
+            return byNisLower[q.lowercase()]
+        }
+
+        fun find(rawCode: String): ChildStudent? {
+            val q = rawCode.trim()
+            if (q.isEmpty()) return null
+
+            findExact(q)?.let { return it }
+
+            // Fallback partial name match only if no exact ID/NIK/NIS hit
+            return students.firstOrNull {
+                it.name.trim().contains(q, ignoreCase = true)
+            }
+        }
+    }
+
+    fun buildIndex(students: List<ChildStudent>): StudentLookupIndex {
+        val byCleanNik = HashMap<String, ChildStudent>(students.size)
+        val byNisLower = HashMap<String, ChildStudent>(students.size)
+        val byId = HashMap<String, ChildStudent>(students.size)
+        students.forEach { st ->
+            if (st.id > 0L) {
+                byId.putIfAbsent(st.id.toString(), st)
+            }
+            val cleanNik = StudentCsvParser.cleanDigitsOnly(st.nik)
+            if (cleanNik.isNotBlank()) {
+                byCleanNik.putIfAbsent(cleanNik, st)
+            }
+            val cleanNis = st.nis.trim().lowercase()
+            if (cleanNis.isNotBlank()) {
+                byNisLower.putIfAbsent(cleanNis, st)
+            }
+        }
+        return StudentLookupIndex(
+            students = students,
+            byCleanNik = byCleanNik,
+            byNisLower = byNisLower,
+            byId = byId
+        )
+    }
+
     fun findMatchingFemaleStudent(
         femaleStudents: List<ChildStudent>,
         rawCode: String

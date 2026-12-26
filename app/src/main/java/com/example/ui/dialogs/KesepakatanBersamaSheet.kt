@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
@@ -66,6 +67,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -159,6 +161,21 @@ fun KesepakatanBersamaSheet(
 
     val selectedCategory = remember(categories, selectedCategoryId) {
         selectedCategoryId?.let { id -> categories.firstOrNull { it.id == id } }
+    }
+
+    fun showStatusMessage(msg: String) {
+        val isWarning = msg.contains("gagal sinkron", ignoreCase = true) ||
+            msg.contains("failed to sync", ignoreCase = true) ||
+            msg.contains("batas teks", ignoreCase = true) ||
+            msg.contains("text limit", ignoreCase = true) ||
+            msg.contains("ditolak", ignoreCase = true) ||
+            msg.contains("denied", ignoreCase = true)
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                message = msg,
+                duration = if (isWarning) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -325,6 +342,27 @@ fun KesepakatanBersamaSheet(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+
+                        if (selectedCategory == null) {
+                            IconButton(
+                                onClick = {
+                                    onRefresh()
+                                    showStatusMessage(
+                                        if (isEn) "Syncing agreements with server..."
+                                        else "Menyinkronkan kesepakatan dengan server..."
+                                    )
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("btn_kesepakatan_refresh")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = if (isEn) "Sync" else "Sinkronkan",
+                                    tint = Color.White
+                                )
+                            }
                         }
 
                         if (categories.isNotEmpty()) {
@@ -535,7 +573,7 @@ fun KesepakatanBersamaSheet(
                 onConfirm = { name, description ->
                     val editing = categoryToEdit
                     onSaveCategory(editing, name, description) { ok, msg, savedId ->
-                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                        showStatusMessage(msg)
                         if (ok) {
                             showCategoryEditor = false
                             categoryToEdit = null
@@ -562,7 +600,7 @@ fun KesepakatanBersamaSheet(
                 onConfirm = { numberLabel, title, content ->
                     val editing = clauseToEdit
                     onSaveClause(selectedCategory, editing, numberLabel, title, content) { ok, msg ->
-                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                        showStatusMessage(msg)
                         if (ok) {
                             showClauseEditor = false
                             clauseToEdit = null
@@ -595,7 +633,7 @@ fun KesepakatanBersamaSheet(
                     Button(
                         onClick = {
                             onDeleteCategory(target) { ok, msg ->
-                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                                showStatusMessage(msg)
                                 if (ok && selectedCategoryId == target.id) {
                                     selectedCategoryId = null
                                 }
@@ -639,7 +677,7 @@ fun KesepakatanBersamaSheet(
                     Button(
                         onClick = {
                             onDeleteClause(selectedCategory, targetClause.id) { _, msg ->
-                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                                showStatusMessage(msg)
                             }
                             clauseToDelete = null
                         },
