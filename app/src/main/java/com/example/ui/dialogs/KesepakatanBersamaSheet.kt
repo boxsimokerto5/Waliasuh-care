@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
@@ -98,9 +100,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
+import com.example.data.model.KesepakatanBab
 import com.example.data.model.KesepakatanBersamaHelper
 import com.example.data.model.KesepakatanCategory
 import com.example.data.model.KesepakatanClause
+import com.example.data.model.KesepakatanClausePoint
 import com.example.data.model.KesepakatanClauseRevision
 import com.example.data.model.SchoolProfile
 import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
@@ -125,11 +129,13 @@ fun KesepakatanBersamaSheet(
     onRefresh: () -> Unit,
     onSaveCategory: (existing: KesepakatanCategory?, name: String, description: String, onResult: (Boolean, String, Long?) -> Unit) -> Unit,
     onDeleteCategory: (category: KesepakatanCategory, onResult: (Boolean, String) -> Unit) -> Unit,
-    onSaveClause: (category: KesepakatanCategory, existing: KesepakatanClause?, numberLabel: String, title: String, content: String, onResult: (Boolean, String) -> Unit) -> Unit,
+    onSaveClause: (category: KesepakatanCategory, existing: KesepakatanClause?, numberLabel: String, title: String, content: String, babId: String, points: List<KesepakatanClausePoint>, onResult: (Boolean, String) -> Unit) -> Unit,
     onDeleteClause: (category: KesepakatanCategory, clauseId: String, onResult: (Boolean, String) -> Unit) -> Unit,
     onDismiss: () -> Unit,
     schoolProfile: SchoolProfile = SchoolProfile(),
-    signerName: String = ""
+    signerName: String = "",
+    onSaveBab: (category: KesepakatanCategory, existing: KesepakatanBab?, numberLabel: String, title: String, onResult: (Boolean, String, String?) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    onDeleteBab: (category: KesepakatanCategory, babId: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _ -> }
 ) {
     val isEn = LocalAppStrings.current.isEnglish
     val context = LocalContext.current
@@ -144,6 +150,12 @@ fun KesepakatanBersamaSheet(
     var showCategoryEditor by remember { mutableStateOf(false) }
     var categoryToEdit by remember { mutableStateOf<KesepakatanCategory?>(null) }
     var categoryToDelete by remember { mutableStateOf<KesepakatanCategory?>(null) }
+
+    var showBabEditor by remember { mutableStateOf(false) }
+    var babToEdit by remember { mutableStateOf<KesepakatanBab?>(null) }
+    var babToDelete by remember { mutableStateOf<KesepakatanBab?>(null) }
+    var selectedBabFilterId by remember { mutableStateOf<String?>(null) }
+    var defaultBabIdForNewClause by remember { mutableStateOf("") }
 
     var showClauseEditor by remember { mutableStateOf(false) }
     var clauseToEdit by remember { mutableStateOf<KesepakatanClause?>(null) }
@@ -188,6 +200,13 @@ fun KesepakatanBersamaSheet(
         }
     }
 
+    LaunchedEffect(selectedCategoryId, selectedCategory?.babs) {
+        if (selectedBabFilterId != null && selectedBabFilterId != "__none__") {
+            val stillExists = selectedCategory?.babs?.any { it.id == selectedBabFilterId } == true
+            if (!stillExists) selectedBabFilterId = null
+        }
+    }
+
     val filteredCategories = remember(categories, categoryQuery) {
         val q = categoryQuery.trim().lowercase()
         if (q.isBlank()) {
@@ -196,27 +215,48 @@ fun KesepakatanBersamaSheet(
             categories.filter { cat ->
                 cat.name.lowercase().contains(q) ||
                     cat.description.lowercase().contains(q) ||
+                    cat.babs.any { b ->
+                        b.numberLabel.lowercase().contains(q) ||
+                            b.title.lowercase().contains(q)
+                    } ||
                     cat.clauses.any { c ->
                         c.numberLabel.lowercase().contains(q) ||
                             c.title.lowercase().contains(q) ||
-                            c.content.lowercase().contains(q)
+                            c.content.lowercase().contains(q) ||
+                            c.points.any { pt -> pt.content.lowercase().contains(q) }
                     }
             }
         }
     }
 
-    val filteredClauses = remember(selectedCategory, clauseQuery) {
+    val filteredClauses = remember(selectedCategory, clauseQuery, selectedBabFilterId) {
         val list = selectedCategory?.clauses.orEmpty()
+        val babFiltered = when (selectedBabFilterId) {
+            null -> list
+            "__none__" -> {
+                val validBabIds = selectedCategory?.babs?.map { it.id }?.toSet().orEmpty()
+                list.filter { it.babId.isBlank() || it.babId !in validBabIds }
+            }
+            else -> list.filter { it.babId == selectedBabFilterId }
+        }
         val q = clauseQuery.trim().lowercase()
         if (q.isBlank()) {
-            list
+            KesepakatanBersamaHelper.sortClauses(babFiltered)
         } else {
-            list.filter { clause ->
-                clause.numberLabel.lowercase().contains(q) ||
-                    clause.title.lowercase().contains(q) ||
-                    clause.content.lowercase().contains(q) ||
-                    clause.revisions.any { it.previousContent.lowercase().contains(q) }
-            }
+            val babById = selectedCategory?.babs?.associateBy { it.id }.orEmpty()
+            KesepakatanBersamaHelper.sortClauses(
+                babFiltered.filter { clause ->
+                    val bab = babById[clause.babId]
+                    clause.numberLabel.lowercase().contains(q) ||
+                        clause.title.lowercase().contains(q) ||
+                        clause.content.lowercase().contains(q) ||
+                        clause.points.any { pt ->
+                            pt.numberLabel.lowercase().contains(q) || pt.content.lowercase().contains(q)
+                        } ||
+                        (bab != null && (bab.numberLabel.lowercase().contains(q) || bab.title.lowercase().contains(q))) ||
+                        clause.revisions.any { it.previousContent.lowercase().contains(q) }
+                }
+            )
         }
     }
 
@@ -324,10 +364,14 @@ fun KesepakatanBersamaSheet(
                             )
                             Text(
                                 text = if (selectedCategory != null) {
-                                    if (isEn) {
-                                        "${selectedCategory.clauses.size} Articles • Tap for history"
-                                    } else {
-                                        "${selectedCategory.clauses.size} Pasal • Ketuk untuk riwayat"
+                                    buildString {
+                                        if (selectedCategory.babsCount > 0) {
+                                            append(if (isEn) "${selectedCategory.babsCount} Ch • " else "${selectedCategory.babsCount} BAB • ")
+                                        }
+                                        append(if (isEn) "${selectedCategory.clauses.size} Articles" else "${selectedCategory.clauses.size} Pasal")
+                                        if (selectedCategory.totalPointsCount > 0) {
+                                            append(if (isEn) " • ${selectedCategory.totalPointsCount} Pts" else " • ${selectedCategory.totalPointsCount} Poin")
+                                        }
                                     }
                                 } else {
                                     if (isEn) {
@@ -438,6 +482,11 @@ fun KesepakatanBersamaSheet(
                                 showCategoryEditor = true
                             } else {
                                 clauseToEdit = null
+                                defaultBabIdForNewClause = if (selectedBabFilterId != null && selectedBabFilterId != "__none__") {
+                                    selectedBabFilterId.orEmpty()
+                                } else {
+                                    ""
+                                }
                                 showClauseEditor = true
                             }
                         },
@@ -492,6 +541,7 @@ fun KesepakatanBersamaSheet(
                         bottomPadding = safeInsets,
                         onOpenCategory = { cat ->
                             selectedCategoryId = cat.id
+                            selectedBabFilterId = null
                             clauseQuery = ""
                         },
                         onEditCategory = { cat ->
@@ -515,6 +565,8 @@ fun KesepakatanBersamaSheet(
                         clauses = filteredClauses,
                         query = clauseQuery,
                         onQueryChange = { clauseQuery = it },
+                        selectedBabFilterId = selectedBabFilterId,
+                        onSelectBabFilter = { selectedBabFilterId = it },
                         canManage = canManage,
                         isDark = isDark,
                         isEn = isEn,
@@ -523,6 +575,7 @@ fun KesepakatanBersamaSheet(
                         },
                         onEditClause = { clause ->
                             clauseToEdit = clause
+                            defaultBabIdForNewClause = clause.babId
                             showClauseEditor = true
                         },
                         onDeleteClause = { clause ->
@@ -532,8 +585,25 @@ fun KesepakatanBersamaSheet(
                             categoryToEdit = currentCategory
                             showCategoryEditor = true
                         },
+                        onAddBab = {
+                            babToEdit = null
+                            showBabEditor = true
+                        },
+                        onEditBab = { bab ->
+                            babToEdit = bab
+                            showBabEditor = true
+                        },
+                        onDeleteBab = { bab ->
+                            babToDelete = bab
+                        },
+                        onAddClauseInBab = { babId ->
+                            clauseToEdit = null
+                            defaultBabIdForNewClause = babId
+                            showClauseEditor = true
+                        },
                         onCreateFirstClause = {
                             clauseToEdit = null
+                            defaultBabIdForNewClause = ""
                             showClauseEditor = true
                         }
                     )
@@ -587,19 +657,99 @@ fun KesepakatanBersamaSheet(
             )
         }
 
-        // Dialog Tambah / Edit Pasal
+        // Dialog Tambah / Edit BAB
+        if (showBabEditor && canManage && selectedCategory != null) {
+            KesepakatanBabEditorDialog(
+                category = selectedCategory,
+                existing = babToEdit,
+                isEn = isEn,
+                onDismiss = {
+                    showBabEditor = false
+                    babToEdit = null
+                },
+                onConfirm = { numberLabel, title ->
+                    val editing = babToEdit
+                    onSaveBab(selectedCategory, editing, numberLabel, title) { ok, msg, savedBabId ->
+                        showStatusMessage(msg)
+                        if (ok) {
+                            showBabEditor = false
+                            babToEdit = null
+                            if (editing == null && !savedBabId.isNullOrBlank()) {
+                                selectedBabFilterId = null
+                            }
+                        }
+                    }
+                }
+            )
+        }
+
+        // Konfirmasi Hapus BAB
+        if (babToDelete != null && selectedCategory != null) {
+            val targetBab = babToDelete!!
+            val linkedCount = selectedCategory.clauses.count { it.babId == targetBab.id }
+            AlertDialog(
+                onDismissRequest = { babToDelete = null },
+                title = {
+                    Text(
+                        text = if (isEn) "Delete Chapter?" else "Hapus BAB?",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = if (isEn) {
+                            "Chapter \"${targetBab.displayHeader}\" will be deleted. Its $linkedCount article(s) will remain safe under General Provisions."
+                        } else {
+                            "\"${targetBab.displayHeader}\" akan dihapus. $linkedCount pasal di dalamnya tetap aman di bagian Ketentuan Umum."
+                        }
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            onDeleteBab(selectedCategory, targetBab.id) { ok, msg ->
+                                showStatusMessage(msg)
+                                if (ok && selectedBabFilterId == targetBab.id) {
+                                    selectedBabFilterId = null
+                                }
+                            }
+                            babToDelete = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                    ) {
+                        Text(if (isEn) "Delete" else "Hapus")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { babToDelete = null }) {
+                        Text(if (isEn) "Cancel" else "Batal")
+                    }
+                }
+            )
+        }
+
+        // Dialog Tambah / Edit Pasal (dengan Pilihan BAB & Poin/Ayat 1, 2, 3...)
         if (showClauseEditor && canManage && selectedCategory != null) {
-            KesepakatanClauseEditorDialog(
+            KesepakatanClauseEditorWithPointsDialog(
                 category = selectedCategory,
                 existing = clauseToEdit,
+                defaultBabId = defaultBabIdForNewClause,
                 isEn = isEn,
                 onDismiss = {
                     showClauseEditor = false
                     clauseToEdit = null
                 },
-                onConfirm = { numberLabel, title, content ->
+                onConfirm = { babId, numberLabel, title, content, points ->
                     val editing = clauseToEdit
-                    onSaveClause(selectedCategory, editing, numberLabel, title, content) { ok, msg ->
+                    onSaveClause(
+                        selectedCategory,
+                        editing,
+                        numberLabel,
+                        title,
+                        content,
+                        babId,
+                        points
+                    ) { ok, msg ->
                         showStatusMessage(msg)
                         if (ok) {
                             showClauseEditor = false
@@ -993,6 +1143,20 @@ private fun KesepakatanCategoryCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (category.babsCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isDark) Color(0xFF281D46) else Color(0xFFF3E8FF)
+                        ) {
+                            Text(
+                                text = if (isEn) "${category.babsCount} Ch" else "${category.babsCount} BAB",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color(0xFFDDD6FE) else Color(0xFF5B21B6),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = if (isDark) Color(0xFF33265A) else LavenderTintLight
@@ -1004,6 +1168,20 @@ private fun KesepakatanCategoryCard(
                             color = if (isDark) Color(0xFFE9D5FF) else LavenderDeep,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
+                    }
+                    if (category.totalPointsCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isDark) Color(0xFF1F2B44) else Color(0xFFEEF2FF)
+                        ) {
+                            Text(
+                                text = if (isEn) "${category.totalPointsCount} Pts" else "${category.totalPointsCount} Poin",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color(0xFFC7D2FE) else Color(0xFF4338CA),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                     if (category.totalRevisionsCount > 0) {
                         Surface(
@@ -1052,6 +1230,8 @@ private fun KesepakatanClauseListView(
     clauses: List<KesepakatanClause>,
     query: String,
     onQueryChange: (String) -> Unit,
+    selectedBabFilterId: String?,
+    onSelectBabFilter: (String?) -> Unit,
     canManage: Boolean,
     isDark: Boolean,
     isEn: Boolean,
@@ -1059,8 +1239,28 @@ private fun KesepakatanClauseListView(
     onEditClause: (KesepakatanClause) -> Unit,
     onDeleteClause: (KesepakatanClause) -> Unit,
     onEditCategory: () -> Unit,
+    onAddBab: () -> Unit,
+    onEditBab: (KesepakatanBab) -> Unit,
+    onDeleteBab: (KesepakatanBab) -> Unit,
+    onAddClauseInBab: (String) -> Unit,
     onCreateFirstClause: () -> Unit
 ) {
+    val orderedBabs = remember(category.babs) { KesepakatanBersamaHelper.sortBabs(category.babs) }
+    val hasBabs = orderedBabs.isNotEmpty()
+    val groupedSections = remember(orderedBabs, clauses, selectedBabFilterId, query) {
+        if (!hasBabs) {
+            listOf(com.example.data.model.KesepakatanBabGroup(bab = null, clauses = clauses))
+        } else {
+            val targetBabs = when (selectedBabFilterId) {
+                null -> orderedBabs
+                "__none__" -> emptyList()
+                else -> orderedBabs.filter { it.id == selectedBabFilterId }
+            }
+            val groups = KesepakatanBersamaHelper.groupClausesByBab(targetBabs, clauses)
+            if (query.isNotBlank()) groups.filter { it.clauses.isNotEmpty() } else groups
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
@@ -1073,51 +1273,87 @@ private fun KesepakatanClauseListView(
                 color = if (isDark) Color(0xFF2B2148) else LavenderTintLight,
                 border = BorderStroke(1.dp, if (isDark) Color(0xFF4C3A7A) else LavenderBorderLight)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        if (category.description.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            if (category.description.isNotBlank()) {
+                                Text(
+                                    text = category.description,
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    lineHeight = 17.sp
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                            }
                             Text(
-                                text = category.description,
-                                fontSize = 12.5.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 17.sp
+                                text = if (isEn) {
+                                    "Updated ${KesepakatanBersamaHelper.formatShortDate(category.updatedAt, true)} • ${category.updatedByName.ifBlank { "School Admin" }}"
+                                } else {
+                                    "Diperbarui ${KesepakatanBersamaHelper.formatShortDate(category.updatedAt, false)} • ${category.updatedByName.ifBlank { "Admin Sekolah" }}"
+                                },
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
                         }
-                        Text(
-                            text = if (isEn) {
-                                "Updated ${KesepakatanBersamaHelper.formatShortDate(category.updatedAt, true)} • ${category.updatedByName.ifBlank { "School Admin" }}"
-                            } else {
-                                "Diperbarui ${KesepakatanBersamaHelper.formatShortDate(category.updatedAt, false)} • ${category.updatedByName.ifBlank { "Admin Sekolah" }}"
-                            },
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (canManage) {
+                            IconButton(
+                                onClick = onEditCategory,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = if (isEn) "Edit Category" else "Edit Kategori",
+                                    tint = LavenderMid,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
+
                     if (canManage) {
-                        IconButton(
-                            onClick = onEditCategory,
-                            modifier = Modifier.size(40.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = if (isEn) "Edit Category" else "Edit Kategori",
-                                tint = LavenderMid,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            OutlinedButton(
+                                onClick = onAddBab,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, if (isDark) Color(0xFF7C3AED) else Color(0xFFC4B5FD)),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_kesepakatan_add_bab")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FolderOpen,
+                                    contentDescription = null,
+                                    tint = if (isDark) Color(0xFFDDD6FE) else LavenderDeep,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isEn) "+ Add Chapter (BAB)" else "+ Tambah BAB",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDark) Color(0xFFDDD6FE) else LavenderDeep
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        if (category.clauses.isNotEmpty()) {
+        if (category.clauses.isNotEmpty() || hasBabs) {
             item(key = "search_clause") {
                 OutlinedTextField(
                     value = query,
@@ -1125,7 +1361,7 @@ private fun KesepakatanClauseListView(
                     singleLine = true,
                     placeholder = {
                         Text(
-                            text = if (isEn) "Search article or revision text..." else "Cari nomor pasal atau isi...",
+                            text = if (isEn) "Search chapter, article, or point..." else "Cari BAB, pasal, atau poin ayat...",
                             fontSize = 13.sp
                         )
                     },
@@ -1162,7 +1398,43 @@ private fun KesepakatanClauseListView(
             }
         }
 
-        if (clauses.isEmpty()) {
+        // Filter chip per BAB jika kategori memiliki BAB
+        if (hasBabs) {
+            item(key = "bab_filter_row") {
+                val hasUngrouped = category.clauses.any { c -> c.babId.isBlank() || orderedBabs.none { it.id == c.babId } }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    BabChoiceChip(
+                        selected = selectedBabFilterId == null,
+                        label = if (isEn) "All Chapters" else "Semua BAB",
+                        onClick = { onSelectBabFilter(null) },
+                        testTag = "chip_filter_bab_all"
+                    )
+                    if (hasUngrouped) {
+                        BabChoiceChip(
+                            selected = selectedBabFilterId == "__none__",
+                            label = if (isEn) "General" else "Umum",
+                            onClick = { onSelectBabFilter("__none__") },
+                            testTag = "chip_filter_bab_general"
+                        )
+                    }
+                    orderedBabs.forEach { bab ->
+                        BabChoiceChip(
+                            selected = selectedBabFilterId == bab.id,
+                            label = bab.numberLabel.ifBlank { bab.title },
+                            onClick = { onSelectBabFilter(bab.id) },
+                            testTag = "chip_filter_bab_${bab.id}"
+                        )
+                    }
+                }
+            }
+        }
+
+        if (clauses.isEmpty() && !hasBabs) {
             item(key = "empty_clauses") {
                 ElevatedCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -1195,9 +1467,9 @@ private fun KesepakatanClauseListView(
                             text = if (category.clauses.isEmpty()) {
                                 if (canManage) {
                                     if (isEn) {
-                                        "Add Article 1, Article 2, and so on. Every future edit automatically keeps its full revision history."
+                                        "Create chapters (BAB) optionally, then add articles with paragraphs or numbered points (1), (2), (3)."
                                     } else {
-                                        "Tambahkan Pasal 1, Pasal 2, dan seterusnya. Setiap perubahan di kemudian hari otomatis tersimpan dalam riwayat."
+                                        "Anda bisa membuat BAB (opsional), lalu menambahkan Pasal lengkap dengan paragraf atau poin ayat (1), (2), (3)."
                                     }
                                 } else {
                                     if (isEn) "No articles have been added to this category yet." else "Belum ada pasal yang ditambahkan di kategori ini."
@@ -1226,18 +1498,64 @@ private fun KesepakatanClauseListView(
                     }
                 }
             }
-        } else {
-            itemsIndexed(clauses, key = { _, clause -> clause.id }) { idx, clause ->
-                KesepakatanClauseCard(
-                    clause = clause,
-                    fallbackIndex = idx + 1,
-                    canManage = canManage,
-                    isDark = isDark,
-                    isEn = isEn,
-                    onClick = { onClickClause(clause) },
-                    onEdit = { onEditClause(clause) },
-                    onDelete = { onDeleteClause(clause) }
+        } else if (hasBabs && groupedSections.isEmpty()) {
+            item(key = "empty_search_in_babs") {
+                Text(
+                    text = if (isEn) "No matching chapter, article, or point found." else "BAB, pasal, atau poin ayat tidak ditemukan.",
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 24.dp, horizontal = 8.dp)
                 )
+            }
+        } else {
+            groupedSections.forEach { group ->
+                if (hasBabs) {
+                    val babKey = group.bab?.id ?: "general"
+                    item(key = "bab_banner_$babKey") {
+                        KesepakatanBabBanner(
+                            bab = group.bab,
+                            clauseCount = group.clauses.size,
+                            canManage = canManage,
+                            isDark = isDark,
+                            isEn = isEn,
+                            onAddClauseInBab = { onAddClauseInBab(group.bab?.id.orEmpty()) },
+                            onEditBab = { group.bab?.let(onEditBab) },
+                            onDeleteBab = { group.bab?.let(onDeleteBab) }
+                        )
+                    }
+                }
+
+                if (group.clauses.isEmpty() && hasBabs) {
+                    val babKey = group.bab?.id ?: "general"
+                    item(key = "bab_empty_$babKey") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                        ) {
+                            Text(
+                                text = if (isEn) "No articles in this chapter yet. Tap \"+ Article\" above."
+                                else "Belum ada pasal di dalam BAB ini. Ketuk \"+ Pasal\" di atas.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+                } else {
+                    itemsIndexed(group.clauses, key = { _, clause -> clause.id }) { idx, clause ->
+                        KesepakatanClauseCard(
+                            clause = clause,
+                            fallbackIndex = idx + 1,
+                            canManage = canManage,
+                            isDark = isDark,
+                            isEn = isEn,
+                            onClick = { onClickClause(clause) },
+                            onEdit = { onEditClause(clause) },
+                            onDelete = { onDeleteClause(clause) }
+                        )
+                    }
+                }
             }
         }
     }
@@ -1340,12 +1658,22 @@ private fun KesepakatanClauseCard(
                 }
             }
 
-            Text(
-                text = clause.content,
-                fontSize = 13.sp,
-                lineHeight = 18.5.sp,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            if (clause.content.isNotBlank()) {
+                Text(
+                    text = clause.content,
+                    fontSize = 13.sp,
+                    lineHeight = 18.5.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            if (clause.points.isNotEmpty()) {
+                KesepakatanPointsDisplay(
+                    points = clause.points,
+                    isDark = isDark,
+                    fontSizeSp = 13f,
+                    lineHeightSp = 18.5f
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1465,6 +1793,9 @@ fun KesepakatanClauseHistoryBottomSheet(
                 },
                 subtitle = buildString {
                     append(category.name)
+                    category.babs.firstOrNull { it.id == clause.babId }?.let { bab ->
+                        append(" • ").append(bab.numberLabel)
+                    }
                     if (clause.hasBeenEdited) {
                         append(" • ")
                         append(
@@ -1526,12 +1857,22 @@ fun KesepakatanClauseHistoryBottomSheet(
                             )
                         }
 
-                        Text(
-                            text = clause.content,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        if (clause.content.isNotBlank()) {
+                            Text(
+                                text = clause.content,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        if (clause.points.isNotEmpty()) {
+                            KesepakatanPointsDisplay(
+                                points = clause.points,
+                                isDark = isDark,
+                                fontSizeSp = 12.8f,
+                                lineHeightSp = 17.5f
+                            )
+                        }
 
                         if (clause.updatedByName.isNotBlank()) {
                             Text(
@@ -1742,9 +2083,17 @@ private fun CompactRevisionStrip(
                     )
                 }
 
-                if (revision.previousTitle.isNotBlank()) {
+                if (revision.previousBabLabel.isNotBlank() || revision.previousTitle.isNotBlank()) {
                     Text(
-                        text = "${revision.previousNumberLabel} — ${revision.previousTitle}",
+                        text = buildString {
+                            if (revision.previousBabLabel.isNotBlank()) {
+                                append("[").append(revision.previousBabLabel).append("] ")
+                            }
+                            append(revision.previousNumberLabel)
+                            if (revision.previousTitle.isNotBlank()) {
+                                append(" — ").append(revision.previousTitle)
+                            }
+                        },
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)

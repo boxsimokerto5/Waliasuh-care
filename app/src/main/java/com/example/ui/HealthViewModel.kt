@@ -42,9 +42,11 @@ import com.example.data.model.InfoPentingComment
 import com.example.data.model.InfoPentingHelper
 import com.example.data.model.InfoPentingPost
 import com.example.data.model.InfoPentingReaction
+import com.example.data.model.KesepakatanBab
 import com.example.data.model.KesepakatanBersamaHelper
 import com.example.data.model.KesepakatanCategory
 import com.example.data.model.KesepakatanClause
+import com.example.data.model.KesepakatanClausePoint
 import com.example.data.model.KonselingHelper
 import com.example.data.model.KonselingLog
 import com.example.data.model.KonselingRecord
@@ -11876,12 +11878,187 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun saveKesepakatanBab(
+        category: KesepakatanCategory,
+        existingBab: KesepakatanBab? = null,
+        numberLabel: String,
+        title: String,
+        onResult: (Boolean, String, String?) -> Unit = { _, _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        if (!isCurrentUserAllowedToManageKesepakatan()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin or Main Sub-Admin Wali can manage chapters."
+                else "Hanya Admin Sekolah atau Wali Asuh Admin Utama yang dapat mengelola BAB.",
+                null
+            )
+            return
+        }
+        val cleanTitle = title.trim()
+        val authorUser = _currentUsername.value?.trim().orEmpty()
+        val editorName = currentKesepakatanEditorDisplayName()
+
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val latestCategory = loadLatestKesepakatanCategoryFromDb(category)
+            val cleanNumber = numberLabel.trim().ifBlank {
+                existingBab?.numberLabel
+                    ?: KesepakatanBersamaHelper.nextSuggestedBabLabel(latestCategory.babs, isEn)
+            }
+            if (cleanNumber.isBlank() && cleanTitle.isBlank()) {
+                onResult(
+                    false,
+                    if (isEn) "Chapter number or title is required." else "Nomor atau judul BAB wajib diisi.",
+                    null
+                )
+                return@launch
+            }
+            val parsedOrder = KesepakatanBersamaHelper.parseBabNumber(cleanNumber)
+            val nextOrder = parsedOrder ?: ((latestCategory.babs.maxOfOrNull { it.sortOrder } ?: 0) + 1)
+
+            val savedBabId: String
+            val updatedBabs = if (existingBab != null) {
+                savedBabId = existingBab.id
+                var matched = false
+                val mapped = latestCategory.babs.map { item ->
+                    if (item.id == existingBab.id) {
+                        matched = true
+                        item.copy(
+                            numberLabel = cleanNumber,
+                            title = cleanTitle,
+                            sortOrder = nextOrder,
+                            updatedAt = maxOf(now, item.updatedAt + 1L),
+                            updatedByName = editorName
+                        )
+                    } else item
+                }
+                if (matched) mapped else mapped + existingBab.copy(
+                    numberLabel = cleanNumber,
+                    title = cleanTitle,
+                    sortOrder = nextOrder,
+                    updatedAt = maxOf(now, existingBab.updatedAt + 1L),
+                    updatedByName = editorName
+                )
+            } else {
+                val newBab = KesepakatanBab(
+                    id = "bab_${now}_${java.util.UUID.randomUUID().toString().take(6)}",
+                    numberLabel = cleanNumber,
+                    title = cleanTitle,
+                    sortOrder = nextOrder,
+                    createdAt = now,
+                    createdByName = editorName,
+                    updatedAt = now,
+                    updatedByName = editorName
+                )
+                savedBabId = newBab.id
+                latestCategory.babs + newBab
+            }
+
+            val updatedCategory = latestCategory.copy(
+                babs = KesepakatanBersamaHelper.sortBabs(updatedBabs),
+                updatedAt = maxOf(now, latestCategory.updatedAt + 1L),
+                updatedByName = editorName
+            )
+            val mirrorNote = KesepakatanBersamaHelper.toMirrorNote(
+                category = updatedCategory,
+                authorUsername = authorUser,
+                isDeleted = false
+            )
+            repository.insertSharedJournalNote(mirrorNote)
+
+            var syncWarning: String? = null
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                val (uploaded, errDetail) = PocketBaseSyncManager.uploadSingleSharedJournalNoteWithDetail(
+                    getApplication(),
+                    mirrorNote
+                )
+                if (!uploaded) {
+                    syncWarning = formatKesepakatanSyncWarning(errDetail, isEn)
+                }
+            }
+            onResult(
+                true,
+                syncWarning ?: if (existingBab != null) {
+                    if (isEn) "Chapter updated!" else "BAB berhasil diperbarui!"
+                } else {
+                    if (isEn) "New chapter added!" else "BAB baru berhasil ditambahkan!"
+                },
+                savedBabId
+            )
+        }
+    }
+
+    fun deleteKesepakatanBab(
+        category: KesepakatanCategory,
+        babId: String,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val isEn = _appLanguage.value == AppLanguage.ENGLISH
+        if (!isCurrentUserAllowedToManageKesepakatan()) {
+            onResult(
+                false,
+                if (isEn) "Only School Admin or Main Sub-Admin Wali can delete chapters."
+                else "Hanya Admin Sekolah atau Wali Asuh Admin Utama yang dapat menghapus BAB."
+            )
+            return
+        }
+        val authorUser = _currentUsername.value?.trim().orEmpty()
+        val editorName = currentKesepakatanEditorDisplayName()
+
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val latestCategory = loadLatestKesepakatanCategoryFromDb(category)
+            val updatedDeletedBabIds = (latestCategory.deletedBabIds + babId).distinct()
+            val detachedClauses = latestCategory.clauses.map { clause ->
+                if (clause.babId == babId) {
+                    clause.copy(
+                        babId = "",
+                        updatedAt = maxOf(now, clause.updatedAt + 1L),
+                        updatedByName = editorName
+                    )
+                } else clause
+            }
+            val updatedCategory = latestCategory.copy(
+                babs = latestCategory.babs.filterNot { it.id == babId },
+                deletedBabIds = updatedDeletedBabIds,
+                clauses = detachedClauses,
+                updatedAt = maxOf(now, latestCategory.updatedAt + 1L),
+                updatedByName = editorName
+            )
+            val mirrorNote = KesepakatanBersamaHelper.toMirrorNote(
+                category = updatedCategory,
+                authorUsername = authorUser,
+                isDeleted = false
+            )
+            repository.insertSharedJournalNote(mirrorNote)
+
+            var syncWarning: String? = null
+            if (!isUnitTestEnvironment() && PocketBaseConfig.isConfigured(getApplication())) {
+                val (uploaded, errDetail) = PocketBaseSyncManager.uploadSingleSharedJournalNoteWithDetail(
+                    getApplication(),
+                    mirrorNote
+                )
+                if (!uploaded) {
+                    syncWarning = formatKesepakatanSyncWarning(errDetail, isEn)
+                }
+            }
+            onResult(
+                true,
+                syncWarning ?: if (isEn) "Chapter deleted. Articles remain safe under General."
+                else "BAB dihapus. Pasal di dalamnya tetap aman di bagian Ketentuan Umum."
+            )
+        }
+    }
+
     fun saveKesepakatanClause(
         category: KesepakatanCategory,
         existingClause: KesepakatanClause? = null,
         numberLabel: String,
         title: String = "",
         content: String,
+        babId: String = existingClause?.babId.orEmpty(),
+        points: List<KesepakatanClausePoint> = existingClause?.points.orEmpty(),
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
         val isEn = _appLanguage.value == AppLanguage.ENGLISH
@@ -11894,24 +12071,32 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val cleanContent = content.trim()
-        if (cleanContent.isBlank()) {
+        val cleanPoints = KesepakatanBersamaHelper.normalizePoints(points)
+        if (cleanContent.isBlank() && cleanPoints.isEmpty()) {
             onResult(
                 false,
-                if (isEn) "Article content is required." else "Isi pasal wajib ditulis."
+                if (isEn) "Article content or at least one point (1) is required."
+                else "Isi pasal atau minimal 1 poin/ayat wajib ditulis."
             )
             return
         }
         val cleanTitle = title.trim()
+        val cleanBabId = babId.trim()
         val authorUser = _currentUsername.value?.trim().orEmpty()
         val editorName = currentKesepakatanEditorDisplayName()
 
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val latestCategory = loadLatestKesepakatanCategoryFromDb(category)
+            val validBabIds = latestCategory.babs.map { it.id }.toSet()
+            val safeBabId = if (cleanBabId.isNotBlank() && cleanBabId in validBabIds) cleanBabId else ""
+            val babLabelById = latestCategory.babs.associate { it.id to it.displayHeader }
             val cleanNumber = numberLabel.trim().ifBlank {
                 existingClause?.numberLabel
                     ?: KesepakatanBersamaHelper.nextSuggestedClauseLabel(latestCategory.clauses, isEn)
             }
+            val parsedClauseOrder = KesepakatanBersamaHelper.parseClauseNumber(cleanNumber)
+                ?: ((latestCategory.clauses.maxOfOrNull { it.sortOrder } ?: 0) + 1)
             val updatedClauses = if (existingClause != null) {
                 var matched = false
                 val mapped = latestCategory.clauses.map { item ->
@@ -11923,8 +12108,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                             newTitle = cleanTitle,
                             newContent = cleanContent,
                             editorName = editorName,
-                            now = now
-                        )
+                            now = now,
+                            newBabId = safeBabId,
+                            newPoints = cleanPoints,
+                            babLabelById = babLabelById
+                        ).copy(sortOrder = parsedClauseOrder)
                     } else {
                         item
                     }
@@ -11935,14 +12123,20 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                     newTitle = cleanTitle,
                     newContent = cleanContent,
                     editorName = editorName,
-                    now = now
-                )
+                    now = now,
+                    newBabId = safeBabId,
+                    newPoints = cleanPoints,
+                    babLabelById = babLabelById
+                ).copy(sortOrder = parsedClauseOrder)
             } else {
                 val newClause = KesepakatanClause(
                     id = "cls_${now}_${java.util.UUID.randomUUID().toString().take(6)}",
+                    babId = safeBabId,
                     numberLabel = cleanNumber,
                     title = cleanTitle,
                     content = cleanContent,
+                    points = cleanPoints,
+                    sortOrder = parsedClauseOrder,
                     createdAt = now,
                     createdByName = editorName,
                     updatedAt = now,
@@ -11953,7 +12147,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             val updatedCategory = latestCategory.copy(
-                clauses = updatedClauses,
+                clauses = KesepakatanBersamaHelper.sortClauses(updatedClauses),
                 updatedAt = maxOf(now, latestCategory.updatedAt + 1L),
                 updatedByName = editorName
             )

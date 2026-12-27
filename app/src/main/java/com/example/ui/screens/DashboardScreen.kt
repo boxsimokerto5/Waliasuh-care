@@ -3245,13 +3245,15 @@ private fun DashboardJournalAndCalendarModalsHost(
             onDeleteCategory = { category, onResult ->
                 viewModel.deleteKesepakatanCategory(category, onResult)
             },
-            onSaveClause = { category, existing, numberLabel, title, content, onResult ->
+            onSaveClause = { category, existing, numberLabel, title, content, babId, points, onResult ->
                 viewModel.saveKesepakatanClause(
                     category = category,
                     existingClause = existing,
                     numberLabel = numberLabel,
                     title = title,
                     content = content,
+                    babId = babId,
+                    points = points,
                     onResult = onResult
                 )
             },
@@ -3262,7 +3264,19 @@ private fun DashboardJournalAndCalendarModalsHost(
                 modalState.showKesepakatanBersamaSheet = false
             },
             schoolProfile = schoolProfile,
-            signerName = waliName
+            signerName = waliName,
+            onSaveBab = { category, existing, numberLabel, title, onResult ->
+                viewModel.saveKesepakatanBab(
+                    category = category,
+                    existingBab = existing,
+                    numberLabel = numberLabel,
+                    title = title,
+                    onResult = onResult
+                )
+            },
+            onDeleteBab = { category, babId, onResult ->
+                viewModel.deleteKesepakatanBab(category, babId, onResult)
+            }
         )
     }
 

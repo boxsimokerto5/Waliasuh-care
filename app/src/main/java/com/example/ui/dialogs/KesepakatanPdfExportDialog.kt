@@ -243,7 +243,18 @@ fun KesepakatanPdfExportDialog(
                         ScopeOptionRow(
                             selected = exportOnlySelectedCategory,
                             title = if (isEn) "This Category Only" else "Kategori Ini Saja",
-                            subtitle = "${selectedCategory!!.name} (${selectedCategory.clauses.size} ${if (isEn) "Articles" else "Pasal"})",
+                            subtitle = buildString {
+                                append(selectedCategory!!.name)
+                                append(" (")
+                                if (selectedCategory.babsCount > 0) {
+                                    append("${selectedCategory.babsCount} BAB • ")
+                                }
+                                append("${selectedCategory.clauses.size} ${if (isEn) "Articles" else "Pasal"}")
+                                if (selectedCategory.totalPointsCount > 0) {
+                                    append(" • ${selectedCategory.totalPointsCount} ${if (isEn) "Points" else "Poin"}")
+                                }
+                                append(")")
+                            },
                             accentMid = accentMid,
                             tintBg = tintBg,
                             borderColor = borderColor,
@@ -253,7 +264,12 @@ fun KesepakatanPdfExportDialog(
                         ScopeOptionRow(
                             selected = !exportOnlySelectedCategory,
                             title = if (isEn) "All Categories Recap" else "Rekap Semua Kategori",
-                            subtitle = "${categories.size} ${if (isEn) "Categories" else "Kategori"} • ${categories.sumOf { it.clauses.size }} ${if (isEn) "Articles" else "Pasal"}",
+                            subtitle = buildString {
+                                append("${categories.size} ${if (isEn) "Categories" else "Kategori"}")
+                                val allBabs = categories.sumOf { it.babsCount }
+                                if (allBabs > 0) append(" • $allBabs BAB")
+                                append(" • ${categories.sumOf { it.clauses.size }} ${if (isEn) "Articles" else "Pasal"}")
+                            },
                             accentMid = accentMid,
                             tintBg = tintBg,
                             borderColor = borderColor,

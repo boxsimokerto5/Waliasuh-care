@@ -11,6 +11,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.example.R
+import com.example.data.model.KesepakatanBab
 import com.example.data.model.KesepakatanBersamaHelper
 import com.example.data.model.KesepakatanCategory
 import com.example.data.model.KesepakatanClause
@@ -161,7 +162,9 @@ object KesepakatanPdfHelper {
             currentY += 14f
 
             // Executive Summary Box
+            val totalBabs = categories.sumOf { it.babsCount }
             val totalClauses = categories.sumOf { it.clauses.size }
+            val totalPoints = categories.sumOf { it.totalPointsCount }
             val totalRevisions = categories.sumOf { it.totalRevisionsCount }
             val latestUpdate = categories.maxOfOrNull { it.updatedAt } ?: 0L
             val latestUpdateLabel = KesepakatanBersamaHelper.formatShortDate(latestUpdate, isEn)
@@ -188,12 +191,24 @@ object KesepakatanPdfHelper {
             )
 
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            paint.textSize = 8.3f
+            paint.textSize = 8.1f
             paint.color = Color.rgb(51, 65, 85)
             val line1 = if (isEn) {
-                "Categories: ${categories.size}   •   Active Articles: $totalClauses   •   Recorded Revisions: $totalRevisions"
+                buildString {
+                    append("Categories: ${categories.size}")
+                    if (totalBabs > 0) append("  •  Chapters: $totalBabs")
+                    append("  •  Articles: $totalClauses")
+                    if (totalPoints > 0) append("  •  Points: $totalPoints")
+                    append("  •  Revisions: $totalRevisions")
+                }
             } else {
-                "Kategori: ${categories.size}   •   Total Pasal Aktif: $totalClauses   •   Riwayat Revisi Tercatat: $totalRevisions"
+                buildString {
+                    append("Kategori: ${categories.size}")
+                    if (totalBabs > 0) append("  •  BAB: $totalBabs")
+                    append("  •  Pasal: $totalClauses")
+                    if (totalPoints > 0) append("  •  Poin/Ayat: $totalPoints")
+                    append("  •  Revisi: $totalRevisions")
+                }
             }
             val line2 = if (isEn) {
                 "Latest Update: $latestUpdateLabel   •   Revision Appendix: ${if (options.includeRevisionHistory) "Included" else "Active Articles Only"}"
@@ -263,15 +278,22 @@ object KesepakatanPdfHelper {
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 paint.textSize = 7.6f
                 paint.color = Color.rgb(100, 116, 139)
-                val catMeta = if (isEn) {
-                    "${category.clauses.size} Article(s) • Updated ${KesepakatanBersamaHelper.formatShortDate(category.updatedAt, true)} • ${category.updatedByName.ifBlank { "School Admin" }}"
-                } else {
-                    "${category.clauses.size} Pasal • Diperbarui ${KesepakatanBersamaHelper.formatShortDate(category.updatedAt, false)} • ${category.updatedByName.ifBlank { "Admin Sekolah" }}"
+                val catMeta = buildString {
+                    if (category.babsCount > 0) {
+                        append(if (isEn) "${category.babsCount} Chapter(s) • " else "${category.babsCount} BAB • ")
+                    }
+                    append(if (isEn) "${category.clauses.size} Article(s)" else "${category.clauses.size} Pasal")
+                    if (category.totalPointsCount > 0) {
+                        append(if (isEn) " • ${category.totalPointsCount} Point(s)" else " • ${category.totalPointsCount} Poin")
+                    }
+                    val dateLabel = KesepakatanBersamaHelper.formatShortDate(category.updatedAt, isEn)
+                    val editor = category.updatedByName.ifBlank { if (isEn) "School Admin" else "Admin Sekolah" }
+                    append(if (isEn) " • Updated $dateLabel • $editor" else " • Diperbarui $dateLabel • $editor")
                 }
                 canvas.drawText(catMeta, MARGIN_X + 14f, textCursorY + 8f, paint)
                 currentY += catBoxHeight + 8f
 
-                if (category.clauses.isEmpty()) {
+                if (category.clauses.isEmpty() && category.babs.isEmpty()) {
                     if (currentY + 22f > FOOTER_LIMIT_Y) {
                         currentY = startNextPage()
                     }
@@ -286,17 +308,52 @@ object KesepakatanPdfHelper {
                     )
                     currentY += 22f
                 } else {
-                    category.clauses.forEachIndexed { clauseIdx, clause ->
-                        currentY = drawClauseBlock(
-                            clause = clause,
-                            clauseIndex = clauseIdx,
-                            startY = currentY,
-                            includeRevisionHistory = options.includeRevisionHistory,
-                            isEn = isEn,
-                            getCanvas = { canvas },
-                            getPaint = { paint },
-                            onNeedNewPage = { startNextPage() }
-                        )
+                    val groups = KesepakatanBersamaHelper.groupClausesByBab(category)
+                    val hasBabs = category.babs.isNotEmpty()
+                    var clauseCounter = 0
+
+                    groups.forEach { group ->
+                        if (hasBabs) {
+                            currentY = drawBabBanner(
+                                bab = group.bab,
+                                startY = currentY,
+                                isEn = isEn,
+                                getCanvas = { canvas },
+                                getPaint = { paint },
+                                onNeedNewPage = { startNextPage() }
+                            )
+                        }
+
+                        if (group.clauses.isEmpty()) {
+                            if (currentY + 18f > FOOTER_LIMIT_Y) {
+                                currentY = startNextPage()
+                            }
+                            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
+                            paint.textSize = 8.1f
+                            paint.color = Color.rgb(148, 163, 184)
+                            canvas.drawText(
+                                if (isEn) "No articles in this chapter yet." else "Belum ada pasal di dalam BAB ini.",
+                                MARGIN_X + 12f,
+                                currentY + 9f,
+                                paint
+                            )
+                            currentY += 18f
+                        } else {
+                            group.clauses.forEach { clause ->
+                                currentY = drawClauseBlock(
+                                    clause = clause,
+                                    clauseIndex = clauseCounter,
+                                    startY = currentY,
+                                    includeRevisionHistory = options.includeRevisionHistory,
+                                    isEn = isEn,
+                                    getCanvas = { canvas },
+                                    getPaint = { paint },
+                                    onNeedNewPage = { startNextPage() }
+                                )
+                                clauseCounter++
+                            }
+                        }
+                        if (hasBabs) currentY += 6f
                     }
                 }
 
@@ -337,6 +394,51 @@ object KesepakatanPdfHelper {
         }
     }
 
+    private fun drawBabBanner(
+        bab: KesepakatanBab?,
+        startY: Float,
+        isEn: Boolean,
+        getCanvas: () -> Canvas,
+        getPaint: () -> Paint,
+        onNeedNewPage: () -> Float
+    ): Float {
+        var currentY = startY + 4f
+        val label = bab?.numberLabel?.trim()?.uppercase(Locale.getDefault())
+            ?.ifBlank { if (isEn) "CHAPTER" else "BAB" }
+            ?: if (isEn) "GENERAL PROVISIONS" else "KETENTUAN UMUM"
+        val title = bab?.title?.trim()?.uppercase(Locale.getDefault()).orEmpty()
+        val requiredHeight = if (title.isNotBlank()) 40f else 26f
+        if (currentY + requiredHeight + 48f > FOOTER_LIMIT_Y) {
+            currentY = onNeedNewPage()
+        }
+        val canvas = getCanvas()
+        val paint = getPaint()
+
+        // Centered official Indonesian regulation BAB header with subtle rule lines
+        val boxRect = RectF(MARGIN_X, currentY, PAGE_WIDTH - MARGIN_X, currentY + requiredHeight)
+        paint.color = Color.rgb(243, 232, 255)
+        paint.style = Paint.Style.FILL
+        canvas.drawRoundRect(boxRect, 5f, 5f, paint)
+        paint.color = Color.rgb(192, 132, 252)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.8f
+        canvas.drawRoundRect(boxRect, 5f, 5f, paint)
+
+        paint.style = Paint.Style.FILL
+        paint.textAlign = Paint.Align.CENTER
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        paint.textSize = 9.4f
+        paint.color = Color.rgb(88, 28, 135)
+        canvas.drawText(label, PAGE_WIDTH / 2f, currentY + 14.5f, paint)
+        if (title.isNotBlank()) {
+            paint.textSize = 9.1f
+            paint.color = Color.rgb(59, 7, 100)
+            canvas.drawText(title, PAGE_WIDTH / 2f, currentY + 28.5f, paint)
+        }
+        paint.textAlign = Paint.Align.LEFT
+        return currentY + requiredHeight + 9f
+    }
+
     private fun drawClauseBlock(
         clause: KesepakatanClause,
         clauseIndex: Int,
@@ -350,6 +452,9 @@ object KesepakatanPdfHelper {
         var currentY = startY
         val clauseInnerX = MARGIN_X + 10f
         val clauseTextWidth = (CONTENT_WIDTH - 20f).toInt()
+        val pointLabelWidth = 24f
+        val pointTextX = clauseInnerX + pointLabelWidth
+        val pointTextWidth = (CONTENT_WIDTH - 20f - pointLabelWidth).toInt()
 
         val numberLabel = clause.numberLabel.trim().ifBlank {
             if (isEn) "Article ${clauseIndex + 1}" else "Pasal ${clauseIndex + 1}"
@@ -368,31 +473,32 @@ object KesepakatanPdfHelper {
             bold = true,
             color = Color.rgb(15, 23, 42)
         )
-        val contentLayout = buildStaticLayout(
-            text = clause.content.trim().ifBlank { "-" },
-            width = clauseTextWidth,
-            textSize = 8.8f,
-            bold = false,
-            color = Color.rgb(30, 41, 59),
-            lineSpacingExtra = 2.4f
-        )
+        val hasDirectContent = clause.content.isNotBlank() || clause.points.isEmpty()
+        val contentLayout = if (hasDirectContent) {
+            buildStaticLayout(
+                text = clause.content.trim().ifBlank { "-" },
+                width = clauseTextWidth,
+                textSize = 8.8f,
+                bold = false,
+                color = Color.rgb(30, 41, 59),
+                lineSpacingExtra = 2.2f
+            )
+        } else null
 
         val metaText = buildString {
             val dateStr = KesepakatanBersamaHelper.formatShortDate(clause.updatedAt, isEn)
             val editor = clause.updatedByName.ifBlank { clause.createdByName.ifBlank { "Admin Sekolah" } }
             append(if (isEn) "Updated $dateStr • $editor" else "Diperbarui $dateStr • $editor")
+            if (clause.hasPoints) {
+                append(if (isEn) " • ${clause.points.size} Point(s)" else " • ${clause.points.size} Poin/Ayat")
+            }
             if (clause.hasBeenEdited) {
                 append(if (isEn) " • Edited ${clause.editCount}x" else " • Diubah ${clause.editCount}x")
             }
         }
 
-        val initialNeeded = headerLayout.height + contentLayout.height + 24f
-        if (currentY + minOf(initialNeeded, 140f) > FOOTER_LIMIT_Y) {
-            currentY = onNeedNewPage()
-        }
-
-        // If clause fits wholly on current page, draw cleanly; if huge (> remaining page), paginate per line or new page first
-        if (currentY + initialNeeded > FOOTER_LIMIT_Y && initialNeeded < FOOTER_LIMIT_Y - 70f) {
+        val initialPreviewHeight = headerLayout.height + (contentLayout?.height ?: 24) + 22f
+        if (currentY + minOf(initialPreviewHeight, 120f) > FOOTER_LIMIT_Y) {
             currentY = onNeedNewPage()
         }
 
@@ -407,19 +513,59 @@ object KesepakatanPdfHelper {
         drawLayout(canvas, headerLayout, clauseInnerX, currentY)
         currentY += headerLayout.height + 3f
 
-        // Render content line by line if very tall across pages, otherwise draw whole layout
-        if (currentY + contentLayout.height <= FOOTER_LIMIT_Y) {
-            drawLayout(canvas, contentLayout, clauseInnerX, currentY)
-            currentY += contentLayout.height + 3f
-        } else {
-            currentY = drawStaticLayoutPaginated(
-                layout = contentLayout,
-                x = clauseInnerX,
-                startY = currentY,
-                getCanvas = getCanvas,
-                onNeedNewPage = onNeedNewPage
-            ) + 3f
-            canvas = getCanvas()
+        if (contentLayout != null) {
+            if (currentY + contentLayout.height <= FOOTER_LIMIT_Y) {
+                drawLayout(canvas, contentLayout, clauseInnerX, currentY)
+                currentY += contentLayout.height + 3f
+            } else {
+                currentY = drawStaticLayoutPaginated(
+                    layout = contentLayout,
+                    x = clauseInnerX,
+                    startY = currentY,
+                    getCanvas = getCanvas,
+                    onNeedNewPage = onNeedNewPage
+                ) + 3f
+                canvas = getCanvas()
+            }
+        }
+
+        // Render structured ayat/points (1), (2), (3) with crisp hanging indentation
+        clause.points.forEachIndexed { ptIdx, pt ->
+            val ptLabel = pt.numberLabel.trim().ifBlank { "(${ptIdx + 1})" }
+            val ptLayout = buildStaticLayout(
+                text = pt.content.trim().ifBlank { "-" },
+                width = pointTextWidth,
+                textSize = 8.7f,
+                bold = false,
+                color = Color.rgb(30, 41, 59),
+                lineSpacingExtra = 2.0f
+            )
+            val ptNeeded = minOf(ptLayout.height.toFloat(), 48f)
+            if (currentY + ptNeeded > FOOTER_LIMIT_Y) {
+                currentY = onNeedNewPage()
+                canvas = getCanvas()
+            }
+            paint.style = Paint.Style.FILL
+            paint.textAlign = Paint.Align.LEFT
+            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            paint.textSize = 8.7f
+            paint.color = Color.rgb(91, 33, 182)
+            val firstBaseline = (ptLayout.getLineBaseline(0) - ptLayout.getLineTop(0)).toFloat()
+            canvas.drawText(ptLabel, clauseInnerX, currentY + firstBaseline, paint)
+
+            if (currentY + ptLayout.height <= FOOTER_LIMIT_Y) {
+                drawLayout(canvas, ptLayout, pointTextX, currentY)
+                currentY += ptLayout.height + 3.5f
+            } else {
+                currentY = drawStaticLayoutPaginated(
+                    layout = ptLayout,
+                    x = pointTextX,
+                    startY = currentY,
+                    getCanvas = getCanvas,
+                    onNeedNewPage = onNeedNewPage
+                ) + 3.5f
+                canvas = getCanvas()
+            }
         }
 
         if (currentY + 14f > FOOTER_LIMIT_Y) {
@@ -458,6 +604,9 @@ object KesepakatanPdfHelper {
                         append(" • ${rev.changedByName}")
                     }
                     append(") — ")
+                    if (rev.previousBabLabel.isNotBlank()) {
+                        append("[${rev.previousBabLabel}] ")
+                    }
                     append(rev.previousNumberLabel)
                     if (rev.previousTitle.isNotBlank()) {
                         append(" / ${rev.previousTitle}")
