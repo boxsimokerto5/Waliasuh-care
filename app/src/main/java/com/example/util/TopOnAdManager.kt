@@ -23,7 +23,7 @@ object TopOnAdManager {
     private const val TAG = "TopOnAdManager"
     private const val PREFS_NAME = "topon_ads_prefs"
     private const val KEY_CLICK_COUNTER = "key_click_counter"
-    private const val CLICKS_THRESHOLD = 15
+    private const val CLICKS_THRESHOLD = 25
     private const val MIN_RELOAD_INTERVAL_MS = 15_000L
 
     // Kredensial TopOn & Placement ID
@@ -359,7 +359,7 @@ object TopOnAdManager {
     /**
      * Dipanggil setiap kali pengguna mengeklik navigasi/menu/kartu umum
      * (TIDAK dipanggil saat pengguna sedang mengisi form / menginput data).
-     * Hitungan tersimpan secara persisten. Saat mencapai 15 kali, memicu iklan Interstitial
+     * Hitungan tersimpan secara persisten. Saat mencapai 25 kali, memicu iklan Interstitial
      * dan mereset hitungan kembali ke 0.
      */
     fun onUserActionClick(context: Context) {

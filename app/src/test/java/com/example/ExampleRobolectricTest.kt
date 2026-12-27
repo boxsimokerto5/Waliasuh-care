@@ -65,13 +65,13 @@ class ExampleRobolectricTest {
     }
     assertEquals(5, com.example.util.TopOnAdManager.getSavedClickCount(context))
 
-    // Simulate next 9 clicks (total 14)
-    for (i in 1..9) {
+    // Simulate next 19 clicks (total 24)
+    for (i in 1..19) {
       com.example.util.TopOnAdManager.onUserActionClick(context)
     }
-    assertEquals(14, com.example.util.TopOnAdManager.getSavedClickCount(context))
+    assertEquals(24, com.example.util.TopOnAdManager.getSavedClickCount(context))
 
-    // 15th click triggers reset back to 0
+    // 25th click triggers reset back to 0
     com.example.util.TopOnAdManager.onUserActionClick(context)
     assertEquals(0, com.example.util.TopOnAdManager.getSavedClickCount(context))
   }
