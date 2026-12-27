@@ -503,7 +503,7 @@ object HiburanCatalogRepository {
                 readTimeout = 10_000
                 instanceFollowRedirects = true
                 setRequestProperty("Accept", "application/json, text/plain, */*")
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) WaliAsuhCare/1.4")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) WaliAsuhCare/${com.example.BuildConfig.VERSION_NAME}")
                 setRequestProperty("Cache-Control", "no-cache")
             }
             try {

@@ -189,7 +189,7 @@ class DownloadNotificationRobolectricTest {
     @Test
     fun `play store upgrade metadata preserves applicationId and bumps versionCode`() {
         assertEquals("com.waliasuhcare.gecckocreator", BuildConfig.APPLICATION_ID)
-        assertTrue("versionCode must be > 1 for Play Store update", BuildConfig.VERSION_CODE >= 2)
-        assertEquals("1.1", BuildConfig.VERSION_NAME)
+        assertTrue("versionCode must be >= 6 for Play Store update", BuildConfig.VERSION_CODE >= 6)
+        assertEquals("1.5", BuildConfig.VERSION_NAME)
     }
 }
