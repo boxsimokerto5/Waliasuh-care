@@ -114,6 +114,8 @@ fun HiburanCatalogSheet(
     var selectedCategory by remember { mutableStateOf("all") }
     val configuredUrl = remember { HiburanCatalogRepository.getConfiguredUrl(context) }
     var refreshNonce by remember { mutableIntStateOf(0) }
+    var shuffleSeed by remember { mutableStateOf(kotlin.random.Random.nextLong()) }
+    var avoidFirstId by remember { mutableStateOf(HiburanCatalogRepository.getLastFirstGameId(context, isHeroStrip = false)) }
     var failedThumbUrl by remember { mutableStateOf<String?>(null) }
     var failedThumbProbe by remember { mutableStateOf<ThumbnailProbeResult?>(null) }
     var showThumbDiagDialog by remember { mutableStateOf(false) }
@@ -155,6 +157,8 @@ fun HiburanCatalogSheet(
                 failedThumbUrl = null
                 failedThumbProbe = null
                 refreshNonce++
+                avoidFirstId = HiburanCatalogRepository.getLastFirstGameId(context, isHeroStrip = false)
+                shuffleSeed = kotlin.random.Random.nextLong()
             }
             HiburanCatalogRepository.fetchCatalog(context)
                 .onSuccess { fetched ->
@@ -209,10 +213,20 @@ fun HiburanCatalogSheet(
         )
     }
 
-    val enabledGames = remember(catalog) {
-        catalog?.games.orEmpty()
-            .filter { it.enabled }
-            .sortedBy { it.sortOrder }
+    val enabledGames = remember(catalog, shuffleSeed, avoidFirstId) {
+        val active = catalog?.games.orEmpty().filter { it.enabled }
+        HiburanCatalogRepository.shuffleGamesForVisit(
+            games = active,
+            seed = shuffleSeed,
+            avoidFirstGameId = avoidFirstId
+        )
+    }
+
+    LaunchedEffect(enabledGames.firstOrNull()?.id, shuffleSeed) {
+        val firstId = enabledGames.firstOrNull()?.id.orEmpty()
+        if (firstId.isNotBlank()) {
+            HiburanCatalogRepository.saveLastFirstGameId(context, isHeroStrip = false, gameId = firstId)
+        }
     }
 
     val categories = remember(enabledGames) {

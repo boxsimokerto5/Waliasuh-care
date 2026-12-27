@@ -116,6 +116,52 @@ object HiburanCatalogRepository {
     private const val KEY_FETCHED_AT = "cached_catalog_fetched_at"
     private const val KEY_CUSTOM_URL = "custom_catalog_url"
     private const val KEY_RESOLVED_URL = "resolved_catalog_url"
+    private const val KEY_LAST_HERO_FIRST_ID = "last_hero_first_game_id"
+    private const val KEY_LAST_SHEET_FIRST_ID = "last_sheet_first_game_id"
+
+    fun getLastFirstGameId(context: Context, isHeroStrip: Boolean): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val key = if (isHeroStrip) KEY_LAST_HERO_FIRST_ID else KEY_LAST_SHEET_FIRST_ID
+        return prefs.getString(key, "").orEmpty()
+    }
+
+    fun saveLastFirstGameId(context: Context, isHeroStrip: Boolean, gameId: String) {
+        if (gameId.isBlank()) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val key = if (isHeroStrip) KEY_LAST_HERO_FIRST_ID else KEY_LAST_SHEET_FIRST_ID
+        prefs.edit().putString(key, gameId).apply()
+    }
+
+    /**
+     * Shuffles games deterministically for a given visit seed so cards stay stable while browsing
+     * or when background catalog fetch finishes, while rotating freshly on every reopen.
+     * Featured games remain ahead of non-featured games, each shuffled within its group.
+     */
+    fun shuffleGamesForVisit(
+        games: List<GameItem>,
+        seed: Long,
+        avoidFirstGameId: String = ""
+    ): List<GameItem> {
+        if (games.size <= 1) return games
+
+        fun buildOrder(attemptSeed: Long): List<GameItem> {
+            val rng = kotlin.random.Random(attemptSeed)
+            val featured = games.filter { it.featured }.sortedBy { it.id }.shuffled(rng)
+            val regular = games.filterNot { it.featured }.sortedBy { it.id }.shuffled(rng)
+            return featured + regular
+        }
+
+        val firstGroupSize = games.count { it.featured }.takeIf { it > 0 } ?: games.size
+        var candidate = buildOrder(seed)
+        if (avoidFirstGameId.isNotBlank() && firstGroupSize > 1) {
+            var attempt = 1
+            while (candidate.firstOrNull()?.id == avoidFirstGameId && attempt <= 8) {
+                candidate = buildOrder(seed + attempt * 7919L)
+                attempt++
+            }
+        }
+        return candidate
+    }
 
     fun getConfiguredUrl(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

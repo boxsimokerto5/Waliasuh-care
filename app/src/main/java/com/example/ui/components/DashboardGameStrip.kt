@@ -25,12 +25,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.random.Random
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,9 +70,31 @@ fun DashboardHeroGameStrip(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val currentVersionCode = remember { HiburanCatalogRepository.getCurrentAppVersionCode(context) }
     var catalog by remember { mutableStateOf<GameCatalog?>(HiburanCatalogRepository.loadCachedCatalog(context)) }
     val listState = rememberLazyListState()
+    var shuffleSeed by remember { mutableLongStateOf(Random.nextLong()) }
+    var avoidFirstId by remember { mutableStateOf(HiburanCatalogRepository.getLastFirstGameId(context, isHeroStrip = true)) }
+
+    DisposableEffect(lifecycleOwner) {
+        var leftScreen = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> leftScreen = true
+                Lifecycle.Event.ON_RESUME -> {
+                    if (leftScreen) {
+                        leftScreen = false
+                        avoidFirstId = HiburanCatalogRepository.getLastFirstGameId(context, isHeroStrip = true)
+                        shuffleSeed = Random.nextLong()
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(Unit) {
         HiburanCatalogRepository.fetchCatalog(context).onSuccess { fetched ->
@@ -74,10 +102,23 @@ fun DashboardHeroGameStrip(
         }
     }
 
-    val enabledGames = remember(catalog) {
-        catalog?.games.orEmpty()
-            .filter { it.enabled }
-            .sortedBy { it.sortOrder }
+    val enabledGames = remember(catalog, shuffleSeed, avoidFirstId) {
+        val active = catalog?.games.orEmpty().filter { it.enabled }
+        HiburanCatalogRepository.shuffleGamesForVisit(
+            games = active,
+            seed = shuffleSeed,
+            avoidFirstGameId = avoidFirstId
+        )
+    }
+
+    LaunchedEffect(enabledGames.firstOrNull()?.id, shuffleSeed) {
+        val firstId = enabledGames.firstOrNull()?.id.orEmpty()
+        if (firstId.isNotBlank()) {
+            HiburanCatalogRepository.saveLastFirstGameId(context, isHeroStrip = true, gameId = firstId)
+        }
+        if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
+            listState.scrollToItem(0)
+        }
     }
     val baseUrl = catalog?.baseUrl.orEmpty()
     val resolvedCatalogUrl = remember(catalog) {
